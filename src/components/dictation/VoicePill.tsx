@@ -200,6 +200,8 @@ export const VoicePill = forwardRef<HTMLDivElement, VoicePillProps>(function Voi
       data-recording-style={recordingChromeStyle ?? undefined}
       data-recording-layout={layout ?? undefined}
       data-reminder-pulse={reminderPulsing || undefined}
+      // Read by the e2e harness (scripts/e2e) to follow a dictation without hotkeys.
+      data-pill-state={state}
       {...props}
     >
       <div

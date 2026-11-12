@@ -8,7 +8,7 @@
  *   node scripts/selfhost.js status
  *   node scripts/selfhost.js dev [--restart] [--cdp <port>] [--accept-data-risk]
  *   node scripts/selfhost.js stable [--accept-data-risk]
- *   node scripts/selfhost.js ship [<ref>] [--test | --no-checks] [--dry-run] [--accept-data-risk]
+ *   node scripts/selfhost.js ship [<ref>] [--test | --no-checks] [--e2e] [--dry-run] [--accept-data-risk]
  *   node scripts/selfhost.js stop
  *   node scripts/selfhost.js check <ref | release-id>
  *   node scripts/selfhost.js adopt-snapshot <snapshot-id>
@@ -20,10 +20,12 @@
  * the data folder and archives its installer; rollback is manual (`status` prints
  * the steps). After installing, `ship` checks that the installed build-info.json
  * (stamped by scripts/afterPack.js) names the shipped commit and is this build's;
- * the new log's System Info line is a secondary check. A data guard refuses to
- * run code on data that different code has migrated; an uncommitted Dev run
- * counts as the commit its data code was later committed as. Decisions live in
- * scripts/selfhost/core.js.
+ * the new log's System Info line is a secondary check. `--e2e` runs the shipped
+ * commit's `npm run e2e` harness in the build worktree after the build and before
+ * anything is stopped or installed; a failed route stops the ship. A data guard
+ * refuses to run code on data that different code has migrated; an uncommitted
+ * Dev run counts as the commit its data code was later committed as. Decisions
+ * live in scripts/selfhost/core.js.
  */
 
 const { spawn, spawnSync } = require("child_process");
@@ -960,6 +962,28 @@ function prune() {
   }
 }
 
+// The shipped commit's e2e harness (`npm run e2e`) in the build worktree, while
+// Stable still runs beside it on its own staging profile. Its table goes to the
+// console; its report stays in that profile.
+function runE2eStep(root = BUILD_DIR) {
+  log("e2e: one dictation per route on the built commit (Stable keeps running)...");
+  const started = Date.now();
+  const result = spawnSync(process.execPath, [path.join(root, ...core.E2E_HARNESS.split("/"))], {
+    cwd: root,
+    env: cleanEnv(),
+    windowsHide: true,
+    stdio: ["ignore", "inherit", "inherit"],
+  });
+  const outcome = core.e2eShipOutcome(result.error ? null : result.status);
+  const seconds = ((Date.now() - started) / 1000).toFixed(0);
+  if (!outcome.install) {
+    throw new Error(
+      `${outcome.message} (${seconds}s); not installing. Report: ${path.join(APPDATA, "OpenWhispr-staging", "e2e-report.json")}`
+    );
+  }
+  log(`${outcome.message} (${seconds}s)`);
+}
+
 async function commandShip(options) {
   const startedAt = Date.now();
   const ref = options.positional[0] || "HEAD";
@@ -971,6 +995,11 @@ async function commandShip(options) {
     log("note: uncommitted changes in the working tree are not shipped");
 
   preflight(sha);
+  const e2e = core.e2eShipStep({
+    requested: Boolean(options.e2e),
+    harnessInCommit: gitShow(sha, core.E2E_HARNESS) !== null,
+  });
+  if (e2e.error) throw new Error(e2e.error);
   const target = commitTarget(sha, "Stable");
   runGuard(target, options);
   if (!fs.existsSync(INSTALLED_EXE))
@@ -979,7 +1008,7 @@ async function commandShip(options) {
   const id = core.releaseId(new Date(), sha);
   if (options.dryRun) {
     log(
-      `dry run: would build ${id} in ${BUILD_DIR}, gate ${options.noChecks ? "none" : options.test ? "typecheck + lint + tests" : "typecheck + lint"}, then stop both modes, snapshot ${DATA_DIR}, install, and verify`
+      `dry run: would build ${id} in ${BUILD_DIR}, gate ${options.noChecks ? "none" : options.test ? "typecheck + lint + tests" : "typecheck + lint"}${e2e.run ? ", run the e2e harness there" : ""}, then stop both modes, snapshot ${DATA_DIR}, install, and verify`
     );
     return;
   }
@@ -1016,6 +1045,7 @@ async function commandShip(options) {
   const state = readState();
   state.build.helperFingerprint = helpers.fingerprint;
   saveState(state);
+  if (e2e.run) runE2eStep();
 
   const releaseDir = path.join(RELEASES_DIR, id);
   fs.mkdirSync(releaseDir, { recursive: true });
@@ -1248,7 +1278,13 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(`[selfhost] ${error.message}`);
-  process.exit(1);
-});
+// Run as a script. Required as a module, it exports only the e2e step, so that
+// step can run on its own against the build worktree.
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(`[selfhost] ${error.message}`);
+    process.exit(1);
+  });
+}
+
+module.exports = { runE2eStep };

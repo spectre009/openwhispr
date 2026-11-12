@@ -266,6 +266,31 @@ function shippedCommitCheck({ sha, installed, built, log }) {
   return { problems, notes, confirmed };
 }
 
+// `ship --e2e` runs the harness of the commit being shipped, in the build worktree,
+// so that commit must contain it.
+const E2E_HARNESS = "scripts/e2e/run.js";
+
+function e2eShipStep({ requested, harnessInCommit }) {
+  if (!requested) return { run: false, error: null };
+  if (!harnessInCommit) {
+    return {
+      run: false,
+      error: `this commit has no e2e harness (${E2E_HARNESS}); ship it without --e2e`,
+    };
+  }
+  return { run: true, error: null };
+}
+
+// The harness's exit code (null when it died on a signal) → whether to install.
+function e2eShipOutcome(exitCode) {
+  if (exitCode === 0) return { install: true, message: "e2e: every route passed" };
+  if (exitCode === 1) {
+    return { install: false, message: "e2e: a route failed or a safety check changed" };
+  }
+  if (exitCode === 2) return { install: false, message: "e2e: the harness could not set up" };
+  return { install: false, message: `e2e: the harness ended abnormally (${exitCode})` };
+}
+
 function parseArgs(argv) {
   const [command = "status", ...rest] = argv;
   const options = { positional: [] };
@@ -310,5 +335,8 @@ module.exports = {
   renderGuardRefusal,
   renderRollbackSteps,
   shippedCommitCheck,
+  E2E_HARNESS,
+  e2eShipStep,
+  e2eShipOutcome,
   parseArgs,
 };

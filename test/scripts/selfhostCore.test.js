@@ -466,3 +466,36 @@ test("ship check: with the commit confirmed, a log without System Info is only a
   assert.equal(result.confirmed, true);
   assert.match(result.notes[0], /does not show the shipped commit \(build-info\.json does\)/);
 });
+
+test("ship --e2e runs only a commit that carries the harness", () => {
+  assert.deepEqual(core.e2eShipStep({ requested: false, harnessInCommit: false }), {
+    run: false,
+    error: null,
+  });
+  assert.deepEqual(core.e2eShipStep({ requested: true, harnessInCommit: true }), {
+    run: true,
+    error: null,
+  });
+  const older = core.e2eShipStep({ requested: true, harnessInCommit: false });
+  assert.equal(older.run, false);
+  assert.match(older.error, /no e2e harness \(scripts\/e2e\/run\.js\); ship it without --e2e/);
+  assert.equal(core.E2E_HARNESS, "scripts/e2e/run.js");
+  assert.deepEqual(core.parseArgs(["ship", "--e2e"]), {
+    command: "ship",
+    options: { positional: [], e2e: true },
+  });
+});
+
+test("ship --e2e installs only when every route passed", () => {
+  assert.equal(core.e2eShipOutcome(0).install, true);
+  for (const [code, pattern] of [
+    [1, /a route failed or a safety check changed/],
+    [2, /could not set up/],
+    [3, /ended abnormally \(3\)/],
+    [null, /ended abnormally \(null\)/],
+  ]) {
+    const outcome = core.e2eShipOutcome(code);
+    assert.equal(outcome.install, false, `exit ${code} must not install`);
+    assert.match(outcome.message, pattern);
+  }
+});
