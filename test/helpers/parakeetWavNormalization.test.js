@@ -61,6 +61,15 @@ function createPcm16Wav(sampleValue, sampleCount = 160) {
 
 test("transcribes audible mono 16 kHz WAV input", async (t) => {
   const tempHome = fs.mkdtempSync(path.join(os.tmpdir(), "openwhispr-parakeet-wav-test-"));
+  // On Windows the model cache follows %USERPROFILE%, not the stubbed home, and
+  // models found in the stubbed home's cache are moved there: pin the cache to
+  // this test's own folder so it never reads or fills the user's real one.
+  const previousCacheRoot = process.env.OPENWHISPR_CACHE_ROOT;
+  process.env.OPENWHISPR_CACHE_ROOT = path.join(tempHome, ".cache", "openwhispr");
+  t.after(() => {
+    if (previousCacheRoot === undefined) delete process.env.OPENWHISPR_CACHE_ROOT;
+    else process.env.OPENWHISPR_CACHE_ROOT = previousCacheRoot;
+  });
   const originalLoad = Module._load;
   let ffmpegUtils;
   let conversions = 0;
@@ -98,7 +107,7 @@ test("transcribes audible mono 16 kHz WAV input", async (t) => {
     const modelDir = path.join(tempHome, ".cache", "openwhispr", "parakeet-models", MODEL_NAME);
     fs.mkdirSync(modelDir, { recursive: true });
     for (const file of getRequiredModelFiles(MODEL_NAME)) {
-      fs.writeFileSync(path.join(modelDir, file), "");
+      fs.writeFileSync(path.join(modelDir, file), "model fixture");
     }
 
     let receivedSamples;

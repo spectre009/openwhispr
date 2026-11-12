@@ -19,7 +19,7 @@ const { splitAtPauses } = require("./parakeetSegmentation");
 const {
   getModelRuntime,
   getModelType,
-  getRequiredModelFiles,
+  hasRequiredModelFiles,
   resolveModelLanguage,
 } = require("./parakeetModelInfo");
 const { getSherpaHotwordsScore, buildSherpaHotwords } = require("../utils/sherpaHotwords");
@@ -123,12 +123,7 @@ class ParakeetServerManager {
   }
 
   isModelDownloaded(modelName) {
-    const modelDir = path.join(this.getModelsDir(), modelName);
-    if (!fs.existsSync(modelDir)) return false;
-
-    return getRequiredModelFiles(modelName).every((file) =>
-      fs.existsSync(path.join(modelDir, file))
-    );
+    return hasRequiredModelFiles(modelName, path.join(this.getModelsDir(), modelName));
   }
 
   async _ensureWav(audioBuffer) {

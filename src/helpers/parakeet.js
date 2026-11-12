@@ -36,6 +36,7 @@ const {
 const {
   getModelRuntime,
   getRequiredModelFiles,
+  hasRequiredModelFiles,
   isSherpaLocalProvider,
 } = require("./parakeetModelInfo");
 
@@ -707,11 +708,15 @@ class ParakeetManager {
         }
       }
 
-      const missing = getRequiredModelFiles(modelName).filter(
-        (f) => !fs.existsSync(path.join(targetDir, f))
-      );
-      if (missing.length > 0) {
-        throw new Error(`Extracted model is missing required files: ${missing.join(", ")}`);
+      if (!hasRequiredModelFiles(modelName, targetDir)) {
+        const missing = getRequiredModelFiles(modelName).filter(
+          (f) => !fs.existsSync(path.join(targetDir, f))
+        );
+        throw new Error(
+          missing.length > 0
+            ? `Extracted model is missing required files: ${missing.join(", ")}`
+            : "Extracted model has empty required files"
+        );
       }
 
       await fsPromises.rm(extractDir, { recursive: true, force: true });

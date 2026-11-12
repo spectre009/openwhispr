@@ -339,6 +339,25 @@ test("an Orukeet directory without the sherpa ONNX files is not downloaded", asy
   assert.equal((await manager.checkModelStatus(modelName)).downloaded, true);
 });
 
+test("a Parakeet directory of empty placeholder files is not downloaded", async (t) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "openwhispr-parakeet-empty-"));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const modelName = "parakeet-tdt-0.6b-v3";
+  const modelDirectory = path.join(directory, modelName);
+  await fs.mkdir(modelDirectory);
+  const files = ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"];
+  for (const file of files) await fs.writeFile(path.join(modelDirectory, file), "");
+  const manager = new ParakeetManager();
+  manager.getModelsDir = () => directory;
+  manager.serverManager.getModelsDir = () => directory;
+  assert.equal((await manager.checkModelStatus(modelName)).downloaded, false);
+  for (const file of files) await fs.writeFile(path.join(modelDirectory, file), "model fixture");
+  assert.equal((await manager.checkModelStatus(modelName)).downloaded, true);
+  // One empty file is enough to make it unusable.
+  await fs.writeFile(path.join(modelDirectory, "joiner.int8.onnx"), "");
+  assert.equal((await manager.checkModelStatus(modelName)).downloaded, false);
+});
+
 test("Orukeet inherits the packaged sherpa macOS floor before download or startup", async (t) => {
   stubMacosVersion(t, "14.8");
   const manager = new ParakeetManager();

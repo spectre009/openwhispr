@@ -1,3 +1,5 @@
+const fs = require("fs");
+const path = require("path");
 const { getRunnableSpeechModel } = require("../models/registryData.js");
 
 const TRANSDUCER_MODEL_FILES = [
@@ -44,6 +46,20 @@ function getRequiredModelFiles(modelName) {
     : TRANSDUCER_MODEL_FILES;
 }
 
+// A model is on disk only when every file it needs is a non-empty file: empty
+// placeholders (an interrupted download or extraction) would otherwise count as
+// downloaded, hide the Download button and fail at the first dictation.
+function hasRequiredModelFiles(modelName, modelDir) {
+  return getRequiredModelFiles(modelName).every((file) => {
+    try {
+      const stat = fs.statSync(path.join(modelDir, file));
+      return stat.isFile() && stat.size > 0;
+    } catch {
+      return false;
+    }
+  });
+}
+
 // Both providers route to the parakeet/sherpa-onnx stack; only whisper differs.
 function isSherpaLocalProvider(provider) {
   return provider === "nvidia" || provider === "cohere";
@@ -69,6 +85,7 @@ module.exports = {
   getModelType,
   getSherpaModelType,
   getRequiredModelFiles,
+  hasRequiredModelFiles,
   isSherpaLocalProvider,
   resolveModelLanguage,
 };
