@@ -149,3 +149,56 @@ test("a label without a copy of the transcript above it is left alone", async ()
     code: "CLEANUP_OUTPUT_INVALID",
   });
 });
+
+// Claude Haiku 5.5 over GitHub Copilot (2026-11-11): a cleaned draft, a note on
+// the draft, then the corrected version.
+const HEARD =
+  "Remind me, what is the difference between record and a digest? Are we gonna store both, or is it just for... pure for fun?";
+const DRAFT =
+  "What is the difference between a record and a digest? Are we going to store both, or is it just for, like, pure fun?";
+const FINAL =
+  "What is the difference between a record and a digest? Are we going to store both, or is it just for pure fun?";
+
+test("a reply that revises its own draft keeps only the final version", async () => {
+  const { finishCleanupOutput } = await import("../../src/utils/cleanupOutput.ts");
+  for (const output of [
+    `${DRAFT}\n\nWait, that contains a filler "like" which I should remove. Corrected:\n\n${FINAL}`,
+    `${DRAFT}\n\nWait, that contains a filler "like" which I should remove.\n\nCorrected:\n${FINAL}`,
+    `${DRAFT}\nWait, I added a filler word. Corrected: ${FINAL}`,
+    `${DRAFT} Wait, that contains a filler "like". Corrected:\n${FINAL}`,
+    `${DRAFT}\n\nOops, I added "like" by mistake. Let me remove it.\n\n${FINAL}`,
+    `${DRAFT}\n\n**Corrected version:**\n${FINAL}`,
+  ]) {
+    assert.equal(finishCleanupOutput(HEARD, output), FINAL, output);
+  }
+  const twoLines =
+    "What is the difference between a record and a digest?\nAre we going to store both, or is it just for pure fun?";
+  assert.equal(
+    finishCleanupOutput(
+      HEARD,
+      `${DRAFT}\n\nWait, I should remove "like". Corrected:\n\n${twoLines}`
+    ),
+    twoLines
+  );
+});
+
+test("a revision the speaker dictated, or a different text after a note, is left alone", async () => {
+  const { finishCleanupOutput } = await import("../../src/utils/cleanupOutput.ts");
+  const longNote = `Wait, ${"that sentence still reads a little awkwardly to me so ".repeat(5)}corrected:`;
+  for (const [raw, output] of [
+    [HEARD, FINAL],
+    [
+      "please send the report by friday wait let me say that again corrected please send the report by friday",
+      "Please send the report by Friday. Wait, let me say that again. Corrected: please send the report by Friday.",
+    ],
+    [
+      HEARD,
+      `${DRAFT}\n\nWait, that's a different question. Corrected:\n\nWhen does the digest expire?`,
+    ],
+    [HEARD, `${DRAFT}\n\n${longNote}\n${FINAL}`],
+    [HEARD, `${DRAFT}\n\nWait, I should fix that. Corrected:\n\nPure fun?`],
+    [RAW, `Notes:\n${CLEAN}`],
+  ]) {
+    assert.equal(finishCleanupOutput(raw, output), output, output);
+  }
+});
