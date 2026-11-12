@@ -11,8 +11,20 @@ function loadEngine() {
   delete require.cache[enginePath];
 
   Module._load = function loadWithMocks(request, parent, isMain) {
+    // Join opens through externalUrlOpener, which on Windows hands plain URLs to
+    // explorer.exe, past any electron mock: record them instead, since a test
+    // must never launch the system browser.
+    if (request === "./externalUrlOpener") {
+      return { openExternalUrl: async (url) => openedUrls.push(url) };
+    }
     if (request === "electron") {
-      return { shell: { openExternal: async (url) => openedUrls.push(url) } };
+      return {
+        shell: {
+          openExternal() {
+            throw new Error("tests must not open the system browser");
+          },
+        },
+      };
     }
     if (request === "./debugLogger") {
       return { info() {}, warn() {}, debug() {}, error() {} };
