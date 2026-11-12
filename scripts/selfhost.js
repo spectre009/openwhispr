@@ -207,7 +207,7 @@ $install = '${INSTALL_DIR.replace(/'/g, "''")}\\'
 $cmp = [StringComparison]::OrdinalIgnoreCase
 $found = Get-CimInstance Win32_Process | Where-Object {
   ($_.ExecutablePath -and ($_.ExecutablePath.StartsWith($repo, $cmp) -or $_.ExecutablePath.StartsWith($install, $cmp))) -or
-  ($_.Name -eq 'node.exe' -and $_.CommandLine -and $_.CommandLine.IndexOf($repo, $cmp) -ge 0)
+  ($_.Name -eq 'node.exe' -and $_.CommandLine -and ($_.CommandLine.IndexOf($repo, $cmp) -ge 0 -or $_.CommandLine -match 'e2e.run\\.js'))
 } | Select-Object ProcessId, ParentProcessId, Name, ExecutablePath, CommandLine
 ConvertTo-Json -InputObject @($found) -Compress`;
   const out = run("powershell.exe", [
@@ -219,26 +219,9 @@ ConvertTo-Json -InputObject @($found) -Compress`;
   return out ? JSON.parse(out) : [];
 }
 
+// The harness's own Vite, Electron and helpers (`npm run e2e`) are left out.
 function classify(processes = listProcesses()) {
-  const lower = (s) => (s || "").toLowerCase();
-  const under = (p, dir) => lower(p.ExecutablePath).startsWith(lower(dir) + "\\");
-  const cmd = (p) => p.CommandLine || "";
-  const isMain = (p) => !/--type=/.test(cmd(p));
-  const stable = processes.filter((p) => under(p, INSTALL_DIR));
-  const devHelpers = processes.filter((p) => under(p, path.join(REPO, "resources", "bin")));
-  const devElectron = processes.filter(
-    (p) => p.Name === "electron.exe" && under(p, path.join(REPO, "node_modules"))
-  );
-  const nodeFromRepo = processes.filter((p) => p.Name === "node.exe");
-  return {
-    stable,
-    stableMains: stable.filter((p) => p.Name === "OpenWhispr.exe" && isMain(p)),
-    devElectron,
-    devMains: devElectron.filter(isMain),
-    devHelpers,
-    launchers: nodeFromRepo.filter((p) => /run-electron\.js/i.test(cmd(p))),
-    watchers: nodeFromRepo.filter((p) => /vite[\\/]bin[\\/]vite\.js/i.test(cmd(p))),
-  };
+  return core.classifyProcesses(processes, { repo: REPO, installDir: INSTALL_DIR });
 }
 
 function killTree(pid) {

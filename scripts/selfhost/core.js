@@ -2,6 +2,7 @@
 // file system so they can be unit-tested (test/scripts/selfhostCore.test.js).
 
 const crypto = require("crypto");
+const path = require("path");
 
 // Files whose code changes stored data: schema DDL (database.js, noteUndo.js),
 // inputs the database migrations import (builtinActions.js, templatePrompts.js),
@@ -270,6 +271,62 @@ function shippedCommitCheck({ sha, installed, built, log }) {
 // so that commit must contain it.
 const E2E_HARNESS = "scripts/e2e/run.js";
 
+// The e2e harness (`npm run e2e`) starts its own Vite dev server, run-electron.js,
+// Electron and helpers from this checkout beside Dev and Stable, and stops them
+// itself: everything under its root process belongs to it, not to Dev. A harness
+// process whose root is gone (a crashed run) counts as Dev's again, so `stop`
+// cleans it up.
+const E2E_ROOT_COMMAND = /e2e[\\/]run\.js/i;
+// Dev's renderer watcher is `vite build --watch`; a Vite dev server isn't it.
+const DEV_WATCHER_COMMAND = /vite[\\/]bin[\\/]vite\.js["']?\s+build\b.*\s--watch\b/i;
+
+function harnessProcessIds(processes) {
+  const children = new Map();
+  for (const p of processes) {
+    const siblings = children.get(p.ParentProcessId) ?? [];
+    siblings.push(p.ProcessId);
+    children.set(p.ParentProcessId, siblings);
+  }
+  const ids = new Set();
+  const queue = processes
+    .filter((p) => p.Name === "node.exe" && E2E_ROOT_COMMAND.test(p.CommandLine || ""))
+    .map((p) => p.ProcessId);
+  while (queue.length) {
+    const id = queue.shift();
+    if (ids.has(id)) continue;
+    ids.add(id);
+    queue.push(...(children.get(id) ?? []));
+  }
+  return ids;
+}
+
+// Win32_Process rows (ProcessId, ParentProcessId, Name, ExecutablePath,
+// CommandLine) → the processes selfhost owns, by role.
+function classifyProcesses(processes, { repo, installDir }) {
+  const lower = (s) => (s || "").toLowerCase();
+  const under = (p, dir) => lower(p.ExecutablePath).startsWith(lower(dir) + "\\");
+  const cmd = (p) => p.CommandLine || "";
+  const isMain = (p) => !/--type=/.test(cmd(p));
+  const harness = harnessProcessIds(processes);
+  const devSide = processes.filter((p) => !harness.has(p.ProcessId));
+  const stable = processes.filter((p) => under(p, installDir));
+  const devHelpers = devSide.filter((p) => under(p, path.win32.join(repo, "resources", "bin")));
+  const devElectron = devSide.filter(
+    (p) => p.Name === "electron.exe" && under(p, path.win32.join(repo, "node_modules"))
+  );
+  const nodeFromRepo = devSide.filter((p) => p.Name === "node.exe");
+  return {
+    stable,
+    stableMains: stable.filter((p) => p.Name === "OpenWhispr.exe" && isMain(p)),
+    devElectron,
+    devMains: devElectron.filter(isMain),
+    devHelpers,
+    launchers: nodeFromRepo.filter((p) => /run-electron\.js/i.test(cmd(p))),
+    watchers: nodeFromRepo.filter((p) => DEV_WATCHER_COMMAND.test(cmd(p))),
+    harness: processes.filter((p) => harness.has(p.ProcessId)),
+  };
+}
+
 function e2eShipStep({ requested, harnessInCommit }) {
   if (!requested) return { run: false, error: null };
   if (!harnessInCommit) {
@@ -338,5 +395,6 @@ module.exports = {
   E2E_HARNESS,
   e2eShipStep,
   e2eShipOutcome,
+  classifyProcesses,
   parseArgs,
 };

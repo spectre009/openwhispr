@@ -363,7 +363,9 @@ test("the log scan reports unknown warnings, notes known noise and allows a rout
   );
   assert.ok(core.LOG_NOISE.every((entry) => entry.why && entry.pattern instanceof RegExp));
 
-  const escHeld = [
+  // The test app never registers Esc (OPENWHISPR_NO_GLOBAL_CANCEL_HOTKEY), so any
+  // hotkey failure in its log is a problem.
+  const hotkeyFailed = [
     "[2026-11-12T02:45:59.475Z] [ERROR][hotkey] ERROR: Failed to register hotkey {",
     '  "error": "Escape",',
     '  "reason": "registration_failed"',
@@ -372,10 +374,9 @@ test("the log scan reports unknown warnings, notes known noise and allows a rout
     '  "error": "F23",',
     "}",
   ].join("\n");
-  const scannedEsc = core.scanLog(escHeld, { routeId: "azure-copilot" });
-  assert.deepEqual(scannedEsc.notes, ["Esc was held by another app"]);
-  assert.equal(scannedEsc.problems.length, 1, "any other hotkey failure still counts");
-  assert.match(scannedEsc.problems[0].text, /"error": "F23"/);
+  const scannedHotkeys = core.scanLog(hotkeyFailed, { routeId: "azure-copilot" });
+  assert.deepEqual(scannedHotkeys.notes, []);
+  assert.equal(scannedHotkeys.problems.length, 2);
 
   const timing = (ms) =>
     [

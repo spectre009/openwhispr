@@ -648,6 +648,8 @@ function startApp({ vitePort, cdpPort, wavPath }) {
       env: cleanEnv({
         NODE_ENV: "development",
         OPENWHISPR_CHANNEL: "staging",
+        // Esc stays with the user's apps while a route records.
+        OPENWHISPR_NO_GLOBAL_CANCEL_HOTKEY: "1",
         OW_DEBUG_CDP: String(cdpPort),
         OPENWHISPR_DEV_SERVER_PORT: String(vitePort),
       }),

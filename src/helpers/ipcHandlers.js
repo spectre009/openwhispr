@@ -6857,6 +6857,12 @@ class IPCHandlers {
     };
 
     ipcMain.handle("register-cancel-hotkey", async (event, key, options) => {
+      // Automation that runs a second app beside the user's (the e2e harness,
+      // scripts/e2e) sets this: a global Esc would take the key from every other
+      // app, the user's own OpenWhispr included, while it records.
+      if (process.env.OPENWHISPR_NO_GLOBAL_CANCEL_HOTKEY === "1") {
+        return { success: false, reason: "disabled" };
+      }
       const hotkeyManager = this.windowManager.hotkeyManager;
       const cancelsProcessing = options?.purpose === "processing";
       const owner = event.sender;

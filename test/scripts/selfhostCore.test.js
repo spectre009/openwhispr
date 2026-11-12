@@ -499,3 +499,62 @@ test("ship --e2e installs only when every route passed", () => {
     assert.match(outcome.message, pattern);
   }
 });
+
+test("the e2e harness's processes are none of Dev's, and only vite build --watch is the watcher", () => {
+  const repo = "C:\\Git\\openwhispr";
+  const installDir = "C:\\Users\\me\\AppData\\Local\\Programs\\OpenWhispr";
+  const node = "C:\\nvm\\v24\\node.exe";
+  const electron = `${repo}\\node_modules\\electron\\dist\\electron.exe`;
+  const helper = `${repo}\\resources\\bin\\windows-key-listener.exe`;
+  const row = (ProcessId, ParentProcessId, Name, ExecutablePath, CommandLine) => ({
+    ProcessId,
+    ParentProcessId,
+    Name,
+    ExecutablePath,
+    CommandLine,
+  });
+  const processes = [
+    row(
+      10,
+      1,
+      "OpenWhispr.exe",
+      `${installDir}\\OpenWhispr.exe`,
+      `"${installDir}\\OpenWhispr.exe"`
+    ),
+    // Dev, started by selfhost dev.
+    row(
+      20,
+      1,
+      "node.exe",
+      node,
+      `"${node}" ${repo}\\node_modules\\vite\\bin\\vite.js build --watch`
+    ),
+    row(21, 1, "node.exe", node, `"${node}" ${repo}\\scripts\\run-electron.js`),
+    row(22, 21, "electron.exe", electron, `"${electron}" .`),
+    row(23, 22, "electron.exe", electron, `"${electron}" --type=renderer`),
+    row(24, 22, "windows-key-listener.exe", helper, `"${helper}" F8`),
+    // The harness: its root carries no repo path, its Vite is a dev server.
+    row(30, 2, "node.exe", node, `"${node}" scripts/e2e/run.js --routes azure-copilot`),
+    row(31, 30, "node.exe", node, `"${node}" ${repo}\\node_modules\\vite\\bin\\vite.js`),
+    row(32, 30, "node.exe", node, `"${node}" ${repo}\\scripts\\run-electron.js --dev`),
+    row(33, 32, "electron.exe", electron, `"${electron}" . --dev`),
+    row(34, 33, "electron.exe", electron, `"${electron}" --type=gpu-process`),
+    row(35, 33, "windows-key-listener.exe", helper, `"${helper}" F23`),
+    // A harness Electron whose run crashed: its parent is gone, so it's Dev's to clean up.
+    row(40, 999, "electron.exe", electron, `"${electron}" . --dev`),
+  ];
+  const ids = (list) => list.map((p) => p.ProcessId).sort((a, b) => a - b);
+  const c = core.classifyProcesses(processes, { repo, installDir });
+  assert.deepEqual(ids(c.stableMains), [10]);
+  assert.deepEqual(ids(c.watchers), [20]);
+  assert.deepEqual(ids(c.launchers), [21]);
+  assert.deepEqual(ids(c.devElectron), [22, 23, 40]);
+  assert.deepEqual(ids(c.devMains), [22, 40]);
+  assert.deepEqual(ids(c.devHelpers), [24]);
+  assert.deepEqual(ids(c.harness), [30, 31, 32, 33, 34, 35]);
+  // A Vite dev server someone started by hand is no renderer watcher either.
+  const manual = [
+    row(50, 1, "node.exe", node, `"${node}" ${repo}\\node_modules\\vite\\bin\\vite.js`),
+  ];
+  assert.deepEqual(core.classifyProcesses(manual, { repo, installDir }).watchers, []);
+});

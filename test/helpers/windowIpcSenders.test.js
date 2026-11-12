@@ -257,6 +257,26 @@ test("Esc reaches the window that registered it, and only that window takes it b
   });
 });
 
+test("with OPENWHISPR_NO_GLOBAL_CANCEL_HOTKEY=1, Esc is never registered (the e2e harness)", async (t) => {
+  const { stub } = makeWindowManagerStub();
+  installWindowManager(stub);
+  const previous = process.env.OPENWHISPR_NO_GLOBAL_CANCEL_HOTKEY;
+  process.env.OPENWHISPR_NO_GLOBAL_CANCEL_HOTKEY = "1";
+  t.after(() => {
+    if (previous === undefined) delete process.env.OPENWHISPR_NO_GLOBAL_CANCEL_HOTKEY;
+    else process.env.OPENWHISPR_NO_GLOBAL_CANCEL_HOTKEY = previous;
+  });
+  const contents = makeContents();
+
+  for (const options of [undefined, { purpose: "processing" }]) {
+    assert.deepEqual(
+      await handlers.get("register-cancel-hotkey")(frameOf(contents), "Escape", options),
+      { success: false, reason: "disabled" }
+    );
+  }
+  assert.equal(stub.hotkeyManager.registered, null);
+});
+
 test("a window that reloads, crashes or closes while it holds Esc gives it back", async () => {
   const { stub, calls: allCalls } = makeWindowManagerStub();
   const calls = allCalls.agent;

@@ -53,14 +53,6 @@ const LOG_NOISE = Object.freeze([
     note: "slow Copilot answer",
   },
   {
-    // A dictation holds Esc as a global cancel hotkey, and only one app can hold
-    // it: while the user dictates in Stable, the test app's registration fails
-    // (seen 2026-11-12). The test never presses Esc.
-    why: "Esc is held by another app, usually Stable dictating at the same time",
-    pattern: /\[ERROR\]\[hotkey\] ERROR: Failed to register hotkey \{\s*"error": "Escape"/,
-    note: "Esc was held by another app",
-  },
-  {
     // Timing warnings follow the machine's load (the user works during a run):
     // seen once at a route's first dictation, a 1 s main-process stall and a
     // 1.3 s microphone start. Up to 3 s they're notes (the timings are in the
