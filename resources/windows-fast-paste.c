@@ -294,9 +294,18 @@ int main(int argc, char* argv[]) {
        which is the pre-#859 behavior. The settle sleep only applies when a
        window switch actually happened — in the common case where the target
        never lost the foreground, the paste goes out immediately. */
-    if (restoreWindow && GetForegroundWindow() != restoreWindow &&
-        RestoreForegroundWindow(restoreWindow)) {
-        Sleep(20);
+    const char* restoreStatus = "not-requested";
+    if (restoreWindow) {
+        if (!IsWindow(restoreWindow)) {
+            restoreStatus = "gone";
+        } else if (GetForegroundWindow() == restoreWindow) {
+            restoreStatus = "already";
+        } else if (RestoreForegroundWindow(restoreWindow)) {
+            restoreStatus = "restored";
+            Sleep(20);
+        } else {
+            restoreStatus = "failed";
+        }
     }
 
     HWND hwnd = GetForegroundWindow();
@@ -338,6 +347,22 @@ int main(int argc, char* argv[]) {
     }
 
     Sleep(10);
+
+    /* Where the keystroke goes, for the app's log: whether the captured target
+       came back, and which window (and app) has the foreground now. */
+    DWORD foregroundPid = 0;
+    GetWindowThreadProcessId(hwnd, &foregroundPid);
+    const char* targetMatch = "none";
+    if (restoreWindow) {
+        DWORD targetPid = 0;
+        if (IsWindow(restoreWindow)) GetWindowThreadProcessId(restoreWindow, &targetPid);
+        targetMatch = hwnd == restoreWindow ? "target"
+                      : (targetPid && targetPid == foregroundPid) ? "same-app"
+                      : "other";
+    }
+    printf("FOCUS restore=%s foreground=%p pid=%lu target=%s exe=%s\n", restoreStatus,
+           (void*)hwnd, (unsigned long)foregroundPid, targetMatch,
+           gotExeName ? exeName : "?");
 
     /* Release any modifier keys held by the user's hotkey so they don't
        contaminate the paste keystroke (e.g. Ctrl+Win held → Ctrl+Win+V). */

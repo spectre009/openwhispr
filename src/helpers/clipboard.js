@@ -42,6 +42,23 @@ const PASTE_SESSION_TYPE = "com.openwhispr.paste-session";
 const PASTE_POSTED = /^PASTE_POSTED( typed)?$/m;
 const PASTE_READ_VERDICT = /^PASTE_(?:READ \d+|NOT_READ|REPLACED|TYPED)$/m;
 
+// windows-fast-paste's `FOCUS` line: whether the window captured at recording
+// start came back to the front, and which window (and app) had the foreground
+// when Ctrl+V went out. An older binary prints none.
+const FAST_PASTE_FOCUS = /^FOCUS restore=(\S+) foreground=(\S+) pid=(\d+) target=(\S+) exe=(.*)$/m;
+
+function parseFastPasteFocus(output) {
+  const match = FAST_PASTE_FOCUS.exec(output || "");
+  if (!match) return {};
+  return {
+    focusRestore: match[1],
+    foregroundWindow: match[2],
+    foregroundPid: Number(match[3]),
+    foregroundIs: match[4],
+    foregroundExe: match[5].trim() || null,
+  };
+}
+
 const RESTORE_DELAYS = {
   // macOS restores just after the target reads the transcript, but never sooner
   // than `darwin` after ⌘V, so an early reader (a clipboard manager ignoring the
@@ -951,10 +968,27 @@ class ClipboardManager {
 
     if (restore) {
       restore();
+      this._logClipboardRestored(original, delayMs);
       return;
     }
 
     this._restoreClipboard(original);
+    this._logClipboardRestored(original, delayMs);
+  }
+
+  // What came back, by kind only (an image restored after a late read pastes as
+  // nothing visible in a text field): never its content.
+  _logClipboardRestored(original, delayMs) {
+    debugLogger.debug(
+      "Clipboard restored",
+      {
+        delayMs,
+        restoredType: original.type,
+        ...(original.type === "formats" ? { restoredFormats: Object.keys(original.data) } : {}),
+        ...(original.type === "text" ? { restoredEmpty: !original.data } : {}),
+      },
+      "clipboard"
+    );
   }
 
   // Reading the tag never requests the transcript itself, which would count as the
@@ -1463,6 +1497,21 @@ class ClipboardManager {
               elapsedMs: elapsed,
               output,
             });
+            // Window classes and executable names only: never a title or the text.
+            const focus = parseFastPasteFocus(output);
+            debugLogger.info(
+              "Paste sent",
+              {
+                method: "sendinput",
+                targetWindow: options.targetWindow ?? null,
+                ...focus,
+                windowClass: output.match(/^PASTE_OK (\S+)/m)?.[1] ?? null,
+                keys: output.match(/^PASTE_OK \S+ (\S+)/m)?.[1] ?? null,
+                restoreClipboard: originalClipboard != null,
+                elapsedMs: elapsed,
+              },
+              "clipboard"
+            );
             if (originalClipboard != null) {
               resolve({
                 restoreComplete: this._restoreClipboardAfterDelay(originalClipboard, {
@@ -1478,6 +1527,11 @@ class ClipboardManager {
               `❌ Windows fast-paste failed (code ${code}), falling back to nircmd/PowerShell`,
               { elapsedMs: elapsed, stderr: stderrData.trim() }
             );
+            debugLogger.warn(
+              "Windows fast-paste failed, falling back",
+              { code, elapsedMs: elapsed, ...parseFastPasteFocus(output) },
+              "clipboard"
+            );
             this.pasteWithNircmdOrPowerShell(originalClipboard, options)
               .then(resolve)
               .catch(reject);
@@ -1491,12 +1545,18 @@ class ClipboardManager {
             elapsedMs: Date.now() - startTime,
             error: error.message,
           });
+          debugLogger.warn(
+            "Windows fast-paste could not start, falling back",
+            { error: error.code || error.message },
+            "clipboard"
+          );
           this.pasteWithNircmdOrPowerShell(originalClipboard, options).then(resolve).catch(reject);
         });
 
         const timeoutId = setTimeout(() => {
           hasTimedOut = true;
           this.safeLog("⏱️ Windows fast-paste timeout, falling back to nircmd/PowerShell");
+          debugLogger.warn("Windows fast-paste timed out, falling back", {}, "clipboard");
           killProcess(pasteProcess, "SIGKILL");
           pasteProcess.removeAllListeners();
           this.pasteWithNircmdOrPowerShell(originalClipboard, options).then(resolve).catch(reject);
@@ -1545,6 +1605,11 @@ class ClipboardManager {
               elapsedMs: elapsed,
               restoreDelayMs: restoreDelay,
             });
+            debugLogger.info(
+              "Paste sent",
+              { method: "nircmd", restoreClipboard: originalClipboard != null, elapsedMs: elapsed },
+              "clipboard"
+            );
             if (originalClipboard != null) {
               resolve({
                 restoreComplete: this._restoreClipboardAfterDelay(originalClipboard, {
@@ -1630,6 +1695,15 @@ class ClipboardManager {
               elapsedMs: elapsed,
               restoreDelayMs: restoreDelay,
             });
+            debugLogger.info(
+              "Paste sent",
+              {
+                method: "powershell",
+                restoreClipboard: originalClipboard != null,
+                elapsedMs: elapsed,
+              },
+              "clipboard"
+            );
             if (originalClipboard != null) {
               resolve({
                 restoreComplete: this._restoreClipboardAfterDelay(originalClipboard, {
@@ -2707,3 +2781,4 @@ Would you like to open System Settings now?`;
 }
 
 module.exports = ClipboardManager;
+module.exports.parseFastPasteFocus = parseFastPasteFocus;

@@ -1153,11 +1153,10 @@ test("KDE falls back to ephemeral uinput when ydotool fails", async () => {
   const result = await withWaylandEnvironment("KDE", () => manager.pasteLinux(null));
 
   assert.equal(result.method, "uinput");
-  assert.deepEqual(calls.map(({ command }) => command), [
-    "/tmp/linux-fast-paste",
-    "ydotool",
-    "/tmp/linux-fast-paste",
-  ]);
+  assert.deepEqual(
+    calls.map(({ command }) => command),
+    ["/tmp/linux-fast-paste", "ydotool", "/tmp/linux-fast-paste"]
+  );
   assert.deepEqual(calls[2].args, ["--uinput", "--shift-insert"]);
 });
 
@@ -1171,15 +1170,17 @@ test("KDE does not retry a failed ydotool after the native paths fail", async ()
   manager._isYdotoolDaemonRunning = () => true;
   manager._isYdotoolLegacy = () => false;
 
-  await assert.rejects(withWaylandEnvironment("KDE", () => manager.pasteLinux(null)), {
-    code: "PASTE_SIMULATION_FAILED",
-  });
+  await assert.rejects(
+    withWaylandEnvironment("KDE", () => manager.pasteLinux(null)),
+    {
+      code: "PASTE_SIMULATION_FAILED",
+    }
+  );
 
-  assert.deepEqual(calls.map(({ command }) => command), [
-    "/tmp/linux-fast-paste",
-    "ydotool",
-    "/tmp/linux-fast-paste",
-  ]);
+  assert.deepEqual(
+    calls.map(({ command }) => command),
+    ["/tmp/linux-fast-paste", "ydotool", "/tmp/linux-fast-paste"]
+  );
 });
 
 for (const [windowClass, expectedFlag] of [
@@ -2606,4 +2607,66 @@ test("_writePrimarySelection on KDE mirrors wl-copy to Electron's X11 selection"
     [["wl-copy", ["--primary", "--", "selection text"]]]
   );
   assert.deepEqual(fakeClipboard.writes, [["writeText", "selection text", "selection"]]);
+});
+
+test("a Windows paste logs where the keystroke went, from the helper's FOCUS line", async (t) => {
+  const { parseFastPasteFocus } = ClipboardManager;
+  assert.deepEqual(
+    parseFastPasteFocus(
+      "FOCUS restore=restored foreground=000000000012ABCD pid=4242 target=target exe=Zed.exe\nPASTE_OK Zed::Window ctrl+v"
+    ),
+    {
+      focusRestore: "restored",
+      foregroundWindow: "000000000012ABCD",
+      foregroundPid: 4242,
+      foregroundIs: "target",
+      foregroundExe: "Zed.exe",
+    }
+  );
+  assert.equal(
+    parseFastPasteFocus(
+      "FOCUS restore=failed foreground=0000000000000001 pid=7 target=other exe=Some App.exe"
+    ).foregroundExe,
+    "Some App.exe"
+  );
+  // An older helper prints no FOCUS line.
+  assert.deepEqual(parseFastPasteFocus("PASTE_OK Chrome_WidgetWin_1 ctrl+v"), {});
+
+  const calls = [];
+  const Manager = loadClipboardManager({
+    spawn: createSpawn(calls, [0], {
+      stdout: [
+        "FOCUS restore=already foreground=000000000012ABCD pid=4242 target=target exe=Zed.exe\nPASTE_OK Zed::Window ctrl+v\n",
+      ],
+    }),
+  });
+  const debugLogger = require("../../src/helpers/debugLogger");
+  const logged = [];
+  const info = debugLogger.info;
+  debugLogger.info = (message, data, scope) => logged.push({ message, data, scope });
+  t.after(() => {
+    debugLogger.info = info;
+  });
+
+  await new Manager().pasteWithFastPaste("C:\\fake\\windows-fast-paste.exe", null, {
+    targetWindow: "12ABCD",
+  });
+
+  assert.deepEqual(calls[0].args, ["--restore-window", "12ABCD"]);
+  const sent = logged.find((entry) => entry.message === "Paste sent");
+  assert.equal(sent.scope, "clipboard");
+  const { elapsedMs, ...data } = sent.data;
+  assert.equal(typeof elapsedMs, "number");
+  assert.deepEqual(data, {
+    method: "sendinput",
+    targetWindow: "12ABCD",
+    focusRestore: "already",
+    foregroundWindow: "000000000012ABCD",
+    foregroundPid: 4242,
+    foregroundIs: "target",
+    foregroundExe: "Zed.exe",
+    windowClass: "Zed::Window",
+    keys: "ctrl+v",
+    restoreClipboard: false,
+  });
 });
