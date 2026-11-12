@@ -126,6 +126,12 @@ test("the fixed ids and where main finds them; models follow the relocated cache
   );
   assert.ok(!APP_CACHE_DIRS.includes("IndexedDB") && !APP_CACHE_DIRS.includes("Local Storage"));
   assert.deepEqual(parts("cliBridge"), [path.join(home.home, ".openwhispr", "cli-bridge.json")]);
+  const staging = resourcesFor(home, { env: { OPENWHISPR_CHANNEL: "staging" } });
+  assert.deepEqual(
+    staging.find((resource) => resource.id === "cliBridge").parts.map((part) => part.path),
+    [path.join(home.home, ".openwhispr", "cli-bridge-staging.json")],
+    "a staging instance lists its own bridge file, not production's"
+  );
 
   const dev = resourcesFor(home, { env: { NODE_ENV: "development" } });
   const devById = Object.fromEntries(dev.map((resource) => [resource.id, resource]));

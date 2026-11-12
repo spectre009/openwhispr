@@ -5,6 +5,7 @@ const {
   HIDDEN_LAUNCH_FLAG,
   getLoginItemArgs,
   getLoginItemPath,
+  ownsLoginItem,
   resolveAutoStartState,
   needsHiddenFlagMigration,
   wasLaunchedHidden,
@@ -41,6 +42,17 @@ test("an unpackaged Windows run manages the installed app's login item, not elec
     getLoginItemPath({ ...base, platform: "darwin", installedExeExists: true }),
     undefined
   );
+});
+
+// Stable's own Run entry makes executableWillLaunchAtLogin true for any instance
+// that reads it by the installed exe's path; under a development or staging value
+// name the startup repair would then write a second entry that starts Stable.
+test("only a packaged build or the production channel repairs the login item", () => {
+  assert.equal(ownsLoginItem({ isUnpackaged: false, channel: "staging" }), true);
+  assert.equal(ownsLoginItem({ isUnpackaged: true, channel: "production" }), true, "selfhost Dev");
+  assert.equal(ownsLoginItem({ isUnpackaged: true, channel: undefined }), true);
+  assert.equal(ownsLoginItem({ isUnpackaged: true, channel: "development" }), false);
+  assert.equal(ownsLoginItem({ isUnpackaged: true, channel: "staging" }), false);
 });
 
 // The bug behind the reported "startup app not recognized": openAtLogin only

@@ -21,6 +21,15 @@ function getLoginItemPath({ platform, isUnpackaged, installedExePath, installedE
   return installedExePath;
 }
 
+// Whether this instance may repair the login item at startup. An unpackaged run
+// on the development or staging channel (`npm run dev`, the e2e harness) reads
+// the installed app's entry by its path but under its own value name
+// (`com.gizmolabs.openwhispr.<channel>`), so a "repair" would add a second Run
+// value that starts Stable.
+function ownsLoginItem({ isUnpackaged, channel }) {
+  return !isUnpackaged || !channel || channel === "production";
+}
+
 // For the platforms setLoginItemSettings covers: win32 and darwin.
 function resolveAutoStartState({ platform, loginItemSettings }) {
   if (platform === "win32") {
@@ -84,6 +93,7 @@ module.exports = {
   HIDDEN_LAUNCH_FLAG,
   getLoginItemArgs,
   getLoginItemPath,
+  ownsLoginItem,
   resolveAutoStartState,
   needsHiddenFlagMigration,
   wasLaunchedHidden,

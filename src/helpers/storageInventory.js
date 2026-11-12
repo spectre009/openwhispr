@@ -11,6 +11,7 @@ const os = require("os");
 const path = require("path");
 const debugLogger = require("./debugLogger");
 const { maskUserProfile } = require("./buildInfo");
+const { getBridgeFilePath } = require("./cliBridgeFile");
 
 const STORAGE_RESOURCE_IDS = Object.freeze([
   "recordings",
@@ -163,7 +164,12 @@ function defaultStorageResources({
     },
     {
       id: "cliBridge",
-      parts: [{ key: "bridge", path: path.join(homeDir, ".openwhispr", "cli-bridge.json") }],
+      parts: [
+        {
+          key: "bridge",
+          path: getBridgeFilePath({ homeDir, channel: env.OPENWHISPR_CHANNEL }),
+        },
+      ],
       open: { action: "show" },
     },
   ];

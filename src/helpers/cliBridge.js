@@ -1,9 +1,9 @@
 const http = require("http");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const debugLogger = require("./debugLogger");
+const { getBridgeFilePath, bridgeFileHoldsToken } = require("./cliBridgeFile");
 const { isPortAvailable } = require("../utils/serverUtils");
 const { broadcastToWindows } = require("./windowBroadcast");
 const { NOTE_TEXT_FIELDS } = require("./noteFieldSync");
@@ -18,10 +18,6 @@ const MAX_REQUEST_BODY_BYTES = 1 * 1024 * 1024;
 const LOOPBACK_ADDRESSES = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 
 const NO_CONTENT = Symbol("CliBridge.NoContent");
-
-function getBridgeFilePath() {
-  return path.join(os.homedir(), ".openwhispr", "cli-bridge.json");
-}
 
 async function findAvailablePort() {
   for (let port = PORT_RANGE_START; port <= PORT_RANGE_END; port++) {
@@ -162,13 +158,14 @@ class CliBridge {
 
   async stop() {
     if (!this.server) return;
+    const token = this.token;
     await new Promise((resolve) => {
       this.server.close(() => resolve());
     });
     this.server = null;
     this.port = null;
     this.token = null;
-    this._removeBridgeFile();
+    this._removeBridgeFile(token);
     debugLogger.info("CLI bridge stopped", {}, "cli-bridge");
   }
 
@@ -190,7 +187,10 @@ class CliBridge {
     }
   }
 
-  _removeBridgeFile() {
+  // Another instance on the same channel may have written the file since this
+  // one started; it then holds that instance's token and stays.
+  _removeBridgeFile(token) {
+    if (!bridgeFileHoldsToken(this.bridgeFilePath, token)) return;
     try {
       fs.unlinkSync(this.bridgeFilePath);
     } catch (err) {

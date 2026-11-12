@@ -9,6 +9,7 @@ const linuxAutostart = require("./linuxAutostart");
 const {
   getLoginItemArgs,
   getLoginItemPath,
+  ownsLoginItem,
   resolveAutoStartState,
   needsHiddenFlagMigration,
   wasLaunchedHidden,
@@ -74,6 +75,14 @@ function wasLaunchedAtLoginHidden() {
 // starts it without the flag that sends it to the tray. True when it rewrote one.
 function syncAutoStartEntry() {
   if (isLinux()) return linuxAutostart.syncAutostartEntry();
+  if (
+    !ownsLoginItem({
+      isUnpackaged: Boolean(process.defaultApp),
+      channel: process.env.OPENWHISPR_CHANNEL,
+    })
+  ) {
+    return false;
+  }
 
   const loginItemSettings = readLoginItemSettings();
   if (!needsHiddenFlagMigration({ platform: process.platform, loginItemSettings })) return false;
