@@ -79,10 +79,19 @@ const { registerCopilotIpc } = require("./copilot/copilotIpc");
 const { registerCustomConnectionIpc } = require("./customConnectionIpc");
 const { registerConnectionChecksIpc } = require("./connectionChecksIpc");
 const { registerConnectionOutcomesIpc } = require("./connectionOutcomes");
+const { registerUsageLedgerIpc } = require("./usageLedger");
 const {
   requestOutcomeOfFailure,
   transcriptionOutcomeTag,
 } = require("./connectionOutcomeTargets.js");
+const {
+  sanitizeUsageModel,
+  tokensFromAnthropicUsage,
+  tokensFromCloudUsage,
+  usageCodeOfError,
+  usageCodeOfStatus,
+  usageTransportOfError,
+} = require("./usageLedgerShared.js");
 const { registerLogIpc } = require("./logIpc");
 const { registerStorageInventoryIpc, defaultStorageResources } = require("./storageInventory");
 const { registerProcessInventoryIpc } = require("./processInventory");
@@ -538,28 +547,123 @@ async function postMultipart(
   body,
   boundary,
   headers = {},
-  { signal, session: fetchSession } = {}
+  { signal, session: fetchSession, usage = null, usageResult = null, usageAudioMs = null } = {}
 ) {
-  const response = await (fetchSession ?? net).fetch(url.toString(), {
-    method: "POST",
-    headers: {
-      "Content-Type": `multipart/form-data; boundary=${boundary}`,
-      ...headers,
-    },
-    body,
-    useSessionCookies: false,
-    signal,
-  });
-  const text = await response.text();
+  // One send in Insights › AI usage (usageLedger.js), written before it goes out.
+  let sent = null;
   try {
-    return { statusCode: response.status, data: JSON.parse(text) };
+    sent = usage?.begin?.(Number.isFinite(usageAudioMs) ? { audioMs: usageAudioMs } : {}) ?? null;
   } catch {
+    sent = null;
+  }
+  let response;
+  let text;
+  try {
+    response = await (fetchSession ?? net).fetch(url.toString(), {
+      method: "POST",
+      headers: {
+        "Content-Type": `multipart/form-data; boundary=${boundary}`,
+        ...headers,
+      },
+      body,
+      useSessionCookies: false,
+      signal,
+    });
+    text = await response.text();
+  } catch (error) {
+    recordMultipartFailure(sent, error, signal, response?.status ?? null);
+    throw error;
+  }
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    recordMultipartAnswer(sent, usageResult, response.status, null);
     // Vercel platform errors (413 payload cap, 504 timeout) return non-JSON bodies.
     throw Object.assign(new Error(`Server error ${response.status}: ${text.slice(0, 120)}`), {
       code: "SERVER_ERROR",
       statusCode: response.status,
     });
   }
+  recordMultipartAnswer(sent, usageResult, response.status, data);
+  return { statusCode: response.status, data };
+}
+
+// A multipart send that threw: our own timeout, a cancel (the provider may
+// still bill it) or a network failure, by which signal fired.
+function recordMultipartFailure(sent, error, signal, httpStatus) {
+  if (!sent) return;
+  try {
+    if (signal?.aborted) {
+      const timedOut = signal.reason?.name === "TimeoutError";
+      sent.finish({
+        transport: timedOut ? "timeout" : "cancelled",
+        ...(timedOut ? { code: PROVIDER_ERROR_CODES.TIMEOUT } : {}),
+        httpStatus,
+      });
+      return;
+    }
+    sent.failed(asProviderError(error, { provider: "", surface: "transcription" }), {
+      httpStatus,
+    });
+  } catch {
+    // The transcript matters more than its record.
+  }
+}
+
+// A multipart send the server answered: its status and the code its
+// classification gives (`usageResult`, per destination), plus what the
+// answer says about the audio and the model. Never the body.
+function recordMultipartAnswer(sent, usageResult, statusCode, data) {
+  if (!sent) return;
+  try {
+    const result = (usageResult ?? providerUsageResult(null))(statusCode, data) || {};
+    sent.finish({
+      transport:
+        result.transport ?? (statusCode >= 200 && statusCode < 300 ? "answered" : "failed"),
+      httpStatus: statusCode,
+      code: result.code ?? null,
+      audioMs: result.audioMs ?? null,
+      model: result.model ?? null,
+    });
+  } catch {
+    // The transcript matters more than its record.
+  }
+}
+
+// OpenWhispr Cloud's transcription answers, as interpretTranscribeResponse
+// reads them: "no speech" is the service working.
+function cloudUsageResult(statusCode, data) {
+  const payload = data && typeof data === "object" ? data : {};
+  if (statusCode === 422 && payload.code === "NO_SPEECH_DETECTED") return { transport: "answered" };
+  if (statusCode !== 200) {
+    const code =
+      statusCode === 401
+        ? PROVIDER_ERROR_CODES.AUTH_FAILED
+        : statusCode === 429
+          ? PROVIDER_ERROR_CODES.QUOTA_EXHAUSTED
+          : (usageCodeOfStatus(statusCode) ?? PROVIDER_ERROR_CODES.ERROR);
+    return { transport: "failed", code };
+  }
+  return {
+    transport: "answered",
+    audioMs: Number.isFinite(payload.audioDurationMs) ? payload.audioDurationMs : null,
+    model: typeof payload.sttModel === "string" ? payload.sttModel : null,
+  };
+}
+
+// A provider's own answer to an upload: classified as the handler classifies it.
+function providerUsageResult(errorContext) {
+  return (statusCode, data) => {
+    if (statusCode >= 200 && statusCode < 300) return { transport: "answered" };
+    let code = null;
+    try {
+      code = providerHttpError({ ...(errorContext || {}), status: statusCode, body: data }).code;
+    } catch {
+      code = usageCodeOfStatus(statusCode);
+    }
+    return { transport: "failed", code };
+  };
 }
 
 function interpretTranscribeResponse(data) {
@@ -586,6 +690,13 @@ function interpretTranscribeResponse(data) {
   return data.data;
 }
 
+// A chunk's audio length: a whole segment, or what the last one holds.
+function chunkAudioMs(index, segmentDuration, durationSeconds) {
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return null;
+  const seconds = Math.min(segmentDuration, durationSeconds - index * segmentDuration);
+  return seconds > 0 ? Math.round(seconds * 1000) : null;
+}
+
 async function chunkedCloudTranscribe({
   buffer = null,
   filePath = null,
@@ -595,6 +706,7 @@ async function chunkedCloudTranscribe({
   onProgress,
   signal,
   segmentDuration = CLOUD_CHUNK_SEGMENT_SECONDS,
+  usage = null,
 }) {
   const { splitAudioFile } = require("./ffmpegUtils");
 
@@ -660,6 +772,10 @@ async function chunkedCloudTranscribe({
             const data = await postMultipart(url, body, boundary, policyHeaders, {
               signal: AbortSignal.any([jobSignal, timeoutSignal]),
               session: getChunkCloudUploadSession(),
+              // Every chunk upload, retries included, is one send.
+              usage,
+              usageResult: cloudUsageResult,
+              usageAudioMs: chunkAudioMs(index, segmentDuration, durationSeconds),
             });
             results[index] = interpretTranscribeResponse(data);
           } catch (err) {
@@ -1925,6 +2041,8 @@ class IPCHandlers {
       if (sweepDays > 0) {
         this.audioStorageManager.cleanupExpiredAudio(sweepDays, this.databaseManager);
       }
+      // AI usage is never kept past its own cap, even with transcripts kept forever.
+      this.databaseManager.pruneUsageLedger?.();
     } catch (error) {
       debugLogger.error("Retention cleanup failed", { error: error.message }, "audio-storage");
     }
@@ -2616,6 +2734,14 @@ class IPCHandlers {
     this.connectionOutcomes = registerConnectionOutcomesIpc({
       ipcMain,
       getDatabase: () => this.databaseManager,
+      logger: debugLogger,
+    });
+    // Insights › AI usage: one row per send to a provider, stamped with step
+    // history's owner at dispatch.
+    this.usageLedger = registerUsageLedgerIpc({
+      ipcMain,
+      getDatabase: () => this.databaseManager,
+      getOwner: () => this.stepHistory?.currentOwner?.() ?? null,
       logger: debugLogger,
     });
 
@@ -7897,6 +8023,7 @@ class IPCHandlers {
     ipcMain.handle(
       "process-anthropic-reasoning",
       async (event, text, modelId, _agentName, config) => {
+        let sent = null;
         try {
           const apiKey = this.environmentManager.getAnthropicKey();
 
@@ -7940,6 +8067,13 @@ class IPCHandlers {
             ...(useTemperature ? { temperature: config?.temperature ?? 0.3 } : {}),
           };
 
+          // Insights › AI usage: this send, under the renderer's operation.
+          const usage =
+            this.usageLedger?.operation(
+              { feature: "cleanup", provider: "anthropic", connectionRef: "provider:anthropic" },
+              config?.usage
+            ) ?? null;
+          sent = usage?.begin({ model: modelId }) ?? null;
           const response = await proxyFetch("https://api.anthropic.com/v1/messages", {
             method: "POST",
             headers: {
@@ -7948,6 +8082,11 @@ class IPCHandlers {
               "anthropic-version": "2023-06-01",
             },
             body: JSON.stringify(requestBody),
+          }).catch((error) => {
+            sent?.failed(
+              asProviderError(error, { provider: "Anthropic", model: modelId, surface: "llm" })
+            );
+            throw error;
           });
 
           if (!response.ok) {
@@ -7956,29 +8095,36 @@ class IPCHandlers {
               status: response.status,
               body: redactProviderBody(errorText),
             });
+            const classified = providerHttpError({
+              provider: "Anthropic",
+              model: modelId,
+              status: response.status,
+              body: errorText,
+              headers: response.headers,
+              surface: "llm",
+            });
+            sent?.answered({ httpStatus: response.status, code: classified.code });
             return {
               success: false,
-              ...ipcErrorFields(
-                providerHttpError({
-                  provider: "Anthropic",
-                  model: modelId,
-                  status: response.status,
-                  body: errorText,
-                  headers: response.headers,
-                  surface: "llm",
-                })
-              ),
+              ...ipcErrorFields(classified),
             };
           }
 
           const data = await response.json();
+          sent?.answered({
+            httpStatus: response.status,
+            model: typeof data?.model === "string" ? data.model : null,
+            tokens: tokensFromAnthropicUsage(data?.usage),
+          });
           if (config?.requireCompleteOutput && data.stop_reason === "max_tokens") {
+            usage?.settle({ appOutcome: "rejected", code: "OUTPUT_TRUNCATED" });
             throw Object.assign(new Error("Model output was truncated"), {
               messageKey: CLEANUP_TRUNCATED_MESSAGE_KEY,
             });
           }
           const outputText = extractAnthropicText(data);
           if (outputText === null) {
+            usage?.settle({ appOutcome: "rejected", code: "OUTPUT_EMPTY" });
             throw Object.assign(new Error(describeMissingAnthropicText(data)), {
               messageKey: CLEANUP_EMPTY_REPLY_MESSAGE_KEY,
             });
@@ -7986,6 +8132,11 @@ class IPCHandlers {
           return { success: true, text: outputText };
         } catch (error) {
           debugLogger.error("Anthropic reasoning error:", error);
+          // A send whose reply never fully arrived (a body that broke off or
+          // didn't parse) is closed with the failure; once answered, a no-op.
+          sent?.failed(
+            asProviderError(error, { provider: "Anthropic", model: modelId, surface: "llm" })
+          );
           // A network failure rejects proxyFetch before any response.
           return {
             success: false,
@@ -8837,7 +8988,12 @@ class IPCHandlers {
       logger: debugLogger,
     });
     if (this.copilot) {
-      registerCopilotIpc({ ipcMain, copilot: this.copilot, logger: debugLogger });
+      registerCopilotIpc({
+        ipcMain,
+        copilot: this.copilot,
+        logger: debugLogger,
+        usage: this.usageLedger,
+      });
     }
     const { createAudioFeaturePolicy } = require("./audioFeaturePolicy");
     const getMainPolicy = async (event = {}, { refresh = false, held = false } = {}) => {
@@ -9362,6 +9518,7 @@ class IPCHandlers {
       getPool: (partition) => getConnectionPool(partition),
       logger: debugLogger,
       outcomes: this.connectionOutcomes,
+      usage: this.usageLedger,
     });
 
     ipcMain.handle("cloud-transcribe", async (event, audioBuffer, opts = {}) => {
@@ -9381,6 +9538,19 @@ class IPCHandlers {
           startedAt: requestStartedAt,
           ...outcome,
         });
+      // Reused for the local SQLite row so SyncService upserts the existing
+      // cloud row (filling in text) instead of creating a duplicate.
+      const clientTranscriptionId = crypto.randomUUID();
+      // Insights › AI usage: every upload (each chunk, retries included).
+      const cloudUsage = this.usageLedger?.operation(
+        {
+          feature: "recognition",
+          provider: "openwhispr",
+          connectionRef: "cloud",
+          correlation: { clientTranscriptionId },
+        },
+        opts?.usage
+      );
       try {
         const apiUrl = getApiUrl();
         if (!apiUrl) throw new Error("OpenWhispr API URL not configured");
@@ -9389,9 +9559,6 @@ class IPCHandlers {
         if (!Object.keys(authHeader).length) throw new Error("Not authenticated");
 
         const audioData = Buffer.from(audioBuffer);
-        // Reused for the local SQLite row so SyncService upserts the existing
-        // cloud row (filling in text) instead of creating a duplicate.
-        const clientTranscriptionId = crypto.randomUUID();
         const multipartFields = {
           source: "dictation",
           language: opts.language,
@@ -9424,6 +9591,7 @@ class IPCHandlers {
             policyHeaders: withPolicyHeaders(authHeader),
             multipartFields,
             signal: controller.signal,
+            usage: cloudUsage,
           });
           const sum = (field) => responses.reduce((s, r) => s + (r?.[field] || 0), 0);
           recordCloudUse({ ok: true, code: "OK" });
@@ -9458,6 +9626,8 @@ class IPCHandlers {
             AbortSignal.timeout(CLOUD_UPLOAD_TIMEOUT_MS),
           ]),
           session: getInlineCloudUploadSession(),
+          usage: cloudUsage,
+          usageResult: cloudUsageResult,
         });
 
         debugLogger.debug(
@@ -9645,6 +9815,14 @@ class IPCHandlers {
           // Unknown length: the deadline estimates it from the bytes.
         }
         const retryOutcome = transcriptionOutcomeTag(route, settings || {}, "recognition");
+        // Insights › AI usage: Re-transcribe's sends, on this row.
+        const retryUsage = (spec) =>
+          this.usageLedger?.operation({
+            feature: "retranscribe",
+            audioMs: storedAudioSeconds ? Math.round(storedAudioSeconds * 1000) : null,
+            correlation: { transcriptionId: id },
+            ...spec,
+          }) ?? null;
         const sendStoredAudio = ({
           endpoint,
           headers = {},
@@ -9669,6 +9847,12 @@ class IPCHandlers {
             // A dictation's Re-transcribe is Recognition's use of its connection.
             outcomes: this.connectionOutcomes,
             outcome: retryOutcome,
+            usage: retryUsage({
+              provider: route.provider,
+              model: route.model,
+              connectionRef: retryOutcome?.descriptorId ?? null,
+              slot: retryOutcome?.slot ?? null,
+            }),
           });
         // The body is the transcript: a parse failure never quotes it.
         const readJsonAnswer = (answer) => {
@@ -9798,12 +9982,17 @@ class IPCHandlers {
                     ...outcome,
                   });
                 try {
+                  const cloudRetryUsage = retryUsage({
+                    provider: "openwhispr",
+                    connectionRef: "cloud",
+                  });
                   if (buffer.length > CLOUD_INLINE_LIMIT) {
                     const { text, warning } = await chunkedCloudTranscribe({
                       buffer,
                       apiUrl,
                       policyHeaders: withPolicyHeaders(authHeader),
                       multipartFields,
+                      usage: cloudRetryUsage,
                     });
                     result = { text, source: "openwhispr", model: "cloud", warning };
                   } else {
@@ -9822,6 +10011,8 @@ class IPCHandlers {
                       {
                         signal: AbortSignal.timeout(CLOUD_UPLOAD_TIMEOUT_MS),
                         session: getInlineCloudUploadSession(),
+                        usage: cloudRetryUsage,
+                        usageResult: cloudUsageResult,
                       }
                     );
                     const responseData = interpretTranscribeResponse(data);
@@ -13396,6 +13587,8 @@ class IPCHandlers {
       const controller = this._cloudReasonRequests.begin(senderId, requestId);
       const cancelSenderRequests = () => this._cloudReasonRequests.cancelSender(senderId);
       sender.once("destroyed", cancelSenderRequests);
+      // Insights › AI usage: this request, under the renderer's operation.
+      let sent = null;
       try {
         const apiUrl = getApiUrl();
         if (!apiUrl) throw new Error("OpenWhispr API URL not configured");
@@ -13413,6 +13606,16 @@ class IPCHandlers {
           },
           "cloud-api"
         );
+
+        if (!controller.signal.aborted) {
+          sent =
+            this.usageLedger
+              ?.operation(
+                { feature: "cleanup", provider: "openwhispr", connectionRef: "cloud" },
+                opts?.usage
+              )
+              ?.begin() ?? null;
+        }
 
         const response = await proxyFetch(`${apiUrl}/api/reason`, {
           method: "POST",
@@ -13462,6 +13665,15 @@ class IPCHandlers {
         });
 
         if (!response.ok) {
+          sent?.answered({
+            httpStatus: response.status,
+            code:
+              response.status === 401
+                ? PROVIDER_ERROR_CODES.AUTH_FAILED
+                : response.status === 429
+                  ? PROVIDER_ERROR_CODES.QUOTA_EXHAUSTED
+                  : usageCodeOfStatus(response.status),
+          });
           if (response.status === 401) {
             return { success: false, error: "Session expired", code: "AUTH_EXPIRED" };
           }
@@ -13472,6 +13684,11 @@ class IPCHandlers {
         }
 
         const data = await response.json();
+        sent?.answered({
+          httpStatus: response.status,
+          model: typeof data?.model === "string" ? data.model : null,
+          tokens: tokensFromCloudUsage(data?.usage),
+        });
         debugLogger.debug(
           "Cloud reason response",
           {
@@ -13495,8 +13712,11 @@ class IPCHandlers {
         };
       } catch (error) {
         if (controller.signal.aborted) {
+          // Stopped after it was sent: the provider may still bill it.
+          sent?.finish({ transport: "cancelled" });
           return { success: false, error: "Cancelled", code: "REASON_CANCELLED" };
         }
+        sent?.failed(asProviderError(error, { provider: "", surface: "llm" }));
         debugLogger.error("Cloud reasoning error:", error);
         return toPolicyFailure(error);
       } finally {
@@ -13520,6 +13740,10 @@ class IPCHandlers {
         if (!sender.isDestroyed()) sender.send(channel, payload);
       };
       sender.once("destroyed", cancelSenderRequests);
+      // Insights › AI usage: this request (one model call as the app sees it),
+      // under the turn's operation; tokens when the stream reports them.
+      let sent = null;
+      let streamTokens = null;
 
       try {
         const apiUrl = getApiUrl();
@@ -13528,6 +13752,15 @@ class IPCHandlers {
         const authHeader = await getAuthHeader(event);
         if (!Object.keys(authHeader).length) throw new Error("Not authenticated");
 
+        if (!controller.signal.aborted) {
+          sent =
+            this.usageLedger
+              ?.operation(
+                { feature: "chat", provider: "openwhispr", connectionRef: "cloud" },
+                opts?.usage
+              )
+              ?.begin() ?? null;
+        }
         const response = await proxyFetch(`${apiUrl}/api/agent/stream`, {
           method: "POST",
           headers: withPolicyHeaders({
@@ -13547,6 +13780,15 @@ class IPCHandlers {
         });
 
         if (!response.ok) {
+          sent?.answered({
+            httpStatus: response.status,
+            code:
+              response.status === 401
+                ? PROVIDER_ERROR_CODES.AUTH_FAILED
+                : response.status === 429
+                  ? PROVIDER_ERROR_CODES.QUOTA_EXHAUSTED
+                  : usageCodeOfStatus(response.status),
+          });
           const error = await readPolicyResponseError(response, `API error: ${response.status}`);
           if (response.status === 401 && !error.code) error.code = "AUTH_EXPIRED";
           if (response.status === 503 && !error.code) error.code = "SERVER_ERROR";
@@ -13560,6 +13802,12 @@ class IPCHandlers {
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
+        // A chunk that reports usage (numbers only) is kept for the record.
+        const noteUsage = (chunk) => {
+          const tokens = tokensFromCloudUsage(chunk?.usage);
+          if (tokens) streamTokens = tokens;
+          return chunk;
+        };
 
         try {
           while (true) {
@@ -13575,7 +13823,7 @@ class IPCHandlers {
               try {
                 sendToRenderer("cloud-agent-stream-chunk", {
                   requestId,
-                  chunk: JSON.parse(line),
+                  chunk: noteUsage(JSON.parse(line)),
                 });
               } catch {
                 // skip malformed NDJSON line
@@ -13586,7 +13834,7 @@ class IPCHandlers {
             try {
               sendToRenderer("cloud-agent-stream-chunk", {
                 requestId,
-                chunk: JSON.parse(buffer),
+                chunk: noteUsage(JSON.parse(buffer)),
               });
             } catch {
               // skip malformed remainder
@@ -13596,12 +13844,16 @@ class IPCHandlers {
           reader.releaseLock();
         }
 
+        sent?.answered({ httpStatus: response.status, tokens: streamTokens });
         sendToRenderer("cloud-agent-stream-end", { requestId });
       } catch (error) {
         if (controller.signal.aborted) {
+          // Stopped after it was sent (a stopped turn): billing unknown.
+          sent?.finish({ transport: "cancelled", tokens: streamTokens });
           sendToRenderer("cloud-agent-stream-end", { requestId });
           return;
         }
+        sent?.failed(asProviderError(error, { provider: "", surface: "llm" }));
         debugLogger.error("Cloud agent stream error:", error);
         sendToRenderer("cloud-agent-stream-error", {
           requestId,
@@ -14006,6 +14258,12 @@ class IPCHandlers {
           };
 
           const fileSize = fs.statSync(realCloud).size;
+          // Insights › AI usage: every upload of this file (each chunk, retries included).
+          const uploadUsage = this.usageLedger?.operation({
+            feature: purpose === "dictation" ? "recognition" : "fileTranscription",
+            provider: "openwhispr",
+            connectionRef: "cloud",
+          });
 
           if (fileSize > CLOUD_INLINE_LIMIT) {
             debugLogger.debug("Large file detected, using client-side chunking", {
@@ -14019,6 +14277,7 @@ class IPCHandlers {
               multipartFields,
               onProgress: (payload) => event.sender.send("upload-transcription-progress", payload),
               signal,
+              usage: uploadUsage,
             });
             return {
               success: true,
@@ -14042,6 +14301,8 @@ class IPCHandlers {
               AbortSignal.timeout(CLOUD_UPLOAD_TIMEOUT_MS),
             ]),
             session: getInlineCloudUploadSession(),
+            usage: uploadUsage,
+            usageResult: cloudUsageResult,
           });
           const result = interpretTranscribeResponse(data);
 
@@ -14149,6 +14410,24 @@ class IPCHandlers {
               model: route.model,
               surface: "transcription",
             };
+            // Insights › AI usage: each send of this upload, on the connection
+            // stage A names for it (a custom or self-hosted URL as its hash).
+            const uploadTag = transcriptionOutcomeTag(
+              route,
+              { cloudTranscriptionBaseUrl: baseUrl, remoteTranscriptionUrl },
+              "fileTranscription"
+            );
+            const uploadUsage = this.usageLedger?.operation({
+              feature:
+                audioFilePurpose(filePath, purpose) === "dictation"
+                  ? "recognition"
+                  : "fileTranscription",
+              provider: route.provider,
+              model: route.model,
+              connectionRef: uploadTag?.descriptorId ?? null,
+              slot: uploadTag?.slot ?? null,
+            });
+            const uploadUsageResult = providerUsageResult(byokErrorContext);
 
             // OpenRouter's upstream providers stop after ~60 s of work per request,
             // so its uploads go out in 4-minute pieces, cut straight from the source
@@ -14176,6 +14455,8 @@ class IPCHandlers {
                     );
                     const data = await postMultipart(url, body, boundary, headers, {
                       signal: attemptSignal,
+                      usage: uploadUsage,
+                      usageResult: uploadUsageResult,
                     });
                     if (data.statusCode === 200) return { text: data.data?.text ?? "" };
                     debugLogger.warn("OpenRouter upload piece failed", {
@@ -14224,7 +14505,7 @@ class IPCHandlers {
                 body,
                 boundary,
                 {},
-                { signal }
+                { signal, usage: uploadUsage, usageResult: uploadUsageResult }
               );
               if (data.statusCode !== 200) {
                 debugLogger.warn("Self-hosted file transcription failed", {
@@ -14277,6 +14558,7 @@ class IPCHandlers {
                 // File Transcription's use of Azure Speech, for "Last recorded use".
                 outcomes: this.connectionOutcomes,
                 outcome: transcriptionOutcomeTag(route, {}, "fileTranscription"),
+                usage: uploadUsage,
               });
               signal.throwIfAborted();
               if (!answer.ok) {
@@ -14429,7 +14711,11 @@ class IPCHandlers {
                   ? { "api-key": apiKey }
                   : { Authorization: `Bearer ${apiKey}` }
               : undefined;
-            const data = await postMultipart(url, body, boundary, headers, { signal });
+            const data = await postMultipart(url, body, boundary, headers, {
+              signal,
+              usage: uploadUsage,
+              usageResult: uploadUsageResult,
+            });
 
             if (data.statusCode !== 200) {
               debugLogger.warn("BYOK file transcription failed", {

@@ -94,6 +94,8 @@ export async function editSelectedText(
       ? { responseFormat: { ...SELECTION_EDIT_RESPONSE_FORMAT, type: "json_object" as const } }
       : {}),
     requestId: crypto.randomUUID(),
+    // Insights › AI usage counts it as a selection edit, not the assistant's chat.
+    usageFeature: "selectionEdit",
   };
   if (attachment && attachScreenContext && isScreenContextAllowed(usePolicyStore.getState())) {
     config.screenContext = { data: attachment.image, mediaType: attachment.mediaType };

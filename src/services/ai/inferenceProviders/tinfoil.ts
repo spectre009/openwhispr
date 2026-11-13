@@ -16,6 +16,7 @@ import {
   llmRequestTimeoutError,
 } from "../../../helpers/llmRequestTimeout.js";
 import { wrapCleanupTranscript } from "../../../config/prompts";
+import { tokensFromOpenAiUsage } from "../../../helpers/usageLedgerShared.js";
 
 export const tinfoilProvider: InferenceProvider = {
   id: "tinfoil",
@@ -55,20 +56,33 @@ export const tinfoilProvider: InferenceProvider = {
     // Keep SDK-internal retries off so withRetry stays the single retry layer.
     const timeoutSeconds = getLlmRequestTimeoutSeconds({ scope: config.inferenceScope });
     const response = await withRetry(async () => {
+      // One send in Insights › AI usage, a retry's included.
+      const attempt = ctx.usage?.begin({ model });
       try {
-        return await client.chat.completions.create(requestBody as any, {
+        const reply = await client.chat.completions.create(requestBody as any, {
           timeout: timeoutSeconds * 1000,
           maxRetries: 0,
           signal: requestSignal(config.requestId),
         });
+        attempt?.response(200);
+        attempt?.tokens(tokensFromOpenAiUsage((reply as any)?.usage), (reply as any)?.model);
+        return reply;
       } catch (error) {
+        const status = (error as { status?: unknown })?.status;
         // The SDK's abort error has no status, which withRetry would re-send.
-        if (isRequestCancelled(config.requestId)) throw requestCancelledError();
+        if (isRequestCancelled(config.requestId)) {
+          const cancelled = requestCancelledError();
+          attempt?.fail(cancelled);
+          throw cancelled;
+        }
         // The SDK reports an expired deadline as a connection error, which
         // withRetry would otherwise treat as a network drop and re-send.
         if ((error as Error).name === "APIConnectionTimeoutError") {
-          throw llmRequestTimeoutError(timeoutSeconds);
+          const timedOut = llmRequestTimeoutError(timeoutSeconds);
+          attempt?.fail(timedOut);
+          throw timedOut;
         }
+        attempt?.fail(error, Number.isInteger(status) ? (status as number) : null);
         throw error;
       }
     }, createApiRetryStrategy());

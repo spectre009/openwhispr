@@ -195,8 +195,13 @@ test("cleanup Test runs the unsaved draft as a cleanup override", async (t) => {
   assert.equal(calls.cleanup.length, 1);
   const [, candidate, options] = calls.cleanup[0];
   assert.deepEqual(candidate, { mode: "text", text: "draft text" });
-  // A test request: its text stays out of the request logs.
-  assert.deepEqual(options, { agentName: "Jarvis", redactLogs: true });
+  // A test request: its text stays out of the request logs, and Insights ›
+  // AI usage counts it under Prompt Studio.
+  assert.deepEqual(options, {
+    agentName: "Jarvis",
+    redactLogs: true,
+    usageFeature: "promptStudio",
+  });
 });
 
 test("cleanup Test of a saved prompt sends its saved text; Default sends builtin", async (t) => {
@@ -216,6 +221,7 @@ test("translation and assistant Tests pass the candidate as their system prompt"
   assert.equal(calls.cleanup.length, 0);
   const [translate, agent] = calls.reasoning;
   assert.equal(translate[3].systemPrompt, "resolved translate: translate draft");
+  assert.equal(translate[3].usageFeature, "promptStudio");
   assert.equal(agent[3].systemPrompt, "resolved dictationAgent: ");
   assert.equal(agent[3].requiresAgent, true);
   // The same substitutions resolvePrompt applies to the saved prompt.

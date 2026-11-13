@@ -5264,6 +5264,8 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
             errorContext: providerErrorContext,
             // Main records how it ended (Settings › AI Connections, "Last recorded use").
             outcome: transcriptionOutcomeTag(route, apiSettings, "recognition"),
+            // Insights › AI usage: main records each send (names only).
+            usage: { provider: route.provider, model: route.model ?? model ?? null },
           },
           requestController.signal
         );
@@ -5598,6 +5600,8 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
             selfHosted: false,
             errorContext,
             outcome: transcriptionOutcomeTag(route, apiSettings, "recognition"),
+            // Insights › AI usage: main records each send (names only).
+            usage: { provider: route.provider, model: route.model ?? null },
           },
           requestController.signal
         );

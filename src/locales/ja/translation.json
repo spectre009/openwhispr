@@ -6639,6 +6639,149 @@
   "insights": {
     "title": "統計",
     "yourUsage": "利用状況",
+    "aiUsage": {
+      "tab": "AI の利用状況",
+      "lede": "このコンピューターで AI 接続が行ったこと：音声認識に送った音声、モデルへのリクエスト、所要時間、発生した問題。各リクエストの数値から集計しており、テキストは一切使いません。",
+      "loadError": "AI の利用状況を読み込めませんでした。",
+      "emptyTitle": "まだ記録がありません",
+      "emptyBody": "ディクテーション、チャット、アシスタントを使うと、AI 接続へのリクエストがここに表示されます。",
+      "range": {
+        "7": "7 日間",
+        "30": "30 日間",
+        "90": "90 日間",
+        "label": "期間",
+        "month": "今月"
+      },
+      "tiles": {
+        "audio": "文字起こしした音声",
+        "audioDetail_one": "{{count}} 件のディクテーション · 平均 {{average}}",
+        "audioDetail_other": "{{count}} 件のディクテーション · 平均 {{average}}",
+        "audioNone": "この期間のディクテーションはありません",
+        "requests": "モデルへのリクエスト",
+        "requestsNone": "この期間のモデルへのリクエストはありません",
+        "tokens": "≈{{value}} トークン",
+        "problems": "問題",
+        "problemsNone": "失敗またはレート制限されたリクエストはありません",
+        "median": "応答時間の中央値",
+        "medianDetail": "この期間に記録された音声認識とモデルの応答",
+        "medianNone": "応答のあったリクエストはまだありません"
+      },
+      "estimate": {
+        "title": "履歴からの推定",
+        "requests_one": "{{count}} 件のリクエスト",
+        "requests_other": "{{count}} 件のリクエスト",
+        "body": "この期間の{{requests}}と音声 {{minutes}} は、記録開始前の履歴に保存されていたステップから算出したものです。別枠で表示し、記録された数値には加算しません。"
+      },
+      "chart": {
+        "title": "日別",
+        "show": "表示",
+        "metrics": {
+          "minutes": "音声（分）",
+          "requests": "リクエスト",
+          "responseTime": "応答時間"
+        },
+        "label": "日別の{{metric}}",
+        "hint": "日にカーソルを合わせるか、グラフにフォーカスして矢印キーを使うと、値を確認できます。",
+        "readout": "{{date}}: {{value}}",
+        "estimated": "履歴からの推定",
+        "estimatedShort": "推定",
+        "estimatedValue": "推定 {{value}}",
+        "empty": "この期間の記録はありません。",
+        "medianNote": "日ごとの中央値（記録されたリクエストのみ）",
+        "tableCaption": "日別・接続別の{{metric}}",
+        "day": "日付"
+      },
+      "table": {
+        "title": "接続別",
+        "hint": "行を展開すると、機能、応答時間、問題を確認できます",
+        "connection": "接続 · モデル",
+        "usedBy": "使用している機能",
+        "requests": "リクエスト",
+        "usage": "使用量",
+        "median": "中央値",
+        "problems": "問題",
+        "tokens": "{{value}} トークン"
+      },
+      "detail": {
+        "features": "機能",
+        "responseTimes": "応答時間",
+        "median": "中央値",
+        "p95": "95 パーセンタイル",
+        "slowest": "最長",
+        "busiest": "最も混雑した 1 分間",
+        "busiestValue_one": "{{count}} 件のリクエスト、{{time}}",
+        "busiestValue_other": "{{count}} 件のリクエスト、{{time}}",
+        "tokens": "トークン（入力 / 出力）",
+        "tokensValue": "{{input}} / {{output}}",
+        "tokensCoverage": "{{requests}} 件中 {{withTokens}} 件のリクエストがトークン数を報告しました",
+        "problems": "問題",
+        "noProblems": "問題なし",
+        "retries": "再試行",
+        "cancelled": "送信後に停止（課金は不明）",
+        "unknown": "結果不明",
+        "estimatedCount_one": "+{{count}}（推定）",
+        "estimatedCount_other": "+{{count}}（推定）"
+      },
+      "problems": {
+        "title": "最近の問題",
+        "none": "この期間に問題はありません。",
+        "open": "履歴で開く",
+        "http": "HTTP {{status}}"
+      },
+      "features": {
+        "recognition": "ディクテーション",
+        "retranscribe": "再文字起こし",
+        "fileTranscription": "ファイルの文字起こし",
+        "cleanup": "クリーンアップ",
+        "styles": "スタイル",
+        "translation": "翻訳",
+        "selectionEdit": "選択範囲の編集",
+        "assistant": "アシスタント",
+        "chat": "チャット",
+        "noteFormatting": "ノートのフォーマット",
+        "promptStudio": "Prompt Studio",
+        "promptTest": "テストセット",
+        "other": "その他"
+      },
+      "codes": {
+        "PROVIDER_RATE_LIMITED": "レート制限",
+        "PROVIDER_QUOTA_EXHAUSTED": "クレジットまたはクォータ不足",
+        "PROVIDER_AUTH_FAILED": "キーまたはサインインが拒否されました",
+        "PROVIDER_ACCESS_DENIED": "アクセス拒否",
+        "PROVIDER_TIMEOUT": "タイムアウト",
+        "PROVIDER_UNAVAILABLE": "サービス利用不可",
+        "PROVIDER_UNREACHABLE": "接続できませんでした",
+        "PROVIDER_BAD_REQUEST": "リクエストが拒否されました",
+        "PROVIDER_MODEL_NOT_FOUND": "モデルが見つかりません",
+        "PROVIDER_PAYLOAD_TOO_LARGE": "サイズが大きすぎます",
+        "PROVIDER_ERROR": "失敗",
+        "OUTPUT_REJECTED": "OpenWhispr のチェックで応答が却下されました",
+        "OUTPUT_TRUNCATED": "応答が途中で切れました",
+        "OUTPUT_EMPTY": "空の応答",
+        "CLEANUP_OUTPUT_INVALID": "応答が文字起こしをそのまま繰り返しました",
+        "other": "失敗（{{code}}）"
+      },
+      "connections": {
+        "custom": "カスタムエンドポイント",
+        "selfHosted": "セルフホストサーバー",
+        "cloud": "OpenWhispr Cloud",
+        "other": "その他"
+      },
+      "notCounted": {
+        "proxiedSpeech": "Gemini、Mistral、xAI、Tinfoil、Corti 経由の音声認識",
+        "streamingSpeech": "ライブのストリーミング文字起こし",
+        "meetings": "会議",
+        "localModels": "ローカルモデル（費用はかかりません。これらを使ったディクテーションは「文字起こしした音声」には含まれます）",
+        "enterprise": "エンタープライズ環境（Amazon Bedrock、Azure、Vertex AI）"
+      },
+      "footer": {
+        "recordedSince": "{{date}} 以降、このコンピューターで各リクエストから記録しました。これは請求額ではありません。正確な数値はプロバイダーの請求をご確認ください。",
+        "recorded": "このコンピューターで各リクエストから記録しました。これは請求額ではありません。正確な数値はプロバイダーの請求をご確認ください。",
+        "estimated": "推定と表示された数値は、それ以前の履歴に保存されていたステップから算出したものです（グラフでは斜線で表示）。その後に再試行または再実行したディクテーションは以前のリクエストが失われているため、推定値は実際より少なくなり、応答時間も含まれません。",
+        "tokens": "{{requests}} 件中 {{withTokens}} 件のモデルへのリクエストがトークン数を報告しました。",
+        "notCounted": "まだ集計していないもの：{{list}}。"
+      }
+    },
     "description": "ディクテーションの習慣と継続状況をプライベートに確認できます。",
     "wordsSpoken": "話した単語数",
     "currentStreak": "現在の連続日数",

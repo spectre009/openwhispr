@@ -32,6 +32,8 @@ export const anthropicProvider: InferenceProvider = {
         ...config,
         systemPrompt,
         supportsTemperature,
+        // Main sends it and records the send under this operation (ids only).
+        ...(ctx.usage ? { usage: ctx.usage.ref() } : {}),
       }
     );
 

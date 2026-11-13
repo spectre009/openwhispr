@@ -16,16 +16,21 @@ import {
   providerHttpError,
   redactProviderBody,
 } from "../../../helpers/providerHttpErrors.js";
+import { tokensFromGeminiUsage } from "../../../helpers/usageLedgerShared.js";
+import { usageFetch } from "../../../utils/usageLedger";
 
 interface GeminiResponse {
   candidates?: Array<{
     content?: { parts?: Array<{ text?: string; thought?: boolean }> };
     finishReason?: string;
   }>;
+  /** The model version that answered. */
+  modelVersion?: string;
   usageMetadata?: {
     promptTokenCount?: number;
     candidatesTokenCount?: number;
     thoughtsTokenCount?: number;
+    cachedContentTokenCount?: number;
     totalTokenCount?: number;
   };
 }
@@ -128,12 +133,15 @@ export const geminiProvider: InferenceProvider = {
       const timeoutSeconds = getLlmRequestTimeoutSeconds({ scope: config.inferenceScope });
       const timeoutId = setTimeout(() => controller.abort(), timeoutSeconds * 1000);
       try {
-        const res = await fetch(`${API_ENDPOINTS.GEMINI}/models/${model}:generateContent`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-          body: JSON.stringify(requestBody),
-          signal: controller.signal,
-        });
+        // One send in Insights › AI usage, a retry's included.
+        const res = await usageFetch(ctx.usage, model, () =>
+          fetch(`${API_ENDPOINTS.GEMINI}/models/${model}:generateContent`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+            body: JSON.stringify(requestBody),
+            signal: controller.signal,
+          })
+        );
 
         if (!res.ok) {
           const errorText = await res.text();
@@ -164,6 +172,10 @@ export const geminiProvider: InferenceProvider = {
         }
 
         const jsonResponse = (await res.json()) as GeminiResponse;
+        ctx.usage?.tokens(
+          tokensFromGeminiUsage(jsonResponse?.usageMetadata),
+          jsonResponse?.modelVersion
+        );
         logger.logReasoning("GEMINI_RAW_RESPONSE", {
           hasResponse: !!jsonResponse,
           hasCandidates: !!jsonResponse?.candidates,

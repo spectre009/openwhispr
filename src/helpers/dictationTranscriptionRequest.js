@@ -34,6 +34,9 @@
 //   recorded use" (connectionOutcomes.js) under the tag it came with: OK, the
 //   HTTP status's code (also when the IPC answers `success: true` around it)
 //   or the failure's; never on a cancel. A 429 that a retry got past is OK.
+// - Every send (the timeout retry and the rate-limit retries included) is one
+//   row in Insights › AI usage (usageLedger.js), written before it goes out:
+//   its transport, HTTP status and classified code, never the answer.
 //
 // Logs carry the endpoint, attempt, deadline, elapsed time and bytes sent, and
 // for a rate limit the status and the waits: never headers, fields or the
@@ -52,6 +55,7 @@ const {
   PROVIDER_ERROR_CODES,
 } = require("./providerHttpErrors");
 const { requestOutcomeOfFailure } = require("./connectionOutcomeTargets.js");
+const { usageCodeOfError, usageTransportOfError } = require("./usageLedgerShared.js");
 const { ipcErrorFields } = require("./ipcErrorFields");
 const { createTranscriptionEventParser } = require("./transcriptionEventStream");
 const AgentStreamRequestRegistry = require("./agentStreamRequestRegistry");
@@ -401,7 +405,8 @@ function waitUnlessCancelled(ms, { cancelSignal, setTimer, clearTimer }) {
  * answer `{ ok, status, statusText, headers, body }` / `{ ok, status, ...,
  * streamed: true, text }` with `attempts` (every send) and, for a failed
  * status that said how long to wait, `retryAfterMs`; rejects with a
- * classified error (a timeout is PROVIDER_TIMEOUT).
+ * classified error (a timeout is PROVIDER_TIMEOUT). `usage` (usageLedger.js's
+ * `operation()`) records every send, the retries included.
  */
 async function runTranscriptionRequest({
   request,
@@ -410,6 +415,7 @@ async function runTranscriptionRequest({
   cancelSignal = null,
   local = false,
   logger = null,
+  usage = null,
   setTimer = setTimeout,
   clearTimer = clearTimeout,
   now = Date.now,
@@ -453,6 +459,13 @@ async function runTranscriptionRequest({
       attempt,
     });
     const startedAt = now();
+    // This send's row in the AI usage record, written before it goes out.
+    let sent = null;
+    try {
+      sent = usage?.begin?.() ?? null;
+    } catch {
+      sent = null;
+    }
     const outcome = await runAttempt({
       request,
       fetch,
@@ -462,6 +475,7 @@ async function runTranscriptionRequest({
       setTimer,
       clearTimer,
     });
+    recordSend(sent, outcome, request);
     const meta = {
       endpoint: request.endpoint,
       attempt: sends,
@@ -543,6 +557,47 @@ async function runTranscriptionRequest({
 }
 
 /**
+ * How one send ended, for the AI usage record: cancelled after it went out
+ * (the provider may still bill it), our own deadline, a network failure, or
+ * the provider's answer (its status and the code its classification gives,
+ * never its body). Never throws.
+ */
+function recordSend(sent, outcome, request) {
+  if (!sent) return;
+  try {
+    if (outcome.kind === "cancelled") {
+      sent.finish({ transport: "cancelled" });
+    } else if (outcome.kind === "timeout") {
+      sent.finish({ transport: "timeout", code: PROVIDER_ERROR_CODES.TIMEOUT });
+    } else if (outcome.kind === "error") {
+      const classified = asProviderError(outcome.error, request.errorContext);
+      sent.finish({
+        transport: usageTransportOfError(classified),
+        code: usageCodeOfError(classified),
+      });
+    } else {
+      const response = outcome.response;
+      let code = null;
+      if (!response.ok) {
+        try {
+          code = providerHttpError({
+            ...request.errorContext,
+            status: response.status,
+            body: typeof response.body === "string" ? response.body : "",
+            headers: response.headers,
+          }).code;
+        } catch {
+          code = null;
+        }
+      }
+      sent.answered({ httpStatus: response.status, code });
+    }
+  } catch {
+    // The transcript matters more than its record.
+  }
+}
+
+/**
  * A request's "Last recorded use" tag (connectionOutcomes.js): which check
  * descriptor it runs on and which feature sent it, names only. The dictation
  * window sends its own; main's callers build theirs from the route.
@@ -605,7 +660,8 @@ function poolFetch(pool) {
 /**
  * History's Re-transcribe of stored audio (and an upload to Azure Speech): the
  * same deadline and retries, on its own pool (a live dictation's reset can't
- * cut it). It has no cancel. `outcome` tags it for "Last recorded use".
+ * cut it). It has no cancel. `outcome` tags it for "Last recorded use";
+ * `usage` (usageLedger.js's `operation()`) records each send.
  */
 async function runHistoryTranscriptionRequest({
   request,
@@ -614,6 +670,7 @@ async function runHistoryTranscriptionRequest({
   env = process.env,
   outcomes = null,
   outcome = null,
+  usage = null,
 }) {
   const tag = outcomeTagFrom(outcome, Date.now());
   const pool = getPool(HISTORY_STT_PARTITION);
@@ -624,6 +681,7 @@ async function runHistoryTranscriptionRequest({
       resetPool: () => pool.closeAllConnections(),
       local: usesLocalDeadline(request.endpoint, { selfHosted: request.selfHosted, env }),
       logger,
+      usage,
     });
     recordTranscriptionOutcome(outcomes, tag, request, { result });
     return result;
@@ -634,10 +692,42 @@ async function runHistoryTranscriptionRequest({
 }
 
 /**
+ * Live dictation's AI usage operation: the window's own description
+ * (`usage`: provider, model, an operation id and what it belongs to; plain
+ * data, validated by the ledger) on the connection its "Last recorded use"
+ * tag names, with the request's audio length. Null without a ledger.
+ */
+function dictationUsageOperation(usage, payload, request, tag) {
+  if (!usage?.operation) return null;
+  try {
+    const described = payload?.usage && typeof payload.usage === "object" ? payload.usage : {};
+    return usage.operation(
+      {
+        feature: "recognition",
+        provider:
+          described.provider ??
+          request.errorContext.providerId ??
+          (tag?.descriptorId?.startsWith("provider:")
+            ? tag.descriptorId.slice("provider:".length)
+            : null),
+        model: described.model ?? request.errorContext.model,
+        connectionRef: tag?.descriptorId ?? null,
+        slot: tag?.slot ?? null,
+        audioMs: request.audioSeconds ? Math.round(request.audioSeconds * 1000) : null,
+      },
+      described
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Main's handlers: `dictation-transcription-request` (the request, with the
  * window's request id and its "Last recorded use" tag) and
  * `dictation-transcription-cancel` (that id). `getPool(partition)` returns an
- * Electron session; `outcomes` is connectionOutcomes.js's recorder.
+ * Electron session; `outcomes` is connectionOutcomes.js's recorder, `usage`
+ * usageLedger.js's collector.
  */
 function registerDictationTranscriptionIpc({
   ipcMain,
@@ -645,6 +735,7 @@ function registerDictationTranscriptionIpc({
   logger,
   env = process.env,
   outcomes = null,
+  usage = null,
 }) {
   const requests = new AgentStreamRequestRegistry();
 
@@ -675,6 +766,7 @@ function registerDictationTranscriptionIpc({
         cancelSignal: controller.signal,
         local: usesLocalDeadline(request.endpoint, { selfHosted: request.selfHosted, env }),
         logger,
+        usage: dictationUsageOperation(usage, payload, request, tag),
       });
       // A failed status still answers `success: true`: its record is the status's.
       recordTranscriptionOutcome(outcomes, tag, request, { result });

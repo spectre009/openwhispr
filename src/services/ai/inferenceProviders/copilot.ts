@@ -29,6 +29,8 @@ export const copilotProvider: InferenceProvider = {
       ...config,
       systemPrompt,
       timeoutMs,
+      // Main records each session send under this operation (ids only).
+      ...(ctx.usage ? { usage: ctx.usage.ref() } : {}),
     });
 
     const processingTimeMs = Date.now() - startTime;

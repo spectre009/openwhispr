@@ -5133,6 +5133,149 @@
   "insights": {
     "title": "Statistiken",
     "yourUsage": "Ihre Nutzung",
+    "aiUsage": {
+      "tab": "KI-Nutzung",
+      "lede": "Was Ihre KI-Verbindungen von diesem Computer aus getan haben: an die Spracherkennung gesendetes Audio, Modellanfragen, wie lange sie dauerten und was schiefging. Gezählt anhand der Kennzahlen jeder Anfrage, nie anhand ihres Textes.",
+      "loadError": "Ihre KI-Nutzung konnte nicht gelesen werden.",
+      "emptyTitle": "Noch nichts erfasst",
+      "emptyBody": "Anfragen an Ihre KI-Verbindungen erscheinen hier, sobald Sie diktieren, chatten und den Assistenten verwenden.",
+      "range": {
+        "7": "7 Tage",
+        "30": "30 Tage",
+        "90": "90 Tage",
+        "label": "Zeitraum",
+        "month": "Dieser Monat"
+      },
+      "tiles": {
+        "audio": "Transkribiertes Audio",
+        "audioDetail_one": "{{count}} Diktat · Durchschnitt {{average}}",
+        "audioDetail_other": "{{count}} Diktate · Durchschnitt {{average}}",
+        "audioNone": "Keine Diktate in diesem Zeitraum",
+        "requests": "Modellanfragen",
+        "requestsNone": "Keine Modellanfragen in diesem Zeitraum",
+        "tokens": "≈{{value}} Tokens",
+        "problems": "Probleme",
+        "problemsNone": "Keine fehlgeschlagenen oder durch Ratenlimits gebremsten Anfragen",
+        "median": "Antwortzeit (Median)",
+        "medianDetail": "In diesem Zeitraum erfasste Spracherkennung und Modellantworten",
+        "medianNone": "Noch keine beantworteten Anfragen"
+      },
+      "estimate": {
+        "title": "Aus dem Verlauf geschätzt",
+        "requests_one": "{{count}} Anfrage",
+        "requests_other": "{{count}} Anfragen",
+        "body": "{{requests}} und {{minutes}} Audio in diesem Zeitraum stammen aus den Schritten, die der Verlauf aus der Zeit vor Beginn der Erfassung gespeichert hat. Sie werden getrennt angezeigt und nie zu den erfassten Zahlen addiert."
+      },
+      "chart": {
+        "title": "Nach Tag",
+        "show": "Anzeigen",
+        "metrics": {
+          "minutes": "Audiominuten",
+          "requests": "Anfragen",
+          "responseTime": "Antwortzeit"
+        },
+        "label": "{{metric}} nach Tag",
+        "hint": "Zeigen Sie mit der Maus auf einen Tag oder fokussieren Sie das Diagramm und verwenden Sie die Pfeiltasten, um die Werte abzulesen.",
+        "readout": "{{date}}: {{value}}",
+        "estimated": "Aus dem Verlauf geschätzt",
+        "estimatedShort": "geschätzt",
+        "estimatedValue": "{{value}} geschätzt",
+        "empty": "In diesem Zeitraum wurde nichts erfasst.",
+        "medianNote": "Median pro Tag, nur erfasste Anfragen",
+        "tableCaption": "{{metric}} nach Tag und Verbindung",
+        "day": "Tag"
+      },
+      "table": {
+        "title": "Nach Verbindung",
+        "hint": "Klappen Sie eine Zeile auf, um ihre Funktionen, Antwortzeiten und Probleme zu sehen",
+        "connection": "Verbindung · Modell",
+        "usedBy": "Verwendet von",
+        "requests": "Anfragen",
+        "usage": "Nutzung",
+        "median": "Zeit (Median)",
+        "problems": "Probleme",
+        "tokens": "{{value}} Tokens"
+      },
+      "detail": {
+        "features": "Funktionen",
+        "responseTimes": "Antwortzeiten",
+        "median": "Median",
+        "p95": "95. Perzentil",
+        "slowest": "Langsamste",
+        "busiest": "Spitzenminute",
+        "busiestValue_one": "{{count}} Anfrage, {{time}}",
+        "busiestValue_other": "{{count}} Anfragen, {{time}}",
+        "tokens": "Tokens Eingabe / Ausgabe",
+        "tokensValue": "{{input}} / {{output}}",
+        "tokensCoverage": "{{withTokens}} von {{requests}} Anfragen haben ihre Tokens gemeldet",
+        "problems": "Probleme",
+        "noProblems": "Keine Probleme",
+        "retries": "Wiederholungen",
+        "cancelled": "Nach dem Senden abgebrochen (Abrechnung unbekannt)",
+        "unknown": "Ergebnis unbekannt",
+        "estimatedCount_one": "+{{count}} geschätzt",
+        "estimatedCount_other": "+{{count}} geschätzt"
+      },
+      "problems": {
+        "title": "Letzte Probleme",
+        "none": "Keine Probleme in diesem Zeitraum.",
+        "open": "Im Verlauf öffnen",
+        "http": "HTTP {{status}}"
+      },
+      "features": {
+        "recognition": "Diktat",
+        "retranscribe": "Erneut transkribieren",
+        "fileTranscription": "Dateitranskription",
+        "cleanup": "Textbereinigung",
+        "styles": "Stile",
+        "translation": "Übersetzung",
+        "selectionEdit": "Auswahlbearbeitungen",
+        "assistant": "Assistent",
+        "chat": "Chat",
+        "noteFormatting": "Notizformatierung",
+        "promptStudio": "Prompt Studio",
+        "promptTest": "Testset",
+        "other": "Sonstiges"
+      },
+      "codes": {
+        "PROVIDER_RATE_LIMITED": "Ratenlimit erreicht",
+        "PROVIDER_QUOTA_EXHAUSTED": "Kein Guthaben oder Kontingent mehr",
+        "PROVIDER_AUTH_FAILED": "Schlüssel oder Anmeldung abgelehnt",
+        "PROVIDER_ACCESS_DENIED": "Zugriff verweigert",
+        "PROVIDER_TIMEOUT": "Zeitüberschreitung",
+        "PROVIDER_UNAVAILABLE": "Dienst nicht verfügbar",
+        "PROVIDER_UNREACHABLE": "Keine Verbindung möglich",
+        "PROVIDER_BAD_REQUEST": "Anfrage abgelehnt",
+        "PROVIDER_MODEL_NOT_FOUND": "Modell nicht gefunden",
+        "PROVIDER_PAYLOAD_TOO_LARGE": "Zu groß",
+        "PROVIDER_ERROR": "Fehlgeschlagen",
+        "OUTPUT_REJECTED": "Antwort von den Prüfungen von OpenWhispr abgelehnt",
+        "OUTPUT_TRUNCATED": "Antwort abgeschnitten",
+        "OUTPUT_EMPTY": "Leere Antwort",
+        "CLEANUP_OUTPUT_INVALID": "Antwort wiederholte das Transkript",
+        "other": "Fehlgeschlagen ({{code}})"
+      },
+      "connections": {
+        "custom": "Eigener Endpunkt",
+        "selfHosted": "Selbst gehosteter Server",
+        "cloud": "OpenWhispr Cloud",
+        "other": "Sonstige"
+      },
+      "notCounted": {
+        "proxiedSpeech": "Spracherkennung über Gemini, Mistral, xAI, Tinfoil oder Corti",
+        "streamingSpeech": "Live-Transkription per Streaming",
+        "meetings": "Meetings",
+        "localModels": "lokale Modelle (sie kosten nichts; Ihre Diktate damit zählen trotzdem bei „Transkribiertes Audio“)",
+        "enterprise": "Enterprise-Bereitstellungen (Amazon Bedrock, Azure, Vertex AI)"
+      },
+      "footer": {
+        "recordedSince": "Auf diesem Computer anhand jeder Anfrage erfasst, seit {{date}}. Das ist nicht Ihre Rechnung: Maßgeblich ist die Ihres Anbieters.",
+        "recorded": "Auf diesem Computer anhand jeder Anfrage erfasst. Das ist nicht Ihre Rechnung: Maßgeblich ist die Ihres Anbieters.",
+        "estimated": "Als geschätzt markierte Zahlen stammen aus den Schritten, die der Verlauf aus der Zeit davor gespeichert hat (im Diagramm schraffiert). Diktate, die seitdem wiederholt oder erneut ausgeführt wurden, haben ihre früheren Anfragen verloren. Die Schätzung fällt daher zu niedrig aus und enthält nie Antwortzeiten.",
+        "tokens": "{{withTokens}} von {{requests}} Modellanfragen haben ihre Tokens gemeldet.",
+        "notCounted": "Noch nicht gezählt: {{list}}."
+      }
+    },
     "description": "Ein privater Blick auf Ihre Diktiergewohnheiten und Ihren Fortschritt.",
     "wordsSpoken": "Gesprochene Wörter",
     "currentStreak": "Aktuelle Serie",

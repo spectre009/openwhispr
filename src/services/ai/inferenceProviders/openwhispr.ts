@@ -30,7 +30,10 @@ export const openwhisprProvider: InferenceProvider = {
         : undefined
       : "cleanup";
 
+    // Each re-send after a session refresh is its own numbered send.
+    let send = 0;
     const result = await withSessionRefresh(async () => {
+      send += 1;
       const res = await window.electronAPI?.cloudReason?.(text, {
         agentName,
         ...toCloudDictionaryFields(ctx.getCustomDictionary(), getSettings()),
@@ -45,6 +48,8 @@ export const openwhisprProvider: InferenceProvider = {
         ...config.toneStyle,
         language: config.language || ctx.getPreferredLanguage(),
         locale: ctx.getUiLanguage(),
+        // Main sends it and records the send under this operation (ids only).
+        ...(ctx.usage ? { usage: ctx.usage.ref(send) } : {}),
       });
 
       if (!res?.success) {

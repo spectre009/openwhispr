@@ -6717,6 +6717,149 @@
   "insights": {
     "title": "Estatísticas",
     "yourUsage": "Seu uso",
+    "aiUsage": {
+      "tab": "Uso de IA",
+      "lede": "O que suas conexões de IA fizeram neste computador: áudio enviado para transcrição de voz, solicitações aos modelos, quanto tempo levaram e o que deu errado. Contado a partir dos números de cada solicitação, nunca do texto.",
+      "loadError": "Não foi possível ler seu uso de IA.",
+      "emptyTitle": "Nada registrado ainda",
+      "emptyBody": "As solicitações às suas conexões de IA aparecem aqui conforme você dita, conversa e usa o assistente.",
+      "range": {
+        "7": "7 dias",
+        "30": "30 dias",
+        "90": "90 dias",
+        "label": "Período",
+        "month": "Este mês"
+      },
+      "tiles": {
+        "audio": "Áudio transcrito",
+        "audioDetail_one": "{{count}} ditado · média {{average}}",
+        "audioDetail_other": "{{count}} ditados · média {{average}}",
+        "audioNone": "Nenhum ditado neste período",
+        "requests": "Solicitações aos modelos",
+        "requestsNone": "Nenhuma solicitação aos modelos neste período",
+        "tokens": "≈{{value}} tokens",
+        "problems": "Problemas",
+        "problemsNone": "Nenhuma solicitação com falha ou limitada",
+        "median": "Tempo de resposta mediano",
+        "medianDetail": "Transcrição de voz e respostas de modelos registradas neste período",
+        "medianNone": "Nenhuma solicitação respondida ainda"
+      },
+      "estimate": {
+        "title": "Estimado a partir do histórico",
+        "requests_one": "{{count}} solicitação",
+        "requests_other": "{{count}} solicitações",
+        "body": "{{requests}} e {{minutes}} de áudio neste período vêm das etapas que o histórico guardou de antes do início do registro. Eles aparecem à parte e nunca são somados aos números registrados."
+      },
+      "chart": {
+        "title": "Por dia",
+        "show": "Mostrar",
+        "metrics": {
+          "minutes": "Minutos de áudio",
+          "requests": "Solicitações",
+          "responseTime": "Tempo de resposta"
+        },
+        "label": "{{metric}} por dia",
+        "hint": "Passe o cursor sobre um dia, ou foque o gráfico e use as teclas de seta, para lê-lo.",
+        "readout": "{{date}}: {{value}}",
+        "estimated": "Estimado a partir do histórico",
+        "estimatedShort": "estimado",
+        "estimatedValue": "estimativa: {{value}}",
+        "empty": "Nada registrado neste período.",
+        "medianNote": "Mediana por dia, apenas solicitações registradas",
+        "tableCaption": "{{metric}} por dia e conexão",
+        "day": "Dia"
+      },
+      "table": {
+        "title": "Por conexão",
+        "hint": "Expanda uma linha para ver seus recursos, tempos de resposta e problemas",
+        "connection": "Conexão · modelo",
+        "usedBy": "Usada por",
+        "requests": "Solicitações",
+        "usage": "Uso",
+        "median": "Tempo mediano",
+        "problems": "Problemas",
+        "tokens": "{{value}} tokens"
+      },
+      "detail": {
+        "features": "Recursos",
+        "responseTimes": "Tempos de resposta",
+        "median": "Mediana",
+        "p95": "Percentil 95",
+        "slowest": "Mais lenta",
+        "busiest": "Minuto mais movimentado",
+        "busiestValue_one": "{{count}} solicitação, {{time}}",
+        "busiestValue_other": "{{count}} solicitações, {{time}}",
+        "tokens": "Tokens de entrada / saída",
+        "tokensValue": "{{input}} / {{output}}",
+        "tokensCoverage": "{{withTokens}} de {{requests}} solicitações informaram seus tokens",
+        "problems": "Problemas",
+        "noProblems": "Nenhum problema",
+        "retries": "Novas tentativas",
+        "cancelled": "Interrompida após o envio (cobrança desconhecida)",
+        "unknown": "Resultado desconhecido",
+        "estimatedCount_one": "+{{count}} estimada",
+        "estimatedCount_other": "+{{count}} estimadas"
+      },
+      "problems": {
+        "title": "Problemas recentes",
+        "none": "Nenhum problema neste período.",
+        "open": "Abrir no histórico",
+        "http": "HTTP {{status}}"
+      },
+      "features": {
+        "recognition": "Ditado",
+        "retranscribe": "Retranscrever",
+        "fileTranscription": "Transcrição de arquivos",
+        "cleanup": "Limpeza",
+        "styles": "Estilos",
+        "translation": "Tradução",
+        "selectionEdit": "Edições de seleção",
+        "assistant": "Assistente",
+        "chat": "Chat",
+        "noteFormatting": "Formatação de notas",
+        "promptStudio": "Prompt Studio",
+        "promptTest": "Conjunto de testes",
+        "other": "Outros"
+      },
+      "codes": {
+        "PROVIDER_RATE_LIMITED": "Limite de solicitações",
+        "PROVIDER_QUOTA_EXHAUSTED": "Sem crédito ou cota",
+        "PROVIDER_AUTH_FAILED": "Chave ou login rejeitados",
+        "PROVIDER_ACCESS_DENIED": "Acesso negado",
+        "PROVIDER_TIMEOUT": "Tempo esgotado",
+        "PROVIDER_UNAVAILABLE": "Serviço indisponível",
+        "PROVIDER_UNREACHABLE": "Não foi possível conectar",
+        "PROVIDER_BAD_REQUEST": "Solicitação recusada",
+        "PROVIDER_MODEL_NOT_FOUND": "Modelo não encontrado",
+        "PROVIDER_PAYLOAD_TOO_LARGE": "Grande demais",
+        "PROVIDER_ERROR": "Falhou",
+        "OUTPUT_REJECTED": "Resposta rejeitada pelas verificações do OpenWhispr",
+        "OUTPUT_TRUNCATED": "Resposta cortada",
+        "OUTPUT_EMPTY": "Resposta vazia",
+        "CLEANUP_OUTPUT_INVALID": "A resposta repetiu a transcrição",
+        "other": "Falhou ({{code}})"
+      },
+      "connections": {
+        "custom": "Endpoint personalizado",
+        "selfHosted": "Servidor auto-hospedado",
+        "cloud": "OpenWhispr Cloud",
+        "other": "Outros"
+      },
+      "notCounted": {
+        "proxiedSpeech": "transcrição de voz via Gemini, Mistral, xAI, Tinfoil ou Corti",
+        "streamingSpeech": "transcrição ao vivo por streaming",
+        "meetings": "reuniões",
+        "localModels": "modelos locais (não custam nada; seus ditados com eles ainda contam em Áudio transcrito)",
+        "enterprise": "implantações corporativas (Amazon Bedrock, Azure, Vertex AI)"
+      },
+      "footer": {
+        "recordedSince": "Registrado neste computador a partir de cada solicitação, desde {{date}}. Isto não é sua fatura: o número real é o do seu provedor.",
+        "recorded": "Registrado neste computador a partir de cada solicitação. Isto não é sua fatura: o número real é o do seu provedor.",
+        "estimated": "Os números marcados como estimados vêm das etapas que o histórico guardou de antes disso (hachurados no gráfico). Ditados repetidos ou executados novamente desde então perderam suas solicitações anteriores, então a estimativa fica abaixo do real e nunca inclui tempos de resposta.",
+        "tokens": "{{withTokens}} de {{requests}} solicitações aos modelos informaram seus tokens.",
+        "notCounted": "Ainda não contabilizados: {{list}}."
+      }
+    },
     "description": "Uma visão privada dos seus hábitos de ditado e da sua constância.",
     "wordsSpoken": "Palavras ditadas",
     "currentStreak": "Sequência atual",

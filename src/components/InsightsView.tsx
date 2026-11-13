@@ -35,6 +35,7 @@ interface InsightsViewProps {
 }
 
 const LeaderboardView = lazy(() => import("./LeaderboardView"));
+const AiUsageTab = lazy(() => import("./insights/AiUsageTab"));
 
 const ACTIVITY_INTENSITY_CLASSES = [
   "bg-foreground/6 dark:bg-white/6",
@@ -480,8 +481,9 @@ export default function InsightsView({ onSignIn }: InsightsViewProps) {
   const participationLeavePending = useLeaderboardParticipationStore((state) => state.leavePending);
   const [requestedTab, setActiveTab] = useState("usage");
   // The leaderboard is an OpenWhispr service: gone with the account & Cloud switch off.
+  // AI usage is this computer's own record, so it stays either way.
   const showLeaderboard = !useOpenWhisprCloudDisabled();
-  const activeTab = showLeaderboard ? requestedTab : "usage";
+  const activeTab = showLeaderboard || requestedTab !== "leaderboard" ? requestedTab : "usage";
   const [syncError, setSyncError] = useState(false);
   // A managed workspace that forbids cloud backup forbids these counters with
   // it, so the page stays device-scoped even with the preference left on.
@@ -515,6 +517,9 @@ export default function InsightsView({ onSignIn }: InsightsViewProps) {
             <TabsTrigger value="usage" variant="pill">
               {t("insights.yourUsage")}
             </TabsTrigger>
+            <TabsTrigger value="aiUsage" variant="pill">
+              {t("insights.aiUsage.tab")}
+            </TabsTrigger>
             {showLeaderboard && (
               <TabsTrigger value="leaderboard" variant="pill">
                 {t("insights.leaderboard.title")}
@@ -522,7 +527,7 @@ export default function InsightsView({ onSignIn }: InsightsViewProps) {
             )}
           </TabsList>
 
-          {activeTab === "usage" ? (
+          {activeTab === "aiUsage" ? null : activeTab === "usage" ? (
             <div className="flex shrink-0 items-center gap-3">
               <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                 <Cloud size={13} />
@@ -572,6 +577,11 @@ export default function InsightsView({ onSignIn }: InsightsViewProps) {
               {t("insights.onDevicePrivacy")}
             </p>
           )}
+        </TabsContent>
+        <TabsContent value="aiUsage" className="mt-6">
+          <Suspense fallback={null}>
+            <AiUsageTab />
+          </Suspense>
         </TabsContent>
         {showLeaderboard && (
           <TabsContent value="leaderboard" className="mt-0">

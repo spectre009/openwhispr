@@ -305,6 +305,7 @@ export default function StyleStudio({ className = "" }: { className?: string }) 
               agentName,
               request: { model: request.model, config: { ...request.config, promptInputs } },
               redactLogs: true,
+              usageFeature: "promptStudio",
             }),
         });
         const ms = Math.round(performance.now() - started);

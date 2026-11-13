@@ -1,7 +1,15 @@
 import type { ReasoningConfig } from "../../BaseReasoningService";
 import type { DictationToneStyle } from "../../../config/toneStyle";
+import type { UsageOperation } from "../../../utils/usageLedger";
 
 export interface ProviderContext {
+  /**
+   * The request's Insights › AI usage operation (null when it isn't counted):
+   * a handler that fetches here makes each send `usageFetch(ctx.usage, …)`
+   * and reports the reply's tokens with `ctx.usage.tokens(…)`; one that hands
+   * the request to main passes `ctx.usage.ref()` along (plain data).
+   */
+  usage?: UsageOperation | null;
   getApiKey(provider: string): Promise<string>;
   /**
    * The cleanup system prompt of this request (its cleanup prompt, substituted),

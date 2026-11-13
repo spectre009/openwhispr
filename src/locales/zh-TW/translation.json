@@ -6639,6 +6639,149 @@
   "insights": {
     "title": "統計",
     "yourUsage": "你的使用情況",
+    "aiUsage": {
+      "tab": "AI 使用情況",
+      "lede": "你的 AI 連線在這台電腦上做了什麼：傳送到語音轉文字的音訊、模型請求、耗費的時間以及發生的問題。僅依據每個請求的數值統計，絕不使用其文字。",
+      "loadError": "無法讀取你的 AI 使用情況。",
+      "emptyTitle": "尚無記錄",
+      "emptyBody": "當你聽寫、聊天和使用助理時，對 AI 連線的請求會顯示在這裡。",
+      "range": {
+        "7": "7 天",
+        "30": "30 天",
+        "90": "90 天",
+        "label": "時間範圍",
+        "month": "本月"
+      },
+      "tiles": {
+        "audio": "已轉錄音訊",
+        "audioDetail_one": "{{count}} 次聽寫 · 平均 {{average}}",
+        "audioDetail_other": "{{count}} 次聽寫 · 平均 {{average}}",
+        "audioNone": "此時間範圍內沒有聽寫",
+        "requests": "模型請求",
+        "requestsNone": "此時間範圍內沒有模型請求",
+        "tokens": "≈{{value}} 個 token",
+        "problems": "問題",
+        "problemsNone": "沒有失敗或遭限速的請求",
+        "median": "回應時間中位數",
+        "medianDetail": "此時間範圍內記錄的語音轉文字和模型回覆",
+        "medianNone": "尚無得到回覆的請求"
+      },
+      "estimate": {
+        "title": "根據歷史記錄估算",
+        "requests_one": "{{count}} 個請求",
+        "requests_other": "{{count}} 個請求",
+        "body": "此時間範圍內的 {{requests}}和 {{minutes}} 音訊，來自開始記錄之前歷史記錄所保存的步驟。它們會分開顯示，絕不會計入已記錄的數據。"
+      },
+      "chart": {
+        "title": "按日",
+        "show": "顯示",
+        "metrics": {
+          "minutes": "音訊分鐘數",
+          "requests": "請求",
+          "responseTime": "回應時間"
+        },
+        "label": "每日{{metric}}",
+        "hint": "將游標停留在某一天上，或聚焦圖表後使用方向鍵查看數值。",
+        "readout": "{{date}}：{{value}}",
+        "estimated": "根據歷史記錄估算",
+        "estimatedShort": "估算",
+        "estimatedValue": "估算 {{value}}",
+        "empty": "此時間範圍內沒有記錄。",
+        "medianNote": "每日中位數，僅含已記錄的請求",
+        "tableCaption": "按日和連線統計的{{metric}}",
+        "day": "日期"
+      },
+      "table": {
+        "title": "按連線",
+        "hint": "展開一列可查看其功能、回應時間和問題",
+        "connection": "連線 · 模型",
+        "usedBy": "用於",
+        "requests": "請求",
+        "usage": "用量",
+        "median": "中位時間",
+        "problems": "問題",
+        "tokens": "{{value}} 個 token"
+      },
+      "detail": {
+        "features": "功能",
+        "responseTimes": "回應時間",
+        "median": "中位數",
+        "p95": "第 95 百分位數",
+        "slowest": "最慢",
+        "busiest": "最繁忙的一分鐘",
+        "busiestValue_one": "{{count}} 個請求，{{time}}",
+        "busiestValue_other": "{{count}} 個請求，{{time}}",
+        "tokens": "輸入 / 輸出 token",
+        "tokensValue": "{{input}} / {{output}}",
+        "tokensCoverage": "{{requests}} 個請求中有 {{withTokens}} 個回報了 token 數",
+        "problems": "問題",
+        "noProblems": "沒有問題",
+        "retries": "重試",
+        "cancelled": "傳送後停止（計費情況不明）",
+        "unknown": "結果不明",
+        "estimatedCount_one": "+{{count}}（估算）",
+        "estimatedCount_other": "+{{count}}（估算）"
+      },
+      "problems": {
+        "title": "最近的問題",
+        "none": "此時間範圍內沒有問題。",
+        "open": "在歷史記錄中開啟",
+        "http": "HTTP {{status}}"
+      },
+      "features": {
+        "recognition": "聽寫",
+        "retranscribe": "重新轉錄",
+        "fileTranscription": "檔案轉錄",
+        "cleanup": "文字整理",
+        "styles": "風格",
+        "translation": "翻譯",
+        "selectionEdit": "選取文字編輯",
+        "assistant": "助理",
+        "chat": "聊天",
+        "noteFormatting": "筆記格式化",
+        "promptStudio": "Prompt Studio",
+        "promptTest": "測試集",
+        "other": "其他"
+      },
+      "codes": {
+        "PROVIDER_RATE_LIMITED": "已遭限速",
+        "PROVIDER_QUOTA_EXHAUSTED": "額度或配額不足",
+        "PROVIDER_AUTH_FAILED": "金鑰或登入遭拒",
+        "PROVIDER_ACCESS_DENIED": "存取遭拒",
+        "PROVIDER_TIMEOUT": "逾時",
+        "PROVIDER_UNAVAILABLE": "服務無法使用",
+        "PROVIDER_UNREACHABLE": "無法連線",
+        "PROVIDER_BAD_REQUEST": "請求遭拒",
+        "PROVIDER_MODEL_NOT_FOUND": "找不到模型",
+        "PROVIDER_PAYLOAD_TOO_LARGE": "內容過大",
+        "PROVIDER_ERROR": "失敗",
+        "OUTPUT_REJECTED": "回覆未通過 OpenWhispr 的檢查",
+        "OUTPUT_TRUNCATED": "回覆遭截斷",
+        "OUTPUT_EMPTY": "空白回覆",
+        "CLEANUP_OUTPUT_INVALID": "回覆重複了轉錄內容",
+        "other": "失敗（{{code}}）"
+      },
+      "connections": {
+        "custom": "自訂端點",
+        "selfHosted": "自架伺服器",
+        "cloud": "OpenWhispr Cloud",
+        "other": "其他"
+      },
+      "notCounted": {
+        "proxiedSpeech": "透過 Gemini、Mistral、xAI、Tinfoil 或 Corti 進行的語音轉文字",
+        "streamingSpeech": "即時串流轉錄",
+        "meetings": "會議",
+        "localModels": "本機模型（不產生費用；用它們完成的聽寫仍計入「已轉錄音訊」）",
+        "enterprise": "企業部署（Amazon Bedrock、Azure、Vertex AI）"
+      },
+      "footer": {
+        "recordedSince": "自 {{date}} 起在這台電腦上依據每個請求記錄。這不是你的帳單：實際數字以提供商的帳單為準。",
+        "recorded": "在這台電腦上依據每個請求記錄。這不是你的帳單：實際數字以提供商的帳單為準。",
+        "estimated": "標示為估算的數據來自此前歷史記錄所保存的步驟（在圖表中以斜線標示）。此後重試或重新執行過的聽寫已遺失先前的請求，因此估算值偏低，且從不包含回應時間。",
+        "tokens": "{{requests}} 個模型請求中有 {{withTokens}} 個回報了 token 數。",
+        "notCounted": "尚未統計：{{list}}。"
+      }
+    },
     "description": "私密檢視你的聽寫習慣與持續狀況。",
     "wordsSpoken": "已聽寫字數",
     "currentStreak": "目前連續天數",

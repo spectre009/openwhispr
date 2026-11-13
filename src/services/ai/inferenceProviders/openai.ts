@@ -34,6 +34,8 @@ import {
   providerHttpError,
   redactProviderBody,
 } from "../../../helpers/providerHttpErrors.js";
+import { tokensFromOpenAiUsage } from "../../../helpers/usageLedgerShared.js";
+import { usageFetch } from "../../../utils/usageLedger";
 
 const OPENAI_ENDPOINT_PREF_STORAGE_KEY = "openAiEndpointPreference";
 const PROBE_TIMEOUT_MS = 2_000;
@@ -300,16 +302,20 @@ export const openaiProvider: InferenceProvider = {
           const res = await fetchWithParamFallback(
             endpoint,
             () =>
-              fetch(endpoint, {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-                  ...openCodeHeaders,
-                },
-                body: JSON.stringify(requestBody),
-                signal: controller.signal,
-              }),
+              // Each send (an endpoint fallback's, a parameter fallback's and a
+              // retry's included) is one row in Insights › AI usage.
+              usageFetch(ctx.usage, model, () =>
+                fetch(endpoint, {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+                    ...openCodeHeaders,
+                  },
+                  body: JSON.stringify(requestBody),
+                  signal: controller.signal,
+                })
+              ),
             requestBody,
             (details) => logger.logReasoning("OPENAI_PARAM_FALLBACK", { endpoint, ...details })
           );
@@ -349,7 +355,9 @@ export const openaiProvider: InferenceProvider = {
 
           rememberPreference(openAiBase, type);
           readingBody = true;
-          return await res.json();
+          const json = await res.json();
+          ctx.usage?.tokens(tokensFromOpenAiUsage(json?.usage), json?.model);
+          return json;
         } catch (error) {
           if ((error as Error).name === "AbortError") {
             if (isRequestCancelled(config.requestId)) throw requestCancelledError();

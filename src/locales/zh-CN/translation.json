@@ -6639,6 +6639,149 @@
   "insights": {
     "title": "统计",
     "yourUsage": "你的使用情况",
+    "aiUsage": {
+      "tab": "AI 使用情况",
+      "lede": "你的 AI 连接在这台电脑上做了什么：发送给语音转文字的音频、模型请求、耗时以及出现的问题。仅根据每个请求的数值统计，绝不使用其文本。",
+      "loadError": "无法读取你的 AI 使用情况。",
+      "emptyTitle": "尚无记录",
+      "emptyBody": "当你听写、聊天和使用助手时，对 AI 连接的请求会显示在这里。",
+      "range": {
+        "7": "7 天",
+        "30": "30 天",
+        "90": "90 天",
+        "label": "时间范围",
+        "month": "本月"
+      },
+      "tiles": {
+        "audio": "已转录音频",
+        "audioDetail_one": "{{count}} 次听写 · 平均 {{average}}",
+        "audioDetail_other": "{{count}} 次听写 · 平均 {{average}}",
+        "audioNone": "此时间范围内没有听写",
+        "requests": "模型请求",
+        "requestsNone": "此时间范围内没有模型请求",
+        "tokens": "≈{{value}} 个 token",
+        "problems": "问题",
+        "problemsNone": "没有失败或被限流的请求",
+        "median": "响应时间中位数",
+        "medianDetail": "此时间范围内记录的语音转文字和模型回复",
+        "medianNone": "尚无得到回复的请求"
+      },
+      "estimate": {
+        "title": "根据历史记录估算",
+        "requests_one": "{{count}} 个请求",
+        "requests_other": "{{count}} 个请求",
+        "body": "此时间范围内的 {{requests}}和 {{minutes}} 音频，来自开始记录之前历史记录所保存的步骤。它们单独显示，绝不会计入已记录的数据。"
+      },
+      "chart": {
+        "title": "按天",
+        "show": "显示",
+        "metrics": {
+          "minutes": "音频分钟数",
+          "requests": "请求",
+          "responseTime": "响应时间"
+        },
+        "label": "每日{{metric}}",
+        "hint": "将鼠标悬停在某一天上，或聚焦图表后使用方向键查看数值。",
+        "readout": "{{date}}：{{value}}",
+        "estimated": "根据历史记录估算",
+        "estimatedShort": "估算",
+        "estimatedValue": "估算 {{value}}",
+        "empty": "此时间范围内没有记录。",
+        "medianNote": "每日中位数，仅含已记录的请求",
+        "tableCaption": "按天和连接统计的{{metric}}",
+        "day": "日期"
+      },
+      "table": {
+        "title": "按连接",
+        "hint": "展开一行可查看其功能、响应时间和问题",
+        "connection": "连接 · 模型",
+        "usedBy": "用于",
+        "requests": "请求",
+        "usage": "用量",
+        "median": "中位时间",
+        "problems": "问题",
+        "tokens": "{{value}} 个 token"
+      },
+      "detail": {
+        "features": "功能",
+        "responseTimes": "响应时间",
+        "median": "中位数",
+        "p95": "第 95 百分位",
+        "slowest": "最慢",
+        "busiest": "最繁忙的一分钟",
+        "busiestValue_one": "{{count}} 个请求，{{time}}",
+        "busiestValue_other": "{{count}} 个请求，{{time}}",
+        "tokens": "输入 / 输出 token",
+        "tokensValue": "{{input}} / {{output}}",
+        "tokensCoverage": "{{requests}} 个请求中有 {{withTokens}} 个报告了 token 数",
+        "problems": "问题",
+        "noProblems": "没有问题",
+        "retries": "重试",
+        "cancelled": "发送后停止（计费情况未知）",
+        "unknown": "结果未知",
+        "estimatedCount_one": "+{{count}}（估算）",
+        "estimatedCount_other": "+{{count}}（估算）"
+      },
+      "problems": {
+        "title": "最近的问题",
+        "none": "此时间范围内没有问题。",
+        "open": "在历史记录中打开",
+        "http": "HTTP {{status}}"
+      },
+      "features": {
+        "recognition": "听写",
+        "retranscribe": "重新转录",
+        "fileTranscription": "文件转录",
+        "cleanup": "文本整理",
+        "styles": "风格",
+        "translation": "翻译",
+        "selectionEdit": "选中文本编辑",
+        "assistant": "助手",
+        "chat": "聊天",
+        "noteFormatting": "笔记格式化",
+        "promptStudio": "Prompt Studio",
+        "promptTest": "测试集",
+        "other": "其他"
+      },
+      "codes": {
+        "PROVIDER_RATE_LIMITED": "已限流",
+        "PROVIDER_QUOTA_EXHAUSTED": "额度或配额不足",
+        "PROVIDER_AUTH_FAILED": "密钥或登录被拒绝",
+        "PROVIDER_ACCESS_DENIED": "访问被拒绝",
+        "PROVIDER_TIMEOUT": "超时",
+        "PROVIDER_UNAVAILABLE": "服务不可用",
+        "PROVIDER_UNREACHABLE": "无法连接",
+        "PROVIDER_BAD_REQUEST": "请求被拒绝",
+        "PROVIDER_MODEL_NOT_FOUND": "找不到模型",
+        "PROVIDER_PAYLOAD_TOO_LARGE": "内容过大",
+        "PROVIDER_ERROR": "失败",
+        "OUTPUT_REJECTED": "回复未通过 OpenWhispr 的检查",
+        "OUTPUT_TRUNCATED": "回复被截断",
+        "OUTPUT_EMPTY": "空回复",
+        "CLEANUP_OUTPUT_INVALID": "回复重复了转录内容",
+        "other": "失败（{{code}}）"
+      },
+      "connections": {
+        "custom": "自定义端点",
+        "selfHosted": "自托管服务器",
+        "cloud": "OpenWhispr Cloud",
+        "other": "其他"
+      },
+      "notCounted": {
+        "proxiedSpeech": "通过 Gemini、Mistral、xAI、Tinfoil 或 Corti 进行的语音转文字",
+        "streamingSpeech": "实时流式转录",
+        "meetings": "会议",
+        "localModels": "本地模型（不产生费用；用它们完成的听写仍计入“已转录音频”）",
+        "enterprise": "企业部署（Amazon Bedrock、Azure、Vertex AI）"
+      },
+      "footer": {
+        "recordedSince": "自 {{date}} 起在这台电脑上根据每个请求记录。这不是你的账单：实际数字以提供商的账单为准。",
+        "recorded": "在这台电脑上根据每个请求记录。这不是你的账单：实际数字以提供商的账单为准。",
+        "estimated": "标为估算的数据来自此前历史记录所保存的步骤（在图表中以斜线标示）。此后重试或重新运行过的听写已丢失之前的请求，因此估算值偏低，并且从不包含响应时间。",
+        "tokens": "{{requests}} 个模型请求中有 {{withTokens}} 个报告了 token 数。",
+        "notCounted": "尚未统计：{{list}}。"
+      }
+    },
     "description": "私密查看你的听写习惯与坚持情况。",
     "wordsSpoken": "已听写字数",
     "currentStreak": "当前连续天数",

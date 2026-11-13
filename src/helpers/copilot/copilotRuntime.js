@@ -10,6 +10,11 @@
 // the app keeps every decrypted API key in process.env, and the runtime needs
 // none of them.
 const { createMemorySessionFs } = require("./memorySessionFs");
+const {
+  tokensFromCopilotUsage,
+  usageCodeOfError,
+  usageTransportOfError,
+} = require("../usageLedgerShared.js");
 
 const IDLE_STOP_MS = 10 * 60 * 1000;
 // Fits inside sidecarRegistry's 8 s quit deadline, leaving room to force-stop.
@@ -245,6 +250,16 @@ function usageNumbers(data) {
     }
   }
   return numbers;
+}
+
+// A session send that failed, for Insights › AI usage: cancelled, timed out
+// or failed by its error, with its code. Never throws.
+function recordSendFailure(sent, error) {
+  try {
+    sent?.finish({ transport: usageTransportOfError(error), code: usageCodeOfError(error) });
+  } catch {
+    // The request's error matters more than its record.
+  }
 }
 
 // A failed request's error carries the steps it got through, for the log. A
@@ -595,6 +610,8 @@ function createCopilotRuntime({
   // One session: created with the guard already listening, sent the prompt,
   // then closed. With `mayRetryEffort`, a refusal before any output that may
   // be about the effort comes back as { effortRefused } instead of a throw.
+  // `usageOperation` (usageLedger.js's `operation()`) records the send: one
+  // row per session send, the effort retry's included.
   async function openAndSend({
     entry,
     client,
@@ -607,6 +624,7 @@ function createCopilotRuntime({
     guards,
     timings,
     mayRetryEffort = false,
+    usageOperation = null,
   }) {
     let session = null;
     let listening = true;
@@ -677,18 +695,30 @@ function createCopilotRuntime({
       // Swapped while the session was created: nothing has been sent yet.
       if (modelSwitch) throw modelUnavailable(model);
 
+      let sent = null;
+      try {
+        sent = usageOperation?.begin?.({ model }) ?? null;
+      } catch {
+        sent = null;
+      }
       let message;
       try {
         message = await timed(timings, "sendMs", () =>
           race(session.sendAndWait({ prompt: user }, deadlineMs + SEND_WAIT_SLACK_MS), ...guards)
         );
       } catch (error) {
-        if (modelSwitch) throw modelUnavailable(model);
+        if (modelSwitch) {
+          const unavailable = modelUnavailable(model);
+          recordSendFailure(sent, unavailable);
+          throw unavailable;
+        }
         if (error?.code === "COPILOT_TIMEOUT" || error?.code === "COPILOT_CANCELLED") {
+          recordSendFailure(sent, error);
           await abortQuietly(session);
           throw error;
         }
         const failure = copilotSdkError(sessionError, error);
+        recordSendFailure(sent, failure);
         if (
           mayRetryEffort &&
           !answered &&
@@ -699,7 +729,20 @@ function createCopilotRuntime({
         }
         throw markIfLost(entry, failure);
       }
-      if (modelSwitch) throw modelUnavailable(model);
+      if (modelSwitch) {
+        const unavailable = modelUnavailable(model);
+        recordSendFailure(sent, unavailable);
+        throw unavailable;
+      }
+      try {
+        sent?.answered({
+          model: usage?.model,
+          tokens: tokensFromCopilotUsage(usage),
+          httpStatus: null,
+        });
+      } catch {
+        // The reply matters more than its record.
+      }
       return { message, usage };
     } finally {
       listening = false;
@@ -719,6 +762,7 @@ function createCopilotRuntime({
     requireCompleteOutput = false,
     deadlineMs = 60000,
     signal,
+    usage: usageOperation = null,
   }) {
     if (!model) throw codedError("COPILOT_NO_MODEL", "No Copilot model selected");
     const startedAt = now();
@@ -766,6 +810,7 @@ function createCopilotRuntime({
         deadlineMs,
         guards,
         timings,
+        usageOperation,
       };
       let outcome = await openAndSend({
         ...request,

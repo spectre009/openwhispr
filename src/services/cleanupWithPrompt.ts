@@ -108,6 +108,8 @@ export interface RunCleanupOptions {
   onDispatch?: ReasoningConfig["onDispatch"];
   /** A prompt test: its text stays out of the request logs. */
   redactLogs?: boolean;
+  /** What Insights › AI usage counts it as (Prompt Studio, the test set). */
+  usageFeature?: ReasoningConfig["usageFeature"];
 }
 
 /**
@@ -120,7 +122,7 @@ export interface RunCleanupOptions {
 export async function runCleanupWithPrompt(
   text: string,
   candidate: CleanupPromptOverride,
-  { agentName, request, onDispatch, redactLogs }: RunCleanupOptions
+  { agentName, request, onDispatch, redactLogs, usageFeature }: RunCleanupOptions
 ): Promise<string> {
   const cleanupPrompt = captureCleanupPrompt(candidate);
   const { model, config } = request ?? buildDictationCleanupRequest();
@@ -129,5 +131,6 @@ export async function runCleanupWithPrompt(
     cleanupPrompt,
     ...(redactLogs ? { redactLogs: true } : {}),
     ...(onDispatch ? { onDispatch } : {}),
+    ...(usageFeature ? { usageFeature } : {}),
   });
 }

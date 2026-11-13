@@ -491,6 +491,7 @@ export async function startTestRun(params: StartTestRunParams): Promise<StartRes
           config: { ...request.config, promptInputs, requestId, yieldToDictation: true },
         },
         redactLogs: true,
+        usageFeature: "promptTest",
       }),
   });
 }
@@ -547,6 +548,7 @@ export async function startStyleTestRun(params: StartStyleTestRunParams): Promis
             agentName: params.agentName,
             request: { model: request.model, config: { ...request.config, ...extra } },
             redactLogs: true,
+            usageFeature: "promptTest",
           }),
       });
       return result.text;

@@ -5159,6 +5159,149 @@
   "insights": {
     "title": "Insights",
     "yourUsage": "Your Usage",
+    "aiUsage": {
+      "tab": "AI usage",
+      "lede": "What your AI connections did from this computer: audio sent to speech-to-text, model requests, how long they took and what went wrong. Counted from each request's numbers, never its text.",
+      "loadError": "Couldn't read your AI usage.",
+      "emptyTitle": "Nothing recorded yet",
+      "emptyBody": "Requests to your AI connections show here as you dictate, chat and use the assistant.",
+      "range": {
+        "7": "7 days",
+        "30": "30 days",
+        "90": "90 days",
+        "label": "Range",
+        "month": "This month"
+      },
+      "tiles": {
+        "audio": "Audio transcribed",
+        "audioDetail_one": "{{count}} dictation · average {{average}}",
+        "audioDetail_other": "{{count}} dictations · average {{average}}",
+        "audioNone": "No dictations in this range",
+        "requests": "Model requests",
+        "requestsNone": "No model requests in this range",
+        "tokens": "≈{{value}} tokens",
+        "problems": "Problems",
+        "problemsNone": "No failed or rate-limited requests",
+        "median": "Median response time",
+        "medianDetail": "Speech-to-text and model replies recorded in this range",
+        "medianNone": "No answered requests yet"
+      },
+      "estimate": {
+        "title": "Estimated from History",
+        "requests_one": "{{count}} request",
+        "requests_other": "{{count}} requests",
+        "body": "{{requests}} and {{minutes}} of audio in this range come from the steps History kept from before recording began. They're shown apart and never added to the recorded numbers."
+      },
+      "chart": {
+        "title": "By day",
+        "show": "Show",
+        "metrics": {
+          "minutes": "Audio minutes",
+          "requests": "Requests",
+          "responseTime": "Response time"
+        },
+        "label": "{{metric}} by day",
+        "hint": "Hover a day, or focus the chart and use the arrow keys, to read it.",
+        "readout": "{{date}}: {{value}}",
+        "estimated": "Estimated from History",
+        "estimatedShort": "estimated",
+        "estimatedValue": "{{value}} estimated",
+        "empty": "Nothing recorded in this range.",
+        "medianNote": "Median per day, recorded requests only",
+        "tableCaption": "{{metric}} by day and connection",
+        "day": "Day"
+      },
+      "table": {
+        "title": "By connection",
+        "hint": "Expand a row for its features, response times and problems",
+        "connection": "Connection · model",
+        "usedBy": "Used by",
+        "requests": "Requests",
+        "usage": "Usage",
+        "median": "Median time",
+        "problems": "Problems",
+        "tokens": "{{value}} tokens"
+      },
+      "detail": {
+        "features": "Features",
+        "responseTimes": "Response times",
+        "median": "Median",
+        "p95": "95th percentile",
+        "slowest": "Slowest",
+        "busiest": "Busiest minute",
+        "busiestValue_one": "{{count}} request, {{time}}",
+        "busiestValue_other": "{{count}} requests, {{time}}",
+        "tokens": "Tokens in / out",
+        "tokensValue": "{{input}} / {{output}}",
+        "tokensCoverage": "{{withTokens}} of {{requests}} requests reported their tokens",
+        "problems": "Problems",
+        "noProblems": "No problems",
+        "retries": "Retries",
+        "cancelled": "Stopped after sending (billing unknown)",
+        "unknown": "Outcome unknown",
+        "estimatedCount_one": "+{{count}} estimated",
+        "estimatedCount_other": "+{{count}} estimated"
+      },
+      "problems": {
+        "title": "Recent problems",
+        "none": "No problems in this range.",
+        "open": "Open in History",
+        "http": "HTTP {{status}}"
+      },
+      "features": {
+        "recognition": "Dictation",
+        "retranscribe": "Re-transcribe",
+        "fileTranscription": "File transcription",
+        "cleanup": "Cleanup",
+        "styles": "Styles",
+        "translation": "Translation",
+        "selectionEdit": "Selection edits",
+        "assistant": "Assistant",
+        "chat": "Chat",
+        "noteFormatting": "Note formatting",
+        "promptStudio": "Prompt Studio",
+        "promptTest": "Test set",
+        "other": "Other"
+      },
+      "codes": {
+        "PROVIDER_RATE_LIMITED": "Rate-limited",
+        "PROVIDER_QUOTA_EXHAUSTED": "Out of credit or quota",
+        "PROVIDER_AUTH_FAILED": "Key or sign-in rejected",
+        "PROVIDER_ACCESS_DENIED": "Access denied",
+        "PROVIDER_TIMEOUT": "Timed out",
+        "PROVIDER_UNAVAILABLE": "Service unavailable",
+        "PROVIDER_UNREACHABLE": "Couldn't connect",
+        "PROVIDER_BAD_REQUEST": "Request refused",
+        "PROVIDER_MODEL_NOT_FOUND": "Model not found",
+        "PROVIDER_PAYLOAD_TOO_LARGE": "Too large",
+        "PROVIDER_ERROR": "Failed",
+        "OUTPUT_REJECTED": "Reply rejected by OpenWhispr's checks",
+        "OUTPUT_TRUNCATED": "Reply cut off",
+        "OUTPUT_EMPTY": "Empty reply",
+        "CLEANUP_OUTPUT_INVALID": "Reply repeated the transcript",
+        "other": "Failed ({{code}})"
+      },
+      "connections": {
+        "custom": "Custom endpoint",
+        "selfHosted": "Self-hosted server",
+        "cloud": "OpenWhispr Cloud",
+        "other": "Other"
+      },
+      "notCounted": {
+        "proxiedSpeech": "speech-to-text through Gemini, Mistral, xAI, Tinfoil or Corti",
+        "streamingSpeech": "live streaming transcription",
+        "meetings": "meetings",
+        "localModels": "local models (they cost nothing; your dictations with them still count in Audio transcribed)",
+        "enterprise": "enterprise deployments (Amazon Bedrock, Azure, Vertex AI)"
+      },
+      "footer": {
+        "recordedSince": "Recorded on this computer from each request, since {{date}}. This isn't your bill: your provider's is the real number.",
+        "recorded": "Recorded on this computer from each request. This isn't your bill: your provider's is the real number.",
+        "estimated": "Numbers marked as estimated come from the steps History kept from before then (hatched in the chart). Dictations retried or re-run since lost their earlier requests, so the estimate undercounts, and it never has response times.",
+        "tokens": "{{withTokens}} of {{requests}} model requests reported their tokens.",
+        "notCounted": "Not counted yet: {{list}}."
+      }
+    },
     "description": "A private view of your dictation habits and momentum.",
     "wordsSpoken": "Words spoken",
     "currentStreak": "Current streak",

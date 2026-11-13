@@ -197,6 +197,169 @@ export interface ConnectionOutcomeReport {
   startedAt: number;
 }
 
+// ── Insights › AI usage (helpers/usageLedger.js) ──
+
+/** The feature a send to an AI provider counts under. */
+export type UsageFeature =
+  | "recognition"
+  | "retranscribe"
+  | "fileTranscription"
+  | "cleanup"
+  | "styles"
+  | "translation"
+  | "selectionEdit"
+  | "assistant"
+  | "chat"
+  | "noteFormatting"
+  | "promptStudio"
+  | "promptTest"
+  | "other";
+
+/** Provider-reported token counts (see helpers/usageLedgerShared.js for each provider's subtotals). */
+export interface UsageTokens {
+  input?: number | null;
+  output?: number | null;
+  cacheRead?: number | null;
+  cacheWrite?: number | null;
+  reasoning?: number | null;
+}
+
+/** What a request belongs to, when known: ids only. */
+export interface UsageCorrelation {
+  transcriptionId?: number;
+  clientTranscriptionId?: string;
+  conversationId?: number;
+  turnRef?: string;
+}
+
+/** A renderer's operation as it crosses IPC with a request main sends. */
+export interface UsageRef {
+  operationId: string;
+  feature: UsageFeature;
+  correlation?: UsageCorrelation;
+  /** This send's number within the operation, when the renderer counts them. */
+  attempt?: number;
+}
+
+/** A send this renderer is about to make (main stamps the account). */
+export interface UsageAttemptBegin {
+  attemptId: string;
+  operationId: string;
+  attempt: number;
+  feature: UsageFeature;
+  provider: string;
+  /** Stage A's descriptor id, never a URL. */
+  connectionRef: string | null;
+  slot: string | null;
+  model: string | null;
+  startedAtMs: number;
+  correlation?: UsageCorrelation;
+}
+
+/** How one send ended. */
+export interface UsageAttemptFinish {
+  transport: "answered" | "failed" | "timeout" | "cancelled";
+  httpStatus?: number | null;
+  code?: string | null;
+  appOutcome?: "accepted" | "rejected";
+  tokens?: UsageTokens | null;
+  model?: string | null;
+  audioMs?: number | null;
+}
+
+export type UsageRange = 7 | 30 | 90 | "month";
+
+export interface UsageTokenTotals {
+  input: number | null;
+  output: number | null;
+  cacheRead: number | null;
+  cacheWrite: number | null;
+  reasoning: number | null;
+}
+
+export interface UsageConnectionSummary {
+  /** `<provider>|<connectionRef>` */
+  key: string;
+  provider: string;
+  connectionRef: string | null;
+  models: string[];
+  features: {
+    observed: Partial<Record<UsageFeature, number>>;
+    estimated: Partial<Record<UsageFeature, number>>;
+  };
+  requests: number;
+  audioMs: number;
+  problems: number;
+  problemsByCode: Record<string, number>;
+  cancelled: number;
+  unknown: number;
+  retries: number;
+  requestsWithTokens: number;
+  tokens: UsageTokenTotals;
+  medianMs: number | null;
+  p95Ms: number | null;
+  slowestMs: number | null;
+  busiestMinute: { at: number; requests: number } | null;
+  estimated: { requests: number; audioMs: number };
+}
+
+export interface UsageSummary {
+  range: { key: UsageRange; startMs: number; endMs: number; days: string[] };
+  tiles: {
+    dictations: number;
+    spokenMs: number;
+    requests: number;
+    modelRequests: number;
+    speechRequests: number;
+    audioMs: number;
+    requestsByFeature: Partial<Record<UsageFeature, number>>;
+    tokens: UsageTokenTotals;
+    problems: number;
+    problemsByCode: Record<string, number>;
+    cancelled: number;
+    unknown: number;
+    medianMs: number | null;
+  };
+  estimated: {
+    requests: number;
+    modelRequests: number;
+    speechRequests: number;
+    audioMs: number;
+    requestsByFeature: Partial<Record<UsageFeature, number>>;
+  };
+  daily: Array<{
+    day: string;
+    key: string;
+    requests: number;
+    audioMs: number;
+    problems: number;
+    medianMs: number | null;
+    estimated: { requests: number; audioMs: number };
+  }>;
+  connections: UsageConnectionSummary[];
+  recentProblems: Array<{
+    at: number;
+    key: string;
+    provider: string;
+    connectionRef: string | null;
+    model: string | null;
+    feature: UsageFeature;
+    code: string;
+    httpStatus: number | null;
+    transport: string;
+    transcriptionId: number | null;
+  }>;
+  coverage: {
+    observed: number;
+    inferred: number;
+    requestsWithTokens: number;
+    modelRequestsWithTokens: number;
+    unknownDurations: number;
+    observedSince: number | null;
+    notCovered: string[];
+  };
+}
+
 /** Live dictation's request tag: which descriptor it runs on, names only. */
 export interface ConnectionOutcomeTag {
   descriptorId: string;
@@ -4591,6 +4754,18 @@ declare global {
       onConnectionOutcomesChanged?: (
         callback: (payload: { outcomes: Record<string, ConnectionOutcomeEntry> }) => void
       ) => () => void;
+      // Insights › AI usage (helpers/usageLedger.js): sends this renderer makes,
+      // fire and forget (main stamps the account), and the page's summary.
+      usageAttemptBegin?: (input: UsageAttemptBegin) => void;
+      usageAttemptFinish?: (attemptId: string, patch: UsageAttemptFinish) => void;
+      usageOperationSettle?: (
+        operationId: string,
+        settlement: { appOutcome: "accepted" | "rejected"; code?: string | null }
+      ) => void;
+      getUsageSummary?: (request: {
+        range: UsageRange;
+      }) => Promise<{ success: true; summary: UsageSummary } | { success: false; code?: string }>;
+      onUsageLedgerChanged?: (callback: () => void) => () => void;
 
       // Enterprise provider key persistence
       getBedrockRegion?: () => Promise<string | null>;

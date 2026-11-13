@@ -6710,6 +6710,149 @@
   "insights": {
     "title": "Statistiche",
     "yourUsage": "Il tuo utilizzo",
+    "aiUsage": {
+      "tab": "Utilizzo dell'IA",
+      "lede": "Cosa hanno fatto le tue connessioni IA da questo computer: l'audio inviato al riconoscimento vocale, le richieste ai modelli, quanto tempo hanno impiegato e cosa è andato storto. Conteggiato dai numeri di ogni richiesta, mai dal suo testo.",
+      "loadError": "Impossibile leggere il tuo utilizzo dell'IA.",
+      "emptyTitle": "Ancora nulla di registrato",
+      "emptyBody": "Le richieste alle tue connessioni IA compaiono qui mentre detti, chatti e usi l'assistente.",
+      "range": {
+        "7": "7 giorni",
+        "30": "30 giorni",
+        "90": "90 giorni",
+        "label": "Periodo",
+        "month": "Questo mese"
+      },
+      "tiles": {
+        "audio": "Audio trascritto",
+        "audioDetail_one": "{{count}} dettatura · media {{average}}",
+        "audioDetail_other": "{{count}} dettature · media {{average}}",
+        "audioNone": "Nessuna dettatura in questo periodo",
+        "requests": "Richieste ai modelli",
+        "requestsNone": "Nessuna richiesta ai modelli in questo periodo",
+        "tokens": "≈{{value}} token",
+        "problems": "Problemi",
+        "problemsNone": "Nessuna richiesta non riuscita o limitata",
+        "median": "Tempo di risposta mediano",
+        "medianDetail": "Riconoscimento vocale e risposte dei modelli registrati in questo periodo",
+        "medianNone": "Ancora nessuna richiesta con risposta"
+      },
+      "estimate": {
+        "title": "Stimato dalla cronologia",
+        "requests_one": "{{count}} richiesta",
+        "requests_other": "{{count}} richieste",
+        "body": "{{requests}} e {{minutes}} di audio in questo periodo provengono dai passaggi che la cronologia ha conservato da prima dell'inizio della registrazione. Sono mostrati a parte e non vengono mai sommati ai numeri registrati."
+      },
+      "chart": {
+        "title": "Per giorno",
+        "show": "Mostra",
+        "metrics": {
+          "minutes": "Minuti di audio",
+          "requests": "Richieste",
+          "responseTime": "Tempo di risposta"
+        },
+        "label": "{{metric}} per giorno",
+        "hint": "Passa il mouse su un giorno, oppure porta lo stato attivo sul grafico e usa i tasti freccia, per leggerlo.",
+        "readout": "{{date}}: {{value}}",
+        "estimated": "Stimato dalla cronologia",
+        "estimatedShort": "stimato",
+        "estimatedValue": "stima: {{value}}",
+        "empty": "Nulla di registrato in questo periodo.",
+        "medianNote": "Mediana giornaliera, solo richieste registrate",
+        "tableCaption": "{{metric}} per giorno e connessione",
+        "day": "Giorno"
+      },
+      "table": {
+        "title": "Per connessione",
+        "hint": "Espandi una riga per vederne funzionalità, tempi di risposta e problemi",
+        "connection": "Connessione · modello",
+        "usedBy": "Usata da",
+        "requests": "Richieste",
+        "usage": "Utilizzo",
+        "median": "Tempo mediano",
+        "problems": "Problemi",
+        "tokens": "{{value}} token"
+      },
+      "detail": {
+        "features": "Funzionalità",
+        "responseTimes": "Tempi di risposta",
+        "median": "Mediana",
+        "p95": "95° percentile",
+        "slowest": "Più lenta",
+        "busiest": "Minuto di punta",
+        "busiestValue_one": "{{count}} richiesta, {{time}}",
+        "busiestValue_other": "{{count}} richieste, {{time}}",
+        "tokens": "Token in entrata / in uscita",
+        "tokensValue": "{{input}} / {{output}}",
+        "tokensCoverage": "{{withTokens}} richieste su {{requests}} hanno indicato i propri token",
+        "problems": "Problemi",
+        "noProblems": "Nessun problema",
+        "retries": "Nuovi tentativi",
+        "cancelled": "Interrotta dopo l'invio (fatturazione sconosciuta)",
+        "unknown": "Esito sconosciuto",
+        "estimatedCount_one": "+{{count}} stimata",
+        "estimatedCount_other": "+{{count}} stimate"
+      },
+      "problems": {
+        "title": "Problemi recenti",
+        "none": "Nessun problema in questo periodo.",
+        "open": "Apri nella cronologia",
+        "http": "HTTP {{status}}"
+      },
+      "features": {
+        "recognition": "Dettatura",
+        "retranscribe": "Ritrascrivi",
+        "fileTranscription": "Trascrizione di file",
+        "cleanup": "Correzione",
+        "styles": "Stili",
+        "translation": "Traduzione",
+        "selectionEdit": "Modifiche alla selezione",
+        "assistant": "Assistente",
+        "chat": "Chat",
+        "noteFormatting": "Formattazione note",
+        "promptStudio": "Prompt Studio",
+        "promptTest": "Set di test",
+        "other": "Altro"
+      },
+      "codes": {
+        "PROVIDER_RATE_LIMITED": "Limite di richieste",
+        "PROVIDER_QUOTA_EXHAUSTED": "Credito o quota esauriti",
+        "PROVIDER_AUTH_FAILED": "Chiave o accesso rifiutati",
+        "PROVIDER_ACCESS_DENIED": "Accesso negato",
+        "PROVIDER_TIMEOUT": "Tempo scaduto",
+        "PROVIDER_UNAVAILABLE": "Servizio non disponibile",
+        "PROVIDER_UNREACHABLE": "Connessione non riuscita",
+        "PROVIDER_BAD_REQUEST": "Richiesta rifiutata",
+        "PROVIDER_MODEL_NOT_FOUND": "Modello non trovato",
+        "PROVIDER_PAYLOAD_TOO_LARGE": "Troppo grande",
+        "PROVIDER_ERROR": "Non riuscita",
+        "OUTPUT_REJECTED": "Risposta respinta dai controlli di OpenWhispr",
+        "OUTPUT_TRUNCATED": "Risposta troncata",
+        "OUTPUT_EMPTY": "Risposta vuota",
+        "CLEANUP_OUTPUT_INVALID": "La risposta ha ripetuto la trascrizione",
+        "other": "Non riuscita ({{code}})"
+      },
+      "connections": {
+        "custom": "Endpoint personalizzato",
+        "selfHosted": "Server self-hosted",
+        "cloud": "OpenWhispr Cloud",
+        "other": "Altro"
+      },
+      "notCounted": {
+        "proxiedSpeech": "il riconoscimento vocale tramite Gemini, Mistral, xAI, Tinfoil o Corti",
+        "streamingSpeech": "la trascrizione dal vivo in streaming",
+        "meetings": "le riunioni",
+        "localModels": "i modelli locali (non costano nulla; le tue dettature con questi contano comunque in Audio trascritto)",
+        "enterprise": "le distribuzioni aziendali (Amazon Bedrock, Azure, Vertex AI)"
+      },
+      "footer": {
+        "recordedSince": "Registrato su questo computer da ogni richiesta, dal {{date}}. Non è la tua fattura: il dato reale è quello del tuo provider.",
+        "recorded": "Registrato su questo computer da ogni richiesta. Non è la tua fattura: il dato reale è quello del tuo provider.",
+        "estimated": "I numeri contrassegnati come stimati provengono dai passaggi che la cronologia ha conservato da prima di allora (tratteggiati nel grafico). Le dettature riprovate o rieseguite da allora hanno perso le richieste precedenti, quindi la stima è per difetto e non include mai i tempi di risposta.",
+        "tokens": "{{withTokens}} richieste ai modelli su {{requests}} hanno indicato i propri token.",
+        "notCounted": "Non ancora conteggiati: {{list}}."
+      }
+    },
     "description": "Una visione privata delle tue abitudini di dettatura e della tua costanza.",
     "wordsSpoken": "Parole dettate",
     "currentStreak": "Serie attuale",

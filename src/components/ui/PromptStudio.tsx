@@ -153,6 +153,7 @@ export default function PromptStudio({ className = "", kind = "cleanup" }: Promp
 
         const result = await ReasoningService.processText(testText, translation.model, agentName, {
           ...translation.config,
+          usageFeature: "promptStudio",
           systemPrompt: resolvePromptText("translate", candidateTemplate, {
             agentName,
             targetLanguageLabel: getLanguageLabel(translationTargetLanguage),
@@ -184,6 +185,7 @@ export default function PromptStudio({ className = "", kind = "cleanup" }: Promp
 
         const result = await ReasoningService.processText(testText, agent.model, agentName, {
           ...agent.config,
+          usageFeature: "promptStudio",
           inferenceScope: "dictationAgent",
           requiresAgent: true,
           systemPrompt: resolvePromptText("dictationAgent", candidateTemplate, {
@@ -252,6 +254,7 @@ export default function PromptStudio({ className = "", kind = "cleanup" }: Promp
       const result = await runCleanupWithPrompt(testText, candidate, {
         agentName,
         redactLogs: true,
+        usageFeature: "promptStudio",
       });
       setTestResult(result);
     } catch (error) {

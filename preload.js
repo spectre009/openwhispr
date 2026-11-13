@@ -895,6 +895,15 @@ contextBridge.exposeInMainWorld("electronAPI", {
     "connection-outcomes-changed",
     (callback) => (_event, payload) => callback(payload)
   ),
+  // Insights › AI usage: the sends this renderer makes (numbers and ids only;
+  // main stamps the account and is the one writer, usageLedger.js) and the summary.
+  usageAttemptBegin: (input) => ipcRenderer.send("usage-attempt-begin", input),
+  usageAttemptFinish: (attemptId, patch) =>
+    ipcRenderer.send("usage-attempt-finish", attemptId, patch),
+  usageOperationSettle: (operationId, settlement) =>
+    ipcRenderer.send("usage-operation-settle", operationId, settlement),
+  getUsageSummary: (request) => ipcRenderer.invoke("usage-summary", request),
+  onUsageLedgerChanged: registerListener("usage-ledger-changed", (callback) => () => callback()),
 
   // Enterprise provider key management
   getBedrockRegion: () => ipcRenderer.invoke("get-bedrock-region"),

@@ -49,6 +49,7 @@ const {
 } = require("./glossaryRules");
 const { ownerKeyFor } = require("./stepHistory");
 const { historyRevision } = require("./dictationFeedback");
+const usageLedgerStore = require("./usageLedgerStore");
 // ESM, through require(esm): the failed-step rule the History list shares.
 const { STEP_FAILURE_KINDS, STEP_FAILURE_OUTCOMES } = require("./stepFailure.js");
 // ESM, through require(esm): the one identity of a dictionary word.
@@ -438,6 +439,10 @@ class DatabaseManager {
     this.dictationFeedbackReady = false;
     this.promptTestCasesReady = false;
     this.connectionOutcomesReady = false;
+    this.usageLedgerReady = false;
+    // Moves on every clear of the AI usage record (Clear history, account
+    // deletion, Reset app data): usageLedger.js fences late finishes by it.
+    this.usageLedgerClearEpoch = 0;
     this._accountTrackedSince = Date.now();
     this._accountChanges = [];
     this.mergedNoteIds = [];
@@ -2419,6 +2424,14 @@ class DatabaseManager {
         this.connectionOutcomesReady = false;
         debugLogger.error("Connection outcomes unavailable", { error: error.message }, "database");
       }
+      try {
+        this._initUsageLedger();
+      } catch (error) {
+        // Insights › AI usage is an aid: without its table nothing is
+        // recorded, and the history database still opens.
+        this.usageLedgerReady = false;
+        debugLogger.error("AI usage record unavailable", { error: error.message }, "database");
+      }
       // Step history's, reviews' and evidence's ON DELETE CASCADE need foreign keys. better-sqlite3
       // turns them on by default and the folders rebuild above restores them,
       // but say so once more after every migration rather than rely on both.
@@ -3168,6 +3181,12 @@ class DatabaseManager {
         if (hasSyncedRows) {
           queueAnalyticsClear.run(this.activeAccountId, clearedThrough);
         }
+        // The AI usage record of the history in view goes with it, and its
+        // history estimate is never imported again.
+        if (this.usageLedgerReady) {
+          usageLedgerStore.clearUsageInView(this.db, this._visibleAccountId());
+          this.usageLedgerClearEpoch += 1;
+        }
         return { cleared, ids };
       });
       return { ...clearAll(), success: true };
@@ -3239,6 +3258,15 @@ class DatabaseManager {
         analyticsPurged =
           tombstoneSyncedAnalytics.run(cutoff, this.activeAccountId).changes +
           purgeUnsyncedAnalytics.run(this.activeAccountId, cutoff).changes;
+        // AI usage follows the transcripts' retention, in view, and never
+        // outlives its own cap.
+        if (this.usageLedgerReady) {
+          const cutoffMs = parseDbTimestamp(cutoff)?.getTime();
+          if (Number.isFinite(cutoffMs)) {
+            usageLedgerStore.pruneUsageInView(this.db, cutoffMs, this._visibleAccountId());
+          }
+          usageLedgerStore.pruneUsageOlderThanCap(this.db, Date.now());
+        }
       })();
       return { ids: expired, analyticsPurged };
     } catch (error) {
@@ -4396,6 +4424,76 @@ class DatabaseManager {
 
   clearConnectionOutcomes() {
     return this._connectionOutcomesDb().prepare("DELETE FROM connection_outcomes").run().changes;
+  }
+
+  // Insights › AI usage (usageLedgerStore.js, written by usageLedger.js): one
+  // row per send to an AI provider. Local only: never synced, exported or
+  // indexed. Personal like History's rows: stamped with the account a request
+  // was dispatched under (NULL signed out), read with History's visible-account
+  // rule, cleared with Clear history and account deletion, kept no longer than
+  // the transcripts and never past USAGE_MAX_AGE_DAYS.
+  _initUsageLedger() {
+    usageLedgerStore.initUsageLedgerSchema(this.db, { stepHistoryReady: this.stepHistoryReady });
+    this.usageLedgerReady = true;
+    usageLedgerStore.pruneUsageOlderThanCap(this.db, Date.now());
+  }
+
+  _usageLedgerDb() {
+    if (!this.db) throw new Error("Database not initialized");
+    if (!this.usageLedgerReady) {
+      throw Object.assign(new Error("AI usage record unavailable"), {
+        code: "STORAGE_UNAVAILABLE",
+      });
+    }
+    return this.db;
+  }
+
+  insertUsageRow(row) {
+    return usageLedgerStore.insertUsageRow(this._usageLedgerDb(), row);
+  }
+
+  finishUsageRow(attemptId, patch) {
+    return usageLedgerStore.finishUsageRow(this._usageLedgerDb(), attemptId, patch);
+  }
+
+  settleUsageOperation(operationId, settlement) {
+    return usageLedgerStore.settleUsageOperation(this._usageLedgerDb(), operationId, settlement);
+  }
+
+  usageCredentialGeneration(names) {
+    return usageLedgerStore.credentialGeneration(this._usageLedgerDb(), names);
+  }
+
+  bumpUsageCredentialGenerations(names) {
+    usageLedgerStore.bumpCredentialGenerations(this._usageLedgerDb(), names);
+  }
+
+  importUsageHistoryBatch(owner, options) {
+    return usageLedgerStore.importHistoryBatch(this._usageLedgerDb(), owner, options);
+  }
+
+  /** The AI usage summary over the rows in view (History's visible-account rule). */
+  getUsageSummary({ startMs, endMs, startDate, endDate }) {
+    return usageLedgerStore.readUsageSummary(this._usageLedgerDb(), {
+      startMs,
+      endMs,
+      startDate,
+      endDate,
+      visibleAccountId: this._visibleAccountId(),
+    });
+  }
+
+  /** Reset app data: every row and every owner's estimate. */
+  clearAllUsage() {
+    const removed = usageLedgerStore.clearAllUsage(this._usageLedgerDb());
+    this.usageLedgerClearEpoch += 1;
+    return removed;
+  }
+
+  /** The row age cap, whoever owns the rows. */
+  pruneUsageLedger(nowMs = Date.now()) {
+    if (!this.db || !this.usageLedgerReady) return 0;
+    return usageLedgerStore.pruneUsageOlderThanCap(this.db, nowMs);
   }
 
   getDictionary() {
@@ -8382,6 +8480,11 @@ class DatabaseManager {
         .prepare("DELETE FROM analytics_account_clear_state WHERE account_scope = ?")
         .run(accountId);
       this.db.prepare("DELETE FROM connector_actions WHERE account_id = ?").run(accountId);
+      // Its AI usage record, and its history estimate is never imported again.
+      if (this.usageLedgerReady) {
+        usageLedgerStore.deleteAccountUsage(this.db, accountId);
+        this.usageLedgerClearEpoch += 1;
+      }
       this.db.prepare("DELETE FROM space_accounts WHERE account_id = ?").run(accountId);
       this.db.prepare("DELETE FROM device_accounts WHERE account_id = ?").run(accountId);
       // The account's step history. Its dictations went above, taking every

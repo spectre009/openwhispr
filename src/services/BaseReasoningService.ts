@@ -5,7 +5,12 @@ import { getLlmDictionaryWords, type CleanupDictionarySelection } from "../utils
 import type { CleanupDictionaryGroup } from "../utils/dictionaryCategories";
 import type { InferenceScope } from "../config/inferenceScopes";
 import type { DictationToneStyle } from "../config/toneStyle";
-import type { ConnectionOutcomeFeature, ScreenContextImage } from "../types/electron";
+import type {
+  ConnectionOutcomeFeature,
+  ScreenContextImage,
+  UsageCorrelation,
+  UsageFeature,
+} from "../types/electron";
 
 export interface ReasoningConfig {
   maxTokens?: number;
@@ -106,6 +111,17 @@ export interface ReasoningConfig {
    * processText and never forwarded to a provider.
    */
   connectionScope?: InferenceScope;
+  /**
+   * The feature Insights › AI usage counts the request under, when its scope
+   * doesn't say (Prompt Studio, the test set, a selection edit). Read by
+   * processText and never forwarded to a provider.
+   */
+  usageFeature?: UsageFeature;
+  /**
+   * What the request belongs to in Insights › AI usage (a History row, a chat
+   * turn): ids only. Read by processText and never forwarded to a provider.
+   */
+  usageCorrelation?: UsageCorrelation;
 }
 
 /** A style folded into a cleanup request (ReasoningConfig.cleanupStyle). */

@@ -19,11 +19,20 @@ function deadlineFrom(config) {
 }
 
 // Logs carry the request's step timings and usage numbers, never its text.
-function createCopilotReasoningHandler({ runtime, auth, logger = null, now = Date.now }) {
+// `usage` (usageLedger.js) records each session send under the renderer's
+// operation (`config.usage`), and what this handler's own checks make of it.
+function createCopilotReasoningHandler({
+  runtime,
+  auth,
+  logger = null,
+  now = Date.now,
+  usage = null,
+}) {
   const log = (level, message, meta) => logger?.[level]?.(message, meta, "copilot");
 
   return async function processCopilotReasoning(_event, text, model, _agentName, config) {
     const startedAt = now();
+    let operation = null;
     try {
       const refusal = copilotRequestRefusal({
         scope: config?.inferenceScope,
@@ -36,6 +45,15 @@ function createCopilotReasoningHandler({ runtime, auth, logger = null, now = Dat
           reason: refusal,
         });
       }
+      try {
+        operation =
+          usage?.operation?.(
+            { feature: "cleanup", provider: "copilot", connectionRef: "copilot" },
+            config?.usage
+          ) ?? null;
+      } catch {
+        operation = null;
+      }
       const result = await runtime.complete({
         model,
         system: typeof config?.systemPrompt === "string" ? config.systemPrompt : "",
@@ -44,6 +62,7 @@ function createCopilotReasoningHandler({ runtime, auth, logger = null, now = Dat
         maxTokens: Number.isFinite(config?.maxTokens) ? config.maxTokens : undefined,
         requireCompleteOutput: config?.requireCompleteOutput === true,
         deadlineMs: deadlineFrom(config),
+        ...(operation ? { usage: operation } : {}),
       });
       if (!result.text.trim()) {
         throw Object.assign(new Error("GitHub Copilot returned an empty reply"), {
@@ -67,6 +86,15 @@ function createCopilotReasoningHandler({ runtime, auth, logger = null, now = Dat
     } catch (error) {
       const classified = error?.messageKey ? error : copilotProviderError(error, { model });
       if (classified?.code === "PROVIDER_AUTH_FAILED") auth.reportTokenRejected();
+      // A reply Copilot gave that a check here refused (empty, cut off) was
+      // still answered: the record says our checks rejected it.
+      const rejectedCode =
+        error?.code === "COPILOT_TRUNCATED"
+          ? "OUTPUT_TRUNCATED"
+          : error?.messageKey === EMPTY_REPLY_MESSAGE_KEY
+            ? "OUTPUT_EMPTY"
+            : null;
+      if (rejectedCode) operation?.settle?.({ appOutcome: "rejected", code: rejectedCode });
       log("warn", "Copilot request failed", {
         model,
         scope: config?.inferenceScope,
@@ -82,7 +110,7 @@ function createCopilotReasoningHandler({ runtime, auth, logger = null, now = Dat
   };
 }
 
-function registerCopilotIpc({ ipcMain, copilot, logger = null }) {
+function registerCopilotIpc({ ipcMain, copilot, logger = null, usage = null }) {
   const { runtime, auth } = copilot;
 
   ipcMain.handle("copilot-auth-status", () => auth.getStatus());
@@ -111,7 +139,7 @@ function registerCopilotIpc({ ipcMain, copilot, logger = null }) {
 
   ipcMain.handle(
     "process-copilot-reasoning",
-    createCopilotReasoningHandler({ runtime, auth, logger })
+    createCopilotReasoningHandler({ runtime, auth, logger, usage })
   );
 }
 

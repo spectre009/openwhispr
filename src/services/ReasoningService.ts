@@ -82,10 +82,19 @@ import {
   recordLlmOutcome,
   type LlmOutcomeRequest,
 } from "../utils/connectionOutcome";
+import {
+  createRemoteUsageRefs,
+  createUsageOperation,
+  usageFeatureFor,
+  usageFetch,
+  withUsageTracking,
+  type UsageOperation,
+} from "../utils/usageLedger";
+import { tokensFromOpenAiUsage } from "../helpers/usageLedgerShared.js";
 import { resolveChatRoute } from "../helpers/chatRouting";
 import { assertAgentAllowedByPolicy, assertReasoningAllowedByPolicy } from "./reasoningPolicy";
 import { COPILOT_PROVIDER_ID, copilotRequestRefusal } from "../config/copilot";
-import type { InferenceMode } from "../types/electron";
+import type { InferenceMode, UsageCorrelation, UsageFeature, UsageRef } from "../types/electron";
 import { usePolicyStore } from "../stores/policyStore";
 import i18n from "../i18n";
 import type { ChatImageAttachment } from "../components/chat/types";
@@ -150,6 +159,11 @@ export type AgentStreamChunk =
 function streamErrorMessage(cause: unknown): string {
   const message = (cause as { message?: unknown } | null | undefined)?.message;
   return typeof message === "string" && message ? message : String(cause ?? "Stream failed");
+}
+
+// What a turn that ended before its stream did reads as in Insights › AI usage.
+function stoppedTurnError(): Error {
+  return Object.assign(new Error("Stopped"), { name: "AbortError" });
 }
 
 // Screenshots the user allowed during the turn, shown to every later step.
@@ -449,7 +463,8 @@ class ReasoningService extends BaseReasoningService {
   private providerContextFor(
     cleanupTemplate: string,
     inputs?: CleanupPromptInputs,
-    style?: CleanupStyle
+    style?: CleanupStyle,
+    usage: UsageOperation | null = null
   ): ProviderContext {
     const resolved = new Map<string, string>();
     const styleSuffix = style ? `\n\n${style.block}` : "";
@@ -492,6 +507,7 @@ class ReasoningService extends BaseReasoningService {
       getSystemPrompt: cleanupSystemPrompt,
       getCleanupCustomPrompt: cloudCustomPrompt,
       ...(wrapTranscript ? { wrapCleanupTranscript: wrapTranscript } : {}),
+      usage,
       callChatCompletionsApi: (endpoint, apiKey, model, text, agentName, config, providerName) =>
         this.callChatCompletionsApi(
           endpoint,
@@ -502,7 +518,8 @@ class ReasoningService extends BaseReasoningService {
           config,
           providerName,
           cleanupSystemPrompt,
-          wrapTranscript
+          wrapTranscript,
+          usage
         ),
     };
   }
@@ -519,7 +536,8 @@ class ReasoningService extends BaseReasoningService {
       agentName: string | null,
       toneStyle?: DictationToneStyle | null
     ) => string,
-    wrapTranscript?: (text: string) => string
+    wrapTranscript?: (text: string) => string,
+    usage: UsageOperation | null = null
   ): Promise<string> {
     // No systemPrompt override means the default cleanup path: a deterministic
     // transform, so zero temperature and a delimited transcript.
@@ -598,12 +616,16 @@ class ReasoningService extends BaseReasoningService {
         const res = await fetchWithParamFallback(
           endpoint,
           () =>
-            fetch(endpoint, {
-              method: "POST",
-              headers,
-              body: JSON.stringify(requestBody),
-              signal: controller.signal,
-            }),
+            // Each send (a parameter fallback's and a retry's included) is one
+            // row in Insights › AI usage.
+            usageFetch(usage, model, () =>
+              fetch(endpoint, {
+                method: "POST",
+                headers,
+                body: JSON.stringify(requestBody),
+                signal: controller.signal,
+              })
+            ),
           requestBody,
           logParamFallback(`${providerName.toUpperCase()}_PARAM_FALLBACK`)
         );
@@ -643,6 +665,7 @@ class ReasoningService extends BaseReasoningService {
         }
 
         const jsonResponse = await res.json();
+        usage?.tokens(tokensFromOpenAiUsage(jsonResponse?.usage), jsonResponse?.model);
 
         logger.logReasoning(`${providerName.toUpperCase()}_RAW_RESPONSE`, {
           hasResponse: !!jsonResponse,
@@ -768,6 +791,8 @@ class ReasoningService extends BaseReasoningService {
       cleanupDictionary,
       connectionFeature,
       connectionScope,
+      usageFeature,
+      usageCorrelation,
       ...configWithoutHook
     } = config;
     config = configWithoutHook;
@@ -873,10 +898,27 @@ class ReasoningService extends BaseReasoningService {
             uiLanguage: this.getUiLanguage(),
           }
         : undefined);
+    // Insights › AI usage: every send this request makes (a handler's retries
+    // and fallbacks included), and what our checks make of the reply.
+    const usage = createUsageOperation({
+      feature: usageFeatureFor(dispatchConfig.inferenceScope, {
+        explicit: usageFeature,
+        connectionFeature,
+      }),
+      target: {
+        provider: providerId,
+        baseUrl: dispatchConfig.baseUrl,
+        lanUrl:
+          providerId === "lan" ? dispatchConfig.lanUrl || settings.cleanupRemoteUrl : undefined,
+        scope: connectionScope ?? dispatchConfig.inferenceScope,
+      },
+      correlation: usageCorrelation,
+    });
     const ctx = this.providerContextFor(
       cleanupTemplate,
       inputs,
-      !dispatchConfig.systemPrompt && cleanupStyle?.block ? cleanupStyle : undefined
+      !dispatchConfig.systemPrompt && cleanupStyle?.block ? cleanupStyle : undefined,
+      usage
     );
     if (onDispatch) {
       try {
@@ -929,6 +971,7 @@ class ReasoningService extends BaseReasoningService {
       // The built-in cleanup's reply, checked: a repeated transcript is
       // rejected, and a "Cleaned:"-labelled copy keeps only the cleaned text.
       const result = validateCleanup ? finishCleanupOutput(text, reply) : reply;
+      usage?.end();
 
       logger.logReasoning("PROVIDER_SUCCESS", {
         provider: providerId,
@@ -940,6 +983,9 @@ class ReasoningService extends BaseReasoningService {
       return result;
     } catch (error) {
       if (!answered) recordLlmOutcome(outcomeRequest, { error });
+      // A reply the provider gave that our checks refused is still a send it
+      // answered: recorded as rejected, never dropped.
+      usage?.end({ error });
       // A refusal or provider message can quote the reply: a quiet request logs its code only.
       const failure = error as Error & { code?: string; messageKey?: string };
       logger.logReasoning("PROVIDER_ERROR", {
@@ -992,7 +1038,8 @@ class ReasoningService extends BaseReasoningService {
     model: string,
     provider: string,
     config: ReasoningConfig & { systemPrompt: string },
-    abortController: AbortController
+    abortController: AbortController,
+    usage: UsageOperation | null = null
   ): AsyncGenerator<string, void, unknown> {
     const route = resolveChatRoute({
       provider,
@@ -1113,12 +1160,15 @@ class ReasoningService extends BaseReasoningService {
         endpoint,
         () => {
           assertStreamAllowed();
-          return fetch(endpoint, {
-            method: "POST",
-            headers,
-            body: JSON.stringify(requestBody),
-            signal: abortController.signal,
-          });
+          // One send in Insights › AI usage (a parameter fallback's included).
+          return usageFetch(usage, model, () =>
+            fetch(endpoint, {
+              method: "POST",
+              headers,
+              body: JSON.stringify(requestBody),
+              signal: abortController.signal,
+            })
+          );
         },
         requestBody,
         logParamFallback("AGENT_STREAM_PARAM_FALLBACK")
@@ -1204,6 +1254,7 @@ class ReasoningService extends BaseReasoningService {
 
           const data = trimmed.slice(6);
           if (data === "[DONE]") {
+            usage?.answered();
             const trailing = filterThinkTags?.finish();
             if (trailing) yield trailing;
             assertStreamAllowed();
@@ -1214,6 +1265,7 @@ class ReasoningService extends BaseReasoningService {
           try {
             const parsed = JSON.parse(data);
             content = parsed.choices?.[0]?.delta?.content;
+            if (parsed?.usage) usage?.tokens(tokensFromOpenAiUsage(parsed.usage), parsed.model);
           } catch {
             // skip malformed SSE chunks
             continue;
@@ -1227,6 +1279,7 @@ class ReasoningService extends BaseReasoningService {
         }
       }
 
+      usage?.answered();
       const trailing = filterThinkTags?.finish();
       if (trailing) yield trailing;
       assertStreamAllowed();
@@ -1284,6 +1337,8 @@ class ReasoningService extends BaseReasoningService {
     // asynchronous server, key, and model setup.
     const { controller: abortController, release } = this.createStreamOperation(signal);
     let transportComplete = false;
+    let usage: UsageOperation | null = null;
+    let streamError: unknown = undefined;
     try {
       if (abortController.signal.aborted) return;
       const assertStreamAllowed = createAgentStreamPolicyCheck(
@@ -1296,6 +1351,22 @@ class ReasoningService extends BaseReasoningService {
       const isEnterprise = route.kind === "enterprise";
       const isLocalProvider = route.kind === "local";
       const isLanChat = route.kind === "self-hosted";
+      // Insights › AI usage: every model call of this turn (tool steps, the
+      // claim-check rerun, the answer at the cap) under one operation. Local
+      // models and enterprise deployments aren't counted.
+      usage =
+        isEnterprise || isLocalProvider
+          ? null
+          : createUsageOperation({
+              feature: usageFeatureFor(config.inferenceScope, { explicit: config.usageFeature }),
+              target: {
+                provider: isLanChat ? "lan" : provider,
+                baseUrl: config.baseUrl,
+                lanUrl: isLanChat && route.kind === "self-hosted" ? route.baseUrl : undefined,
+                scope: config.inferenceScope,
+              },
+              correlation: config.usageCorrelation,
+            });
 
       if ((isLocalProvider || isLanChat) && !tools) {
         // Attachments are never routed to local/LAN providers, so content is string-only here.
@@ -1305,16 +1376,20 @@ class ReasoningService extends BaseReasoningService {
             model,
             provider,
             config,
-            abortController
+            abortController,
+            usage
           );
           for await (const text of contentGen) {
             assertStreamAllowed();
             yield { type: "content", text };
           }
           assertStreamAllowed();
-          transportComplete = true;
+          // A stop ends the raw stream without an error: its send was cut
+          // short, so Insights › AI usage reads it cancelled, not answered.
+          transportComplete = !abortController.signal.aborted;
           yield { type: "done", finishReason: abortController.signal.aborted ? "abort" : "stop" };
         } catch (error) {
+          streamError = error;
           if (abortController.signal.aborted && (error as Error).name === "AbortError") return;
           throw error;
         }
@@ -1363,16 +1438,19 @@ class ReasoningService extends BaseReasoningService {
       // No Tinfoil model offers a level, so this needn't wait for the registry refresh below.
       const reasoningEffort = chosenReasoningEffort(aiProvider, model, config, baseURL);
       // Resolving a Tinfoil model refreshes the registry, so read model config after it.
-      const aiModel = isEnterprise
-        ? createEnterpriseChatModel(provider as EnterpriseProvider, model, config.inferenceScope)
-        : await resolveStreamSetup(
-            getAIModel(aiProvider, model, apiKey, baseURL, {
-              disableThinking: openrouterDisableThinking,
-              reasoningEffort: provider === "openrouter" ? reasoningEffort : undefined,
-              ...(isLocalProvider ? { fetch: localServerFetch(model) } : {}),
-            }),
-            assertStreamAllowed
-          );
+      const aiModel = withUsageTracking(
+        isEnterprise
+          ? createEnterpriseChatModel(provider as EnterpriseProvider, model, config.inferenceScope)
+          : await resolveStreamSetup(
+              getAIModel(aiProvider, model, apiKey, baseURL, {
+                disableThinking: openrouterDisableThinking,
+                reasoningEffort: provider === "openrouter" ? reasoningEffort : undefined,
+                ...(isLocalProvider ? { fetch: localServerFetch(model) } : {}),
+              }),
+              assertStreamAllowed
+            ),
+        usage
+      );
 
       assertStreamAllowed();
       if (abortController.signal.aborted) {
@@ -1611,6 +1689,7 @@ class ReasoningService extends BaseReasoningService {
         }
         assertStreamAllowed();
       } catch (error) {
+        streamError = error;
         assertStreamAllowed();
         canFlushFilteredText = false;
         finishFilteredText();
@@ -1662,6 +1741,11 @@ class ReasoningService extends BaseReasoningService {
       }
     } finally {
       if (!transportComplete) abortController.abort();
+      // A call still open when the turn ends was stopped after it was sent.
+      usage?.end({
+        error: transportComplete ? undefined : (streamError ?? stoppedTurnError()),
+        settle: false,
+      });
       release();
     }
   }
@@ -1691,6 +1775,8 @@ class ReasoningService extends BaseReasoningService {
       tools?: Array<{ name: string; description: string; parameters: Record<string, unknown> }>;
       // Press-time screenshot; the server routes to its vision chain when present.
       screenContext?: { data: string; mediaType: string };
+      // Insights › AI usage: main records this request under the operation (ids only).
+      usage?: UsageRef;
     },
     signal: AbortSignal
   ): {
@@ -1793,13 +1879,19 @@ class ReasoningService extends BaseReasoningService {
     question: string,
     screenContext: { data: string; mediaType: string },
     systemPrompt: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    usageCorrelation?: UsageCorrelation
   ): Promise<string> {
     const { controller, release } = this.createStreamOperation(signal);
     try {
+      // Its own request beside the turn's, counted under the assistant.
+      const usage = createRemoteUsageRefs({
+        feature: "assistant",
+        correlation: usageCorrelation,
+      });
       const { stream } = this.streamFromIPC(
         [{ role: "user", content: question }],
-        { systemPrompt, screenContext },
+        { systemPrompt, screenContext, usage: usage.next() },
         controller.signal
       );
       let answer = "";
@@ -1823,12 +1915,21 @@ class ReasoningService extends BaseReasoningService {
       screenContext?: { data: string; mediaType: string };
       /** Whether a final answer claims an action no tool call in its turn did. */
       isUnbackedClaim?: (text: string) => boolean;
+      /** Insights › AI usage: the feature and what the turn belongs to (ids only). */
+      usageFeature?: UsageFeature;
+      usageCorrelation?: UsageCorrelation;
     },
     signal?: AbortSignal
   ): AsyncGenerator<AgentStreamChunk, void, unknown> {
     assertAgentSessionAllowedByPolicy("openwhispr", "openwhispr");
     const { controller, release } = this.createStreamOperation(signal);
     const operationWasCancelled = (): boolean => controller.signal.aborted;
+    // Every request of this turn (each step, the claim-check rerun, the answer
+    // at the cap) is one send main records under one operation.
+    const usage = createRemoteUsageRefs({
+      feature: config.usageFeature ?? "chat",
+      correlation: config.usageCorrelation,
+    });
     try {
       const maxSteps = config.tools?.length ? ReasoningService.MAX_TOOL_STEPS : 1;
       // The Cloud API prepends systemPrompt itself. Keep any distinct system instructions.
@@ -1852,6 +1953,7 @@ class ReasoningService extends BaseReasoningService {
             systemPrompt: config.systemPrompt,
             tools: config.tools,
             screenContext: config.screenContext,
+            usage: usage.next(),
           },
           controller.signal
         );
@@ -1958,7 +2060,11 @@ class ReasoningService extends BaseReasoningService {
       // One more step, with no tools, answers with what it has.
       const answer = this.streamFromIPC(
         [...currentMessages, { role: "user", content: STEP_LIMIT_NOTE }],
-        { systemPrompt: config.systemPrompt, screenContext: config.screenContext },
+        {
+          systemPrompt: config.systemPrompt,
+          screenContext: config.screenContext,
+          usage: usage.next(),
+        },
         controller.signal
       );
       let answerText = "";

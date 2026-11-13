@@ -17,9 +17,12 @@ test("the leaderboard is tabbed inside the Insights view", () => {
   assert.equal(controlPanel.includes('import("./LeaderboardView")'), false);
   assert.ok(controlPanel.includes("<InsightsView"));
   assert.ok(insights.includes('useState("usage")'));
-  assert.equal(insights.match(/<TabsTrigger/g)?.length, 2);
+  assert.equal(insights.match(/<TabsTrigger/g)?.length, 3);
   assert.ok(insights.includes('value="usage"'));
   assert.ok(insights.includes('t("insights.yourUsage")'));
+  assert.ok(insights.includes('value="aiUsage"'));
+  assert.ok(insights.includes('t("insights.aiUsage.tab")'));
+  assert.ok(insights.includes("<AiUsageTab"));
   assert.ok(insights.includes('value="leaderboard"'));
   assert.ok(insights.includes("<LeaderboardView"));
   assert.ok(insights.includes("syncService.syncAnalyticsNow()"));
@@ -41,7 +44,7 @@ test("the leaderboard is tabbed inside the Insights view", () => {
   );
   const usageContent = insights.slice(
     insights.indexOf('<TabsContent value="usage"'),
-    insights.indexOf('<TabsContent value="leaderboard"')
+    insights.indexOf('<TabsContent value="aiUsage"')
   );
   assert.ok(usageContent.includes("isLoaded && !syncActive"));
   assert.ok(usageContent.includes('t("insights.onDevicePrivacy")'));

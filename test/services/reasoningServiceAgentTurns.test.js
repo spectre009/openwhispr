@@ -384,10 +384,15 @@ test("a question about the screen is one Cloud request with the screenshot and n
   assert.equal(bridge.startCalls.length, 1);
   const [, messages, options] = bridge.startCalls[0];
   assert.deepEqual(messages, [{ role: "user", content: "What does the error say?" }]);
-  assert.deepEqual(options, {
+  // Insights › AI usage's ref (ids only) is main's to record, under the assistant.
+  const { usage, ...requestOptions } = options;
+  assert.deepEqual(requestOptions, {
     systemPrompt: "Describe the screen.",
     screenContext: { data: "SCREEN", mediaType: "image/jpeg" },
   });
+  assert.equal(usage.feature, "assistant");
+  assert.equal(usage.attempt, 1);
+  assert.match(usage.operationId, /^[0-9a-f-]{36}$/);
 });
 
 test("a cloud run whose every step calls a tool answers once more, without tools", async (t) => {

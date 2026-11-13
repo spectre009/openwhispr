@@ -1144,11 +1144,11 @@ test("a cloud stream sends main only the options the API request carries", async
   const pending = stream.next();
   await waitForMicrotasks();
 
-  assert.deepEqual(Object.keys(bridge.startCalls[0][2]).sort(), [
-    "screenContext",
-    "systemPrompt",
-    "tools",
-  ]);
+  // Beside them only Insights › AI usage's ref (ids only), which main records
+  // and never puts in the API request's body.
+  const { usage, ...requestOptions } = bridge.startCalls[0][2];
+  assert.deepEqual(Object.keys(requestOptions).sort(), ["screenContext", "systemPrompt", "tools"]);
+  assert.deepEqual(Object.keys(usage).sort(), ["attempt", "feature", "operationId"]);
   streamOwner.abort();
   await pending;
 });

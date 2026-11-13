@@ -12,6 +12,8 @@ import { resolveChatStreamingInference } from "../../helpers/dictationAgentInfer
 import { isChatUnsupportedProvider, isLocalChatProvider } from "../../helpers/chatRouting";
 import { describeProviderError } from "../../utils/describeProviderError";
 import { recordLlmOutcome, type LlmOutcomeRequest } from "../../utils/connectionOutcome";
+import { usageFeatureFor } from "../../utils/usageLedger";
+import type { UsageCorrelation } from "../../types/electron";
 import {
   asProviderError,
   providerError,
@@ -885,7 +887,8 @@ export function createChatTurnEngine(
                 question,
                 cloudScreen,
                 LOOK_AT_SCREEN_PROMPT,
-                toolScope.signal
+                toolScope.signal,
+                usageCorrelation()
               )
             )
           : null;
@@ -984,6 +987,11 @@ export function createChatTurnEngine(
 
       const replaced = options?.replaceMessage;
       const assistantId = replaced?.id ?? crypto.randomUUID();
+      // Insights › AI usage: what this turn's requests belong to (ids only).
+      const usageCorrelation = (): UsageCorrelation => ({
+        ...(options?.conversationId != null ? { conversationId: options.conversationId } : {}),
+        turnRef: assistantId,
+      });
       let turn: AssistantTurn = { startedAt: Date.now(), status: "running" };
       let toolCalls: ToolCallInfo[] = replaced?.toolCalls?.filter((call) => call.actionKey) ?? [];
       const carriedCallCount = toolCalls.length;
@@ -1327,6 +1335,10 @@ export function createChatTurnEngine(
               executeToolCall,
               ...(cloudScreenContext ? { screenContext: cloudScreenContext } : {}),
               isUnbackedClaim: isUnbacked,
+              usageFeature: usageFeatureFor(
+                llmConfig.scope === "dictationAgentVision" ? "dictationAgent" : llmConfig.scope
+              ),
+              usageCorrelation: usageCorrelation(),
             },
             control.controller.signal
           );
@@ -1362,6 +1374,7 @@ export function createChatTurnEngine(
               reasoningEffort: llmConfig.reasoningEffort,
               stepImages,
               isUnbackedClaim: isUnbacked,
+              usageCorrelation: usageCorrelation(),
             },
             aiTools,
             control.controller.signal
