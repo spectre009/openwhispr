@@ -9108,6 +9108,19 @@
     "noResponse": "تعذّر الحصول على رد من {{provider}}. تحقق من مفتاح API واتصالك.",
     "unknown": "أعاد {{provider}} خطأ غير متوقع.",
     "keyMissing": "لا يوجد مفتاح API مضبوط لـ {{provider}}. أضفه في الإعدادات ← اتصالات الذكاء الاصطناعي والنماذج المحلية.",
+    "providerSaid": "رد {{provider}}: “{{message}}”",
+    "attempts_zero": "عدد المحاولات: {{count}}.",
+    "attempts_one": "عدد المحاولات: {{count}}.",
+    "attempts_two": "عدد المحاولات: {{count}}.",
+    "attempts_few": "عدد المحاولات: {{count}}.",
+    "attempts_many": "عدد المحاولات: {{count}}.",
+    "attempts_other": "عدد المحاولات: {{count}}.",
+    "retryAfter_zero": "طلب {{provider}} الانتظار {{count}} ثانية.",
+    "retryAfter_one": "طلب {{provider}} الانتظار {{count}} ثانية.",
+    "retryAfter_two": "طلب {{provider}} الانتظار {{count}} ثانيتين.",
+    "retryAfter_few": "طلب {{provider}} الانتظار {{count}} ثوانٍ.",
+    "retryAfter_many": "طلب {{provider}} الانتظار {{count}} ثانية.",
+    "retryAfter_other": "طلب {{provider}} الانتظار {{count}} ثانية.",
     "selfHosted": {
       "authFailed": "رفض خادمك مفتاح API.",
       "accessDenied": "رفض خادمك الوصول. قد لا يشمل المفتاح هذا النموذج.",
@@ -9122,7 +9135,14 @@
       "timeout": "استغرق خادمك وقتًا طويلاً للاستجابة.",
       "unreachable": "تعذّر الوصول إلى خادمك. تحقق من أنه قيد التشغيل.",
       "noResponse": "تعذّر الحصول على رد من خادمك. تحقق من مفتاح API الخاص به ومن أنه قيد التشغيل.",
-      "unknown": "أعاد خادمك خطأ غير متوقع."
+      "unknown": "أعاد خادمك خطأ غير متوقع.",
+      "providerSaid": "رد خادمك: “{{message}}”",
+      "retryAfter_zero": "طلب خادمك الانتظار {{count}} ثانية.",
+      "retryAfter_one": "طلب خادمك الانتظار {{count}} ثانية.",
+      "retryAfter_two": "طلب خادمك الانتظار {{count}} ثانيتين.",
+      "retryAfter_few": "طلب خادمك الانتظار {{count}} ثوانٍ.",
+      "retryAfter_many": "طلب خادمك الانتظار {{count}} ثانية.",
+      "retryAfter_other": "طلب خادمك الانتظار {{count}} ثانية."
     },
     "openSettings": "فتح الإعدادات",
     "copyDetails": "نسخ التفاصيل",
@@ -9132,7 +9152,10 @@
     },
     "details": {
       "provider": "المزوّد",
-      "requestId": "معرّف الطلب"
+      "requestId": "معرّف الطلب",
+      "attempts": "المحاولات",
+      "retryAfter": "مدة الانتظار المطلوبة",
+      "providerMessage": "رسالة المزوّد"
     },
     "copilot": {
       "authFailed": "لم يعد تسجيل دخولك إلى GitHub Copilot صالحًا. سجّل الدخول مرة أخرى من الإعدادات ← اتصالات الذكاء الاصطناعي والنماذج المحلية.",

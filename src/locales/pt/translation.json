@@ -8436,6 +8436,11 @@
     "noResponse": "Não foi possível obter uma resposta de {{provider}}. Verifique sua chave de API e sua conexão.",
     "unknown": "{{provider}} retornou um erro inesperado.",
     "keyMissing": "Nenhuma chave de API definida para {{provider}}. Adicione-a em Configurações → Conexões de IA e modelos locais.",
+    "providerSaid": "{{provider}} respondeu: “{{message}}”",
+    "attempts_one": "Tentamos {{count}} vez.",
+    "attempts_other": "Tentamos {{count}} vezes.",
+    "retryAfter_one": "{{provider}} pediu para aguardar {{count}} segundo.",
+    "retryAfter_other": "{{provider}} pediu para aguardar {{count}} segundos.",
     "selfHosted": {
       "authFailed": "Seu servidor rejeitou a chave de API.",
       "accessDenied": "Seu servidor negou o acesso. A chave pode não incluir este modelo.",
@@ -8450,7 +8455,10 @@
       "timeout": "Seu servidor demorou demais para responder.",
       "unreachable": "Não foi possível conectar-se ao seu servidor. Verifique se ele está em execução.",
       "noResponse": "Não foi possível obter uma resposta do seu servidor. Verifique a chave de API dele e se ele está em execução.",
-      "unknown": "Seu servidor retornou um erro inesperado."
+      "unknown": "Seu servidor retornou um erro inesperado.",
+      "providerSaid": "Seu servidor respondeu: “{{message}}”",
+      "retryAfter_one": "Seu servidor pediu para aguardar {{count}} segundo.",
+      "retryAfter_other": "Seu servidor pediu para aguardar {{count}} segundos."
     },
     "openSettings": "Abrir Configurações",
     "copyDetails": "Copiar detalhes",
@@ -8460,7 +8468,10 @@
     },
     "details": {
       "provider": "Provedor",
-      "requestId": "ID da solicitação"
+      "requestId": "ID da solicitação",
+      "attempts": "Tentativas",
+      "retryAfter": "Espera solicitada",
+      "providerMessage": "Mensagem do provedor"
     },
     "copilot": {
       "authFailed": "Seu login no GitHub Copilot não é mais válido. Entre novamente em Configurações → Conexões de IA e modelos locais.",

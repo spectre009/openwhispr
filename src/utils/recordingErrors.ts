@@ -1,5 +1,6 @@
 import { TFunction } from "i18next";
-import { describeProviderError } from "./describeProviderError";
+import type { TechnicalErrorDetailsData } from "../components/ui/useToast";
+import { describeProviderError, providerErrorDetailLine } from "./describeProviderError";
 
 type RecordingError = {
   code?: string;
@@ -9,6 +10,7 @@ type RecordingError = {
   messageParams?: Record<string, string | number | boolean>;
   surface?: string;
   selectionEditFatal?: boolean;
+  technicalDetails?: TechnicalErrorDetailsData;
   /** Toast variant; defaults to destructive for genuine failures. */
   variant?: "default" | "destructive";
 };
@@ -52,4 +54,13 @@ export function getRecordingErrorDescription(error: RecordingError, t: TFunction
   }
   if (error.messageKey) return describeProviderError(error, t).description;
   return error.description ?? "";
+}
+
+/**
+ * The card's line under a classified provider failure's sentence: how many
+ * times it was sent, how long the provider asked to wait and what it said
+ * ("Tried 3 times. Azure Speech said: “…”"); "" when there's none.
+ */
+export function getRecordingErrorDetailLine(error: RecordingError, t: TFunction): string {
+  return error.messageKey ? providerErrorDetailLine(error, t) : "";
 }

@@ -17,17 +17,27 @@
 //   closeAllConnections() on the pool first: the dead connection is gone for
 //   the retry and for the next dictation. A timeout that isn't retried resets
 //   the pool too.
+// - A rate-limited answer (429 classified PROVIDER_RATE_LIMITED, never out of
+//   credit, never a stalled error body) is sent again up to twice more, apart
+//   from the timeout retry and on the deadline budget of the attempt it
+//   repeats: after the wait the provider asks for (`retry-after-ms`, or
+//   `Retry-After` in seconds or as a date) when it's at most 10 s, else after
+//   1 s and then 2 s plus up to 250 ms of jitter. A longer wait isn't retried:
+//   the 429 is the answer. The answer says how many sends it took (`attempts`)
+//   and, for a failed status, how long the provider asked to wait
+//   (`retryAfterMs`).
 // - A cancel (the dictation window's request id, or the window going away)
-//   aborts either attempt or the wait between them; a cancelled request never
+//   aborts any attempt or any wait between them; a cancelled request never
 //   retries and never reports. Cancel and timeout are told apart by which
 //   signal fired, never by the error's name.
 // - Once it's over, its outcome goes to Settings › AI Connections' "Last
 //   recorded use" (connectionOutcomes.js) under the tag it came with: OK, the
 //   HTTP status's code (also when the IPC answers `success: true` around it)
-//   or the failure's; never on a cancel.
+//   or the failure's; never on a cancel. A 429 that a retry got past is OK.
 //
-// Logs carry the endpoint, attempt, deadline, elapsed time and bytes sent:
-// never headers, fields or the answer.
+// Logs carry the endpoint, attempt, deadline, elapsed time and bytes sent, and
+// for a rate limit the status and the waits: never headers, fields or the
+// answer.
 
 const crypto = require("crypto");
 const {
@@ -36,7 +46,11 @@ const {
   transcriptionRequestDeadlineMs,
   transcriptionRequestTimeoutError,
 } = require("./transcriptionRequestDeadline.js");
-const { asProviderError, providerHttpError } = require("./providerHttpErrors");
+const {
+  asProviderError,
+  providerHttpError,
+  PROVIDER_ERROR_CODES,
+} = require("./providerHttpErrors");
 const { requestOutcomeOfFailure } = require("./connectionOutcomeTargets.js");
 const { ipcErrorFields } = require("./ipcErrorFields");
 const { createTranscriptionEventParser } = require("./transcriptionEventStream");
@@ -50,7 +64,15 @@ const {
 const DICTATION_STT_PARTITION = "ow-dictation-stt";
 // History's Re-transcribe: its own pool, so a live dictation's reset can't cut it.
 const HISTORY_STT_PARTITION = "ow-history-stt";
+// Sends on our own deadline: the first and one retry.
 const MAX_ATTEMPTS = 2;
+// Rate-limited answers: up to two more sends, apart from the timeout retry.
+const MAX_RATE_LIMIT_RETRIES = 2;
+// The longest wait a provider may ask for and still get a retry.
+const MAX_RATE_LIMIT_WAIT_MS = 10_000;
+// Without a Retry-After: before the second send, and before the third.
+const RATE_LIMIT_BACKOFF_MS = [1_000, 2_000];
+const RATE_LIMIT_JITTER_MS = 250;
 // Live checks against a local server: give it the hosted budget.
 const TEST_HOSTED_DEADLINE_ENV = "OPENWHISPR_TEST_HOSTED_STT_DEADLINE";
 const AZURE_SPEECH_KEY = AZURE_SPEECH_KEY_HEADER.toLowerCase();
@@ -65,6 +87,7 @@ const RESPONSE_HEADERS = [
   "apim-request-id",
   "cf-ray",
   "retry-after",
+  "retry-after-ms",
 ];
 // A form part's boundary and headers, roughly; the allowance is in seconds.
 const MULTIPART_PART_OVERHEAD_BYTES = 160;
@@ -323,11 +346,62 @@ async function runAttempt({
 }
 
 /**
- * Sends one logical transcription request: up to two attempts, the second
- * only after our own deadline fired before any answer, on a reset pool.
- * Resolves `{ cancelled: true }`, or the answer `{ ok, status, statusText,
- * headers, body }` / `{ ok, status, ..., streamed: true, text }` with
- * `attempts`; rejects with a classified error (a timeout is PROVIDER_TIMEOUT).
+ * How long an answer asks the client to wait, in ms, from the headers main
+ * kept: `retry-after-ms` (Azure OpenAI, OpenAI), else `Retry-After` in seconds
+ * or as an HTTP date (counted from `nowMs`). Null when it says nothing usable.
+ */
+function retryAfterMsFrom(headers, nowMs = Date.now()) {
+  const ms = Number.parseFloat(headers?.["retry-after-ms"]);
+  if (Number.isFinite(ms) && ms >= 0) return Math.round(ms);
+  const value = typeof headers?.["retry-after"] === "string" ? headers["retry-after"].trim() : "";
+  if (!value) return null;
+  if (/^\d+(\.\d+)?$/.test(value)) return Math.round(Number(value) * 1000);
+  // An HTTP date names its day and month; Date.parse alone also takes "-3".
+  const at = /[a-z]{3}/i.test(value) ? Date.parse(value) : NaN;
+  return Number.isFinite(at) ? Math.max(0, at - nowMs) : null;
+}
+
+// A 429 the provider means as "slow down", not "out of credit".
+function isRateLimitedAnswer(response, request) {
+  if (response.ok || response.status !== 429) return false;
+  try {
+    const { code } = providerHttpError({
+      ...request.errorContext,
+      status: response.status,
+      body: typeof response.body === "string" ? response.body : "",
+      headers: response.headers,
+    });
+    return code === PROVIDER_ERROR_CODES.RATE_LIMITED;
+  } catch {
+    return false;
+  }
+}
+
+// Resolves true after `ms`, or false at once when the request is cancelled.
+function waitUnlessCancelled(ms, { cancelSignal, setTimer, clearTimer }) {
+  if (cancelSignal?.aborted) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let timer = null;
+    const onCancel = () => {
+      if (timer !== null) clearTimer(timer);
+      resolve(false);
+    };
+    cancelSignal?.addEventListener("abort", onCancel, { once: true });
+    timer = setTimer(() => {
+      cancelSignal?.removeEventListener("abort", onCancel);
+      resolve(true);
+    }, ms);
+  });
+}
+
+/**
+ * Sends one logical transcription request: a retry after our own deadline
+ * fired before any answer (on a reset pool), and up to two more sends after a
+ * rate-limited answer (after its wait). Resolves `{ cancelled: true }`, or the
+ * answer `{ ok, status, statusText, headers, body }` / `{ ok, status, ...,
+ * streamed: true, text }` with `attempts` (every send) and, for a failed
+ * status that said how long to wait, `retryAfterMs`; rejects with a
+ * classified error (a timeout is PROVIDER_TIMEOUT).
  */
 async function runTranscriptionRequest({
   request,
@@ -339,6 +413,7 @@ async function runTranscriptionRequest({
   setTimer = setTimeout,
   clearTimer = clearTimeout,
   now = Date.now,
+  random = Math.random,
   deadlineFor = transcriptionRequestDeadlineMs,
   idleMs = TRANSCRIPTION_STREAM_IDLE_MS,
 }) {
@@ -357,9 +432,20 @@ async function runTranscriptionRequest({
       log("warn", "Transcription connection pool reset failed", { error: error?.message });
     }
   };
+  // Failed statuses only: how long the provider asked to wait, when it said.
+  const answered = (response, sends) => {
+    const retryAfterMs = response.ok ? null : retryAfterMsFrom(response.headers, now());
+    return { ...response, attempts: sends, ...(retryAfterMs !== null ? { retryAfterMs } : {}) };
+  };
 
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+  // The deadline's attempt: 1, or 2 once our own deadline fired. A rate-limit
+  // retry keeps the budget of the attempt it repeats.
+  let attempt = 1;
+  let rateLimitRetries = 0;
+  let sends = 0;
+  while (true) {
     if (cancelSignal?.aborted) return { cancelled: true };
+    sends += 1;
     const deadlineMs = deadlineFor({
       bytesSent,
       audioSeconds: request.audioSeconds,
@@ -378,7 +464,7 @@ async function runTranscriptionRequest({
     });
     const meta = {
       endpoint: request.endpoint,
-      attempt,
+      attempt: sends,
       deadlineMs,
       elapsedMs: Math.round(now() - startedAt),
       bytesSent,
@@ -398,9 +484,12 @@ async function runTranscriptionRequest({
       });
       await resetConnections();
       if (cancelSignal?.aborted) return { cancelled: true };
-      if (retrying) continue;
+      if (retrying) {
+        attempt += 1;
+        continue;
+      }
       throw asProviderError(
-        transcriptionRequestTimeoutError({ attempt, deadlineMs }),
+        transcriptionRequestTimeoutError({ attempt: sends, deadlineMs }),
         request.errorContext
       );
     }
@@ -411,17 +500,46 @@ async function runTranscriptionRequest({
     if (outcome.stalled) {
       log("warn", "Transcription error body stalled", { ...meta, status: outcome.response.status });
       await resetConnections();
+      return answered(outcome.response, sends);
+    }
+    const response = outcome.response;
+    if (isRateLimitedAnswer(response, request)) {
+      const retryAfterMs = retryAfterMsFrom(response.headers, now());
+      let waitMs = null;
+      if (rateLimitRetries < MAX_RATE_LIMIT_RETRIES) {
+        if (retryAfterMs === null) {
+          waitMs =
+            RATE_LIMIT_BACKOFF_MS[rateLimitRetries] + Math.round(random() * RATE_LIMIT_JITTER_MS);
+        } else if (retryAfterMs <= MAX_RATE_LIMIT_WAIT_MS) {
+          waitMs = retryAfterMs;
+        }
+      }
+      const retrying = waitMs !== null;
+      log("warn", "Transcription request rate-limited", {
+        endpoint: request.endpoint,
+        attempt: sends,
+        status: response.status,
+        retryAfterMs,
+        waitMs,
+        retrying,
+      });
+      if (retrying) {
+        if (!(await waitUnlessCancelled(waitMs, { cancelSignal, setTimer, clearTimer }))) {
+          log("info", "Transcription request cancelled", { ...meta, stage: "rate-limit-wait" });
+          return { cancelled: true };
+        }
+        rateLimitRetries += 1;
+        continue;
+      }
     } else {
       log("debug", "Transcription request answered", {
         ...meta,
-        status: outcome.response.status,
-        streamed: outcome.response.streamed === true,
+        status: response.status,
+        streamed: response.streamed === true,
       });
     }
-    return { ...outcome.response, attempts: attempt };
+    return answered(response, sends);
   }
-  // Unreachable: the last attempt always returns or throws.
-  return { cancelled: true };
 }
 
 /**
@@ -486,8 +604,8 @@ function poolFetch(pool) {
 
 /**
  * History's Re-transcribe of stored audio (and an upload to Azure Speech): the
- * same deadline and retry, on its own pool (a live dictation's reset can't cut
- * it). It has no cancel. `outcome` tags it for "Last recorded use".
+ * same deadline and retries, on its own pool (a live dictation's reset can't
+ * cut it). It has no cancel. `outcome` tags it for "Last recorded use".
  */
 async function runHistoryTranscriptionRequest({
   request,
@@ -580,9 +698,12 @@ module.exports = {
   DICTATION_STT_PARTITION,
   HISTORY_STT_PARTITION,
   MAX_ATTEMPTS,
+  MAX_RATE_LIMIT_RETRIES,
+  MAX_RATE_LIMIT_WAIT_MS,
   TEST_HOSTED_DEADLINE_ENV,
   recordTranscriptionOutcome,
   registerDictationTranscriptionIpc,
+  retryAfterMsFrom,
   runHistoryTranscriptionRequest,
   runTranscriptionRequest,
   transcriptionRequestFrom,

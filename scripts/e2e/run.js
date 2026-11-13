@@ -6,7 +6,8 @@
  *   npm run e2e [-- --routes azure-copilot,stub-401] [--azure-endpoint <url>]
  *               [--openrouter-model <id>]
  *
- * Routes (default all): azure-copilot, groq-openrouter, parakeet-local, stub-401.
+ * Routes (default all): azure-copilot, groq-openrouter, parakeet-local, stub-429,
+ * stub-401.
  *
  * The app runs on the staging channel, whose data folder (%APPDATA%\OpenWhispr-staging)
  * is rebuilt at the start of every run and kept afterwards for diagnosis. Stable's
@@ -476,10 +477,13 @@ function httpStatus(url) {
   });
 }
 
-// The `custom` speech-to-text provider's server for stub-401: every request is
-// refused as unauthorized; CORS preflights pass so a renderer fetch would reach it.
+// The `custom` speech-to-text provider's servers for stub-401 and stub-429 (one
+// port, by path: core.stubAnswer): `/v1` refuses every request as unauthorized;
+// `/rate-limited/v1` rate-limits the first request of each pair and answers the
+// second with the sentence. CORS preflights pass so a renderer fetch would
+// reach either.
 function startStubServer() {
-  const stub = { hits: 0, otherRequests: 0, server: null, port: null };
+  const stub = { hits: 0, rateLimitedHits: 0, otherRequests: 0, server: null, port: null };
   const cors = {
     "access-control-allow-origin": "*",
     "access-control-allow-headers": "*",
@@ -491,20 +495,17 @@ function startStubServer() {
       res.end();
       return;
     }
-    if (req.method === "POST" && /\/audio\/transcriptions$/.test(req.url.split("?")[0]))
-      stub.hits += 1;
+    const pathname = req.url.split("?")[0];
+    const transcription = req.method === "POST" && /\/audio\/transcriptions$/.test(pathname);
+    if (transcription) stub.hits += 1;
     else stub.otherRequests += 1;
+    const rateLimited = transcription && pathname.startsWith(`${core.STUB_RATE_LIMITED_PREFIX}/`);
+    if (rateLimited) stub.rateLimitedHits += 1;
+    const answer = core.stubAnswer({ path: pathname, rateLimitedHit: stub.rateLimitedHits });
     req.resume();
     req.on("end", () => {
-      const body = JSON.stringify({
-        error: {
-          message: "e2e stub: invalid API key",
-          type: "invalid_request_error",
-          code: "invalid_api_key",
-        },
-      });
-      res.writeHead(401, { ...cors, "content-type": "application/json" });
-      res.end(body);
+      res.writeHead(answer.status, { ...cors, ...answer.headers });
+      res.end(answer.body);
     });
   });
   return new Promise((resolve, reject) => {
@@ -1141,7 +1142,7 @@ async function main() {
     log(`speech: ${(wav.durationMs / 1000).toFixed(1)}s WAV${wav.cached ? " (cached)" : ""}`);
     if (plans.some((p) => p.needsStub)) {
       stub = await startStubServer();
-      context.stubBaseUrl = `http://127.0.0.1:${stub.port}/v1`;
+      Object.assign(context, core.stubBaseUrls(stub.port));
       plans = plans.map((p) => (p.needsStub ? core.routePlan(p.id, context) : p));
     }
 

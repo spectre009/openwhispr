@@ -8358,6 +8358,11 @@
     "noResponse": "未能收到 {{provider}} 的回應。請檢查你的 API 金鑰和網路連線。",
     "unknown": "{{provider}} 回傳了意外的錯誤。",
     "keyMissing": "尚未為 {{provider}} 設定 API 金鑰。請在「設定 → AI 連線與本機模型」中新增。",
+    "providerSaid": "{{provider}} 回應：「{{message}}」",
+    "attempts_one": "已嘗試 {{count}} 次。",
+    "attempts_other": "已嘗試 {{count}} 次。",
+    "retryAfter_one": "{{provider}} 要求等待 {{count}} 秒。",
+    "retryAfter_other": "{{provider}} 要求等待 {{count}} 秒。",
     "selfHosted": {
       "authFailed": "你的伺服器拒絕了 API 金鑰。",
       "accessDenied": "你的伺服器拒絕存取。該金鑰可能不包含此模型。",
@@ -8372,7 +8377,10 @@
       "timeout": "你的伺服器回應逾時。",
       "unreachable": "無法連線到你的伺服器。請確認它正在執行。",
       "noResponse": "未能收到你的伺服器的回應。請檢查它的 API 金鑰，並確認它正在執行。",
-      "unknown": "你的伺服器回傳了意外的錯誤。"
+      "unknown": "你的伺服器回傳了意外的錯誤。",
+      "providerSaid": "你的伺服器回應：「{{message}}」",
+      "retryAfter_one": "你的伺服器要求等待 {{count}} 秒。",
+      "retryAfter_other": "你的伺服器要求等待 {{count}} 秒。"
     },
     "openSettings": "開啟設定",
     "copyDetails": "複製詳細資訊",
@@ -8382,7 +8390,10 @@
     },
     "details": {
       "provider": "服務商",
-      "requestId": "請求 ID"
+      "requestId": "請求 ID",
+      "attempts": "嘗試次數",
+      "retryAfter": "要求的等待時間",
+      "providerMessage": "服務商訊息"
     },
     "copilot": {
       "authFailed": "您的 GitHub Copilot 登入已失效。請在「設定 → AI 連線與本機模型」中重新登入。",

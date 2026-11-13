@@ -1,7 +1,8 @@
 // The dictation window's side of the live transcription request: main sends it
 // (dictationTranscriptionRequest.js), on its own connection pool with a
-// deadline and one retry. The request carries an id, so the window's cancel
-// (the pill, Esc) reaches it in main, across both attempts.
+// deadline, one retry on that deadline and up to two after a rate limit. The
+// request carries an id, so the window's cancel (the pill, Esc) reaches it in
+// main, across every attempt and the waits between them.
 
 import { errorFromIpcResult } from "./ipcErrorFields.js";
 
@@ -18,8 +19,10 @@ function headersFrom(headers) {
 /**
  * Sends the request through main and resolves a Response-like answer: `ok`,
  * `status`, `statusText`, `headers.get()`, `text()`, plus `streamed`/`streamedText`
- * for an SSE answer main read to its end. A cancel (via `signal`) rejects with
- * an AbortError; a timeout or network failure with main's classified error.
+ * for an SSE answer main read to its end, `attempts` (how many sends it took)
+ * and `retryAfterMs` (how long a failed answer asked to wait; null when it
+ * didn't say). A cancel (via `signal`) rejects with an AbortError; a timeout or
+ * network failure with main's classified error.
  */
 export async function sendDictationTranscription(request, signal) {
   const api = window.electronAPI;
@@ -49,5 +52,6 @@ export async function sendDictationTranscription(request, signal) {
     streamedText: typeof reply.text === "string" ? reply.text : "",
     streamStats: reply.stats ?? null,
     attempts: reply.attempts ?? 1,
+    retryAfterMs: Number.isFinite(reply.retryAfterMs) ? reply.retryAfterMs : null,
   };
 }

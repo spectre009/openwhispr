@@ -8436,6 +8436,11 @@
     "noResponse": "Aucune réponse de {{provider}}. Vérifiez votre clé API et votre connexion.",
     "unknown": "{{provider}} a renvoyé une erreur inattendue.",
     "keyMissing": "Aucune clé API n’est définie pour {{provider}}. Ajoutez-la dans Réglages → Connexions IA et modèles locaux.",
+    "providerSaid": "{{provider}} a répondu : « {{message}} »",
+    "attempts_one": "{{count}} tentative effectuée.",
+    "attempts_other": "{{count}} tentatives effectuées.",
+    "retryAfter_one": "{{provider}} a demandé d'attendre {{count}} seconde.",
+    "retryAfter_other": "{{provider}} a demandé d'attendre {{count}} secondes.",
     "selfHosted": {
       "authFailed": "Votre serveur a rejeté la clé API.",
       "accessDenied": "Votre serveur a refusé l’accès. La clé ne couvre peut-être pas ce modèle.",
@@ -8450,7 +8455,10 @@
       "timeout": "Votre serveur a pris trop de temps à répondre.",
       "unreachable": "Impossible de contacter votre serveur. Vérifiez qu’il est en cours d’exécution.",
       "noResponse": "Aucune réponse de votre serveur. Vérifiez sa clé API et qu’il est en cours d’exécution.",
-      "unknown": "Votre serveur a renvoyé une erreur inattendue."
+      "unknown": "Votre serveur a renvoyé une erreur inattendue.",
+      "providerSaid": "Votre serveur a répondu : « {{message}} »",
+      "retryAfter_one": "Votre serveur a demandé d'attendre {{count}} seconde.",
+      "retryAfter_other": "Votre serveur a demandé d'attendre {{count}} secondes."
     },
     "openSettings": "Ouvrir les réglages",
     "copyDetails": "Copier les détails",
@@ -8460,7 +8468,10 @@
     },
     "details": {
       "provider": "Fournisseur",
-      "requestId": "ID de requête"
+      "requestId": "ID de requête",
+      "attempts": "Tentatives",
+      "retryAfter": "Attente demandée",
+      "providerMessage": "Message du fournisseur"
     },
     "copilot": {
       "authFailed": "Votre connexion à GitHub Copilot n’est plus valide. Reconnectez-vous dans Réglages → Connexions IA et modèles locaux.",

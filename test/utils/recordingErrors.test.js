@@ -36,6 +36,30 @@ test("unclassified reports keep their own title and description", async () => {
   assert.equal(getRecordingErrorDescription(report, t), "Transcription failed: boom");
 });
 
+test("a classified failure's detail line comes apart from its description", async () => {
+  const { getRecordingErrorDescription, getRecordingErrorDetailLine } = await load();
+  const report = {
+    title: "Transcription Error",
+    code: "PROVIDER_RATE_LIMITED",
+    messageKey: "providerErrors.rateLimited",
+    messageParams: { provider: "Azure Speech" },
+    technicalDetails: { provider: "Azure Speech", status: 429, attempts: 3, providerMessage: "x" },
+  };
+  assert.equal(
+    getRecordingErrorDescription(report, t),
+    'providerErrors.rateLimited|{"provider":"Azure Speech"}'
+  );
+  assert.equal(
+    getRecordingErrorDetailLine(report, t),
+    'providerErrors.attempts|{"count":3} providerErrors.providerSaid|{"provider":"Azure Speech","message":"x"}'
+  );
+  // An unclassified report has none, whatever it carries.
+  assert.equal(
+    getRecordingErrorDetailLine({ title: "x", technicalDetails: { attempts: 3 } }, t),
+    ""
+  );
+});
+
 test("a selection failure retains its localized title alongside a local model error code", async () => {
   const { getRecordingErrorTitle } = await load();
   assert.equal(

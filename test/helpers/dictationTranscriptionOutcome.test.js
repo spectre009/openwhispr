@@ -134,6 +134,41 @@ test("a timeout is recorded; a cancel and an untagged request aren't", async () 
   assert.deepEqual(quiet.outcomes.list(), {}, "no tag, no record");
 });
 
+test("a rate limit a retry got past records OK; a final one records the rate limit, once", async () => {
+  const { outcomes, emitted } = recorder();
+  const answers = [];
+  const limited = (retryAfter) =>
+    new Response('{"error":{"message":"Rate limit reached","code":"rate_limit_exceeded"}}', {
+      status: 429,
+      headers: { "content-type": "application/json", "retry-after": retryAfter },
+    });
+  const ipc = register(async () => answers.shift()(), outcomes);
+
+  // Retry-After: 0 keeps the test fast; the wait itself is pinned in
+  // dictationTranscriptionRequest.test.js.
+  answers.push(
+    () => limited("0"),
+    () => new Response('{"text":"hi"}', { status: 200 })
+  );
+  const ok = await ipc.invoke(fakeSender(1), payload("req-r"));
+  assert.equal(ok.success, true);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.attempts, 2);
+  assert.equal(outcomes.list()["provider:openai"].last.code, "OK");
+  assert.equal(outcomes.list()["provider:openai"].lastFailure, null, "the 429 isn't recorded");
+  assert.equal(emitted.length, 1, "one logical request, one record");
+
+  // Asked to wait a minute: not retried; the reply carries how long.
+  answers.push(() => limited("60"));
+  const refused = await ipc.invoke(fakeSender(1), payload("req-s"));
+  assert.equal(refused.success, true);
+  assert.equal(refused.status, 429);
+  assert.equal(refused.attempts, 1);
+  assert.equal(refused.retryAfterMs, 60_000);
+  assert.equal(outcomes.list()["provider:openai"].last.code, "PROVIDER_RATE_LIMITED");
+  assert.equal(emitted.length, 2);
+});
+
 test("an outcome from before the key changed is dropped", async () => {
   const { outcomes } = recorder();
   let release;

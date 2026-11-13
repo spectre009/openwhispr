@@ -167,6 +167,75 @@ test("a transcription failure card stays until dismissed: no timeout, a close bu
   assert.equal(card.description, "OpenAI rejected your API key.");
 });
 
+test("a rate-limited dictation's card names the provider, says how many tries, and quotes it", async (t) => {
+  const h = await mount(t);
+  // The error as the Azure Speech path classifies it, reported in the shape
+  // that crosses to the card (transcriptionFailureOutcome keeps these fields).
+  const { providerHttpError } = await import("../../src/helpers/providerHttpErrors.js");
+  const { IPC_ERROR_FIELDS } = await import("../../src/helpers/ipcErrorFields.js");
+  const classified = providerHttpError({
+    provider: "Azure Speech",
+    providerId: "azure-speech",
+    model: "MAI-Transcribe-2",
+    surface: "transcription",
+    status: 429,
+    body: 'MAI service returned an error: TooManyRequests - {"error":{"code":"RateLimitReached","message":"Your requests to MAI-Transcribe-2 for fastapi-mai-transcribe-2 in westus have exceeded request rate limit."}}',
+    headers: { "apim-request-id": "apim-429" },
+    attempts: 3,
+  });
+  const report = {
+    title: "Transcription Error",
+    description: `Transcription failed: ${classified.message}`,
+  };
+  for (const key of IPC_ERROR_FIELDS) {
+    if (classified[key] !== undefined) report[key] = classified[key];
+  }
+  await h.error({ ...report, keptRecording: kept, historyRowId: Promise.resolve(41) });
+  const card = h.toasts.at(-1);
+  assert.equal(card.title, "Provider Rate Limited");
+  assert.equal(
+    card.description,
+    [
+      "Azure Speech rate-limited the request. Wait a moment and try again.",
+      "Tried 3 times. Azure Speech said: “Your requests to MAI-Transcribe-2 for fastapi-mai-transcribe-2 in westus have exceeded request rate limit.”",
+    ].join("\n")
+  );
+  assert.deepEqual(
+    card.actions.map((candidate) => candidate.label),
+    ["Retry", "Copy details", "Open in History"]
+  );
+
+  const copied = [];
+  globalThis.window.electronAPI.writeClipboard = async (text) => {
+    copied.push(text);
+    return { success: true };
+  };
+  assert.equal(await action(card, "copy").onClick(), true);
+  assert.match(copied[0], /^Provider: Azure Speech$/m);
+  assert.match(copied[0], /^Request ID: apim-429$/m);
+  assert.match(copied[0], /^Attempts: 3$/m);
+  assert.match(
+    copied[0],
+    /^Provider message: Your requests to MAI-Transcribe-2 for fastapi-mai-transcribe-2 in westus have exceeded request rate limit\.$/m
+  );
+});
+
+test("a provider that asked for a longer wait says so; a single try says nothing about tries", async (t) => {
+  const h = await mount(t);
+  await h.error({
+    title: "Transcription Error",
+    code: "PROVIDER_RATE_LIMITED",
+    messageKey: "providerErrors.selfHosted.rateLimited",
+    messageParams: { provider: "Your server" },
+    surface: "transcription",
+    technicalDetails: { provider: "Your server", status: 429, retryAfterMs: 60_000 },
+  });
+  assert.equal(
+    h.toasts.at(-1).description,
+    "Your server rate-limited the request. Wait a moment and try again.\nYour server asked to wait 60 seconds."
+  );
+});
+
 test("an expired session's card stays too, as every failure's does", async (t) => {
   const h = await mount(t);
   await h.error({

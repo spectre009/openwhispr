@@ -5,7 +5,11 @@ import logger from "../utils/logger";
 import { playStartCue, playStopCue, releaseCueOutput, warmCueOutput } from "../utils/dictationCues";
 import { getSettings } from "../stores/settingsStore";
 import { expandSnippets } from "../utils/snippets";
-import { getRecordingErrorTitle, getRecordingErrorDescription } from "../utils/recordingErrors";
+import {
+  getRecordingErrorTitle,
+  getRecordingErrorDescription,
+  getRecordingErrorDetailLine,
+} from "../utils/recordingErrors";
 import { openInHistoryAction, providerErrorActions } from "../utils/describeProviderError";
 import { cleanupFailureReason } from "../utils/cleanupFailureCard";
 import { isProviderSettingsTarget } from "../helpers/providerHttpErrors.js";
@@ -871,7 +875,14 @@ export const useAudioRecording = (toast, options = {}) => {
         window.electronAPI?.hideDictationPreview?.();
       }
       const title = getRecordingErrorTitle(error, t);
-      const description = getRecordingErrorDescription(error, t);
+      // The provider's sentence, then one line of what it said and how many
+      // tries it took, when the error says.
+      const description = [
+        getRecordingErrorDescription(error, t),
+        getRecordingErrorDetailLine(error, t),
+      ]
+        .filter(Boolean)
+        .join("\n");
       if (error?.variant === "default") {
         // Informational outcomes (SCREEN_CONTEXT_SKIPPED after a successful
         // text-only retry) are notices, not failures: no card, no Retry.

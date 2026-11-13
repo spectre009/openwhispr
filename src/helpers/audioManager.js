@@ -5301,6 +5301,9 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
             status: response.status,
             body: errorText,
             headers: response.headers,
+            // Main's sends (a timeout or rate-limit retry) and the wait it was asked for.
+            attempts: response.attempts,
+            retryAfterMs: response.retryAfterMs,
           }),
           batchTranscriptionHttpError(response.status, endpoint)
         );
@@ -5620,6 +5623,9 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
           status: response.status,
           body: errorText,
           headers: response.headers,
+          // Main's sends (a timeout or rate-limit retry) and the wait it was asked for.
+          attempts: response.attempts,
+          retryAfterMs: response.retryAfterMs,
         });
       }
 

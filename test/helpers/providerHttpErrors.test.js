@@ -130,7 +130,7 @@ const GROQ_RATE_LIMIT_BODY = {
 test("a Gemini free-tier quota 429 stays a rate limit", async () => {
   const c = await classify({ provider: "Gemini", status: 429, body: GEMINI_RATE_LIMIT_BODY });
   assert.equal(c.code, "PROVIDER_RATE_LIMITED");
-  assert.equal(c.messageKey, "hooks.audioRecording.errorDescriptions.providerRateLimited");
+  assert.equal(c.messageKey, "providerErrors.rateLimited");
   assert.equal(c.settingsTarget, undefined);
 });
 
@@ -376,20 +376,159 @@ test('an online "Failed to fetch" points at the key and connection; offline it s
   assert.equal(offline.settingsTarget, undefined);
 });
 
-test("rate limits name the provider on the LLM surface and keep the dictation copy on transcription", async () => {
+test("rate limits name the provider on every surface; a self-hosted one names the server", async () => {
   const en = require("../../src/locales/en/translation.json");
   const llm = await classify({ provider: "Anthropic", status: 429, body: "", surface: "llm" });
   assert.equal(llm.code, "PROVIDER_RATE_LIMITED");
   assert.equal(llm.messageKey, "providerErrors.rateLimited");
   assert.deepEqual(llm.messageParams, { provider: "Anthropic" });
-  const transcription = await classify({ status: 429, body: "", surface: "transcription" });
+  const transcription = await classify({
+    provider: "Azure Speech",
+    providerId: "azure-speech",
+    status: 429,
+    body: "",
+    surface: "transcription",
+  });
+  assert.equal(transcription.code, "PROVIDER_RATE_LIMITED");
+  assert.equal(transcription.messageKey, "providerErrors.rateLimited");
+  assert.deepEqual(transcription.messageParams, { provider: "Azure Speech" });
   assert.equal(
-    transcription.messageKey,
-    "hooks.audioRecording.errorDescriptions.providerRateLimited"
+    transcription.message,
+    "Azure Speech rate-limited the request. Wait a moment and try again."
   );
+  const selfHosted = await classify({ status: 429, body: "", selfHosted: true });
+  assert.equal(selfHosted.messageKey, "providerErrors.selfHosted.rateLimited");
   const { providerHttpError } = await load();
   const error = providerHttpError({ provider: "Anthropic", status: 429, body: "", surface: "llm" });
   assert.equal(error.message, en.providerErrors.rateLimited.replace("{{provider}}", "Anthropic"));
+  // The dictation pill's provider-less sentence stays for the managed executor
+  // and for failures History stored under it.
+  const { FAILURE_MESSAGE_KEYS } = await import("../../src/helpers/stepFailure.js");
+  assert.ok(
+    FAILURE_MESSAGE_KEYS.includes("hooks.audioRecording.errorDescriptions.providerRateLimited")
+  );
+});
+
+// What the provider said, for the card and Copy details: the innermost human
+// message of its error body, sanitized, never the body.
+const AZURE_MAI_429 =
+  'MAI service returned an error: TooManyRequests - {"error":{"code":"RateLimitReached","message":"Your requests to MAI-Transcribe-2 for fastapi-mai-transcribe-2 in westus have exceeded request rate limit.","details":"Your requests to MAI-Transcribe-2 for fastapi-mai-transcribe-2 in westus have exceeded request rate limit."}}';
+const AZURE_MAI_MESSAGE =
+  "Your requests to MAI-Transcribe-2 for fastapi-mai-transcribe-2 in westus have exceeded request rate limit.";
+
+test("the provider's message: Azure's prefixed body, and the same body nested in a message", async () => {
+  const { providerHttpError, providerMessageFrom } = await load();
+  assert.equal(providerMessageFrom(AZURE_MAI_429), AZURE_MAI_MESSAGE);
+  // The same wrapped once more, as the message of an outer error.
+  const nested = JSON.stringify({ error: { code: "TooManyRequests", message: AZURE_MAI_429 } });
+  assert.equal(providerMessageFrom(nested), AZURE_MAI_MESSAGE);
+
+  const error = providerHttpError({
+    provider: "Azure Speech",
+    providerId: "azure-speech",
+    model: "MAI-Transcribe-2",
+    surface: "transcription",
+    status: 429,
+    body: AZURE_MAI_429,
+    headers: { "apim-request-id": "apim-9" },
+    attempts: 3,
+    retryAfterMs: 2000,
+  });
+  assert.equal(error.code, "PROVIDER_RATE_LIMITED");
+  assert.equal(error.providerMessage, AZURE_MAI_MESSAGE);
+  assert.equal(error.attempts, 3);
+  assert.equal(error.retryAfterMs, 2000);
+  assert.equal(error.technicalDetails.providerMessage, AZURE_MAI_MESSAGE);
+  assert.equal(error.technicalDetails.attempts, 3);
+  assert.equal(error.technicalDetails.retryAfterMs, 2000);
+  assert.equal(error.technicalDetails.requestId, "apim-9");
+  // The sentence stays ours; the provider's words are beside it, not in it.
+  assert.equal(
+    error.message,
+    "Azure Speech rate-limited the request. Wait a moment and try again."
+  );
+});
+
+test("the provider's message from common shapes; none from HTML or a body without one", async () => {
+  const { providerMessageFrom } = await load();
+  assert.equal(
+    providerMessageFrom('{"error":{"message":"Rate limit reached for whisper-1","type":"x"}}'),
+    "Rate limit reached for whisper-1"
+  );
+  assert.equal(providerMessageFrom({ message: "Too many requests" }), "Too many requests");
+  assert.equal(providerMessageFrom({ error: "slow_down" }), "slow_down");
+  assert.equal(providerMessageFrom({ detail: "Server busy" }), "Server busy");
+  assert.equal(providerMessageFrom({ error_description: "Expired" }), "Expired");
+  assert.equal(providerMessageFrom([{ error: { message: "From a list" } }]), "From a list");
+  // error.message wins over a top-level message.
+  assert.equal(providerMessageFrom({ message: "outer", error: { message: "inner" } }), "inner");
+  // A short plain-text body is the message.
+  assert.equal(providerMessageFrom("Too Many Requests\n"), "Too Many Requests");
+  // HTML, markup, a long dump, digits alone or JSON without a message: nothing.
+  assert.equal(providerMessageFrom("<!DOCTYPE html><html><body>Rate limited</body></html>"), "");
+  assert.equal(providerMessageFrom("<error>busy</error>"), "");
+  assert.equal(providerMessageFrom("x".repeat(400)), "");
+  assert.equal(providerMessageFrom("429"), "");
+  assert.equal(providerMessageFrom('{"error":{"code":"RateLimitReached"}}'), "");
+  assert.equal(providerMessageFrom({ detail: [{ msg: "field required" }] }), "");
+  assert.equal(providerMessageFrom(""), "");
+  // A message that isn't JSON but has braces stays as it is.
+  assert.equal(providerMessageFrom({ message: "Bad value {x}" }), "Bad value {x}");
+});
+
+test("the provider's message is sanitized: keys redacted, hidden characters stripped, capped", async () => {
+  const { providerHttpError, providerMessageFrom } = await load();
+  const leaked = providerMessageFrom({
+    error: { message: "Incorrect API key provided: sk-proj-abcdef123456. Find yours online." },
+  });
+  assert.equal(leaked, "Incorrect API key provided: [redacted] Find yours online.");
+  // A zero-width space can't split a key out of its redaction.
+  assert.equal(
+    providerMessageFrom({ message: "key gsk_\u200babcd1234 refused" }),
+    "key [redacted] refused"
+  );
+  // Bidi overrides and isolates go; control characters become spaces.
+  assert.equal(
+    providerMessageFrom({ message: "Rate\u202e limit\u2066 hit\u2069\u0000now\u0007\tplease" }),
+    "Rate limit hit now please"
+  );
+  assert.equal(providerMessageFrom({ message: "a\u200fb\ufeffc\u00ad" }), "abc");
+  const long = providerMessageFrom({ message: "abcdefghij".repeat(40) });
+  assert.equal(Array.from(long).length, 301);
+  assert.ok(long.endsWith("j…"));
+  // Characters outside the BMP are never split.
+  const emoji = providerMessageFrom({ message: "😀".repeat(400) });
+  assert.equal(emoji, `${"😀".repeat(300)}…`);
+
+  // An SDK's own message (no response body) is never quoted as the provider's.
+  const { asProviderError } = await load();
+  const sdk = asProviderError(Object.assign(new Error("HTTP 429"), { statusCode: 429 }), {
+    provider: "OpenAI",
+    surface: "llm",
+  });
+  assert.equal(sdk.code, "PROVIDER_RATE_LIMITED");
+  assert.equal(sdk.providerMessage, undefined);
+  assert.equal(sdk.technicalDetails.providerMessage, undefined);
+  const withBody = asProviderError(
+    Object.assign(new Error("Rate limited"), {
+      statusCode: 429,
+      responseBody: '{"error":{"message":"Slow down, please."}}',
+    }),
+    { provider: "OpenAI", surface: "llm" }
+  );
+  assert.equal(withBody.providerMessage, "Slow down, please.");
+
+  // A single attempt and an unknown wait add nothing.
+  const plain = providerHttpError({
+    provider: "OpenAI",
+    status: 429,
+    body: "",
+    surface: "transcription",
+    attempts: 1,
+    retryAfterMs: null,
+  });
+  assert.deepEqual(plain.technicalDetails, { provider: "OpenAI", status: 429 });
+  assert.equal(plain.attempts, undefined);
 });
 
 test("asProviderError classifies Electron net::ERR_* rejections and leaves net::ERR_ABORTED alone", async () => {

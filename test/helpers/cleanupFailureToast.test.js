@@ -122,7 +122,14 @@ const CLASSIFIED_FAILURE = {
 
 async function recordCleanupFailureToast(
   t,
-  { dictationWindow, failure = CLASSIFIED_FAILURE, dictation, openHistoryItem }
+  {
+    dictationWindow,
+    failure = CLASSIFIED_FAILURE,
+    dictation,
+    openHistoryItem,
+    writeClipboard,
+    language = "en",
+  }
 ) {
   let root = null;
   t.after(async () => {
@@ -131,7 +138,12 @@ async function recordCleanupFailureToast(
   });
   globalThis.__cleanupFailureToasts = [];
   installBrowserGlobals(t, {
-    window: { electronAPI: { ...(openHistoryItem ? { openHistoryItem } : {}) } },
+    window: {
+      electronAPI: {
+        ...(openHistoryItem ? { openHistoryItem } : {}),
+        ...(writeClipboard ? { writeClipboard } : {}),
+      },
+    },
   });
   const container = installHookDom(t);
   const vite = await createRendererServer(t, {
@@ -151,7 +163,7 @@ async function recordCleanupFailureToast(
     "/components/CleanupFailureToastListener.tsx"
   );
   const { default: i18n } = await vite.ssrLoadModule("/i18n.ts");
-  await i18n.changeLanguage("en");
+  await i18n.changeLanguage(language);
   const { recordCleanupFailure, useCleanupFailureStore } = await vite.ssrLoadModule(
     "/stores/cleanupFailureStore.ts"
   );
@@ -165,6 +177,61 @@ async function recordCleanupFailureToast(
   );
   return globalThis.__cleanupFailureToasts.at(-1);
 }
+
+// A cleanup model's rate limit as the AI-model path classifies it, after
+// cleanupFailureFromError kept its technical details.
+const RATE_LIMITED_CLEANUP = {
+  message: "OpenRouter rate-limited the request. Wait a moment and try again.",
+  surface: "llm",
+  messageKey: "providerErrors.rateLimited",
+  messageParams: { provider: "OpenRouter" },
+  technicalDetails: {
+    provider: "OpenRouter",
+    status: 429,
+    providerMessage: "Rate limit exceeded: free-models-per-min.",
+    attempts: 3,
+    retryAfterMs: 30_000,
+  },
+};
+
+test("a cleanup failure quotes its provider: the sentence first, then one line of tries and its words", async (t) => {
+  const copied = [];
+  const toastProps = await recordCleanupFailureToast(t, {
+    dictationWindow: true,
+    failure: RATE_LIMITED_CLEANUP,
+    writeClipboard: async (text) => {
+      copied.push(text);
+      return { success: true };
+    },
+  });
+  assert.equal(
+    toastProps.description,
+    [
+      "OpenRouter rate-limited the request. Wait a moment and try again.",
+      "Tried 3 times. OpenRouter asked to wait 30 seconds. OpenRouter said: “Rate limit exceeded: free-models-per-min.”",
+      "Original dictation pasted without AI cleanup.",
+    ].join("\n")
+  );
+  const copy = toastProps.actions.find((candidate) => candidate.label === "Copy details");
+  assert.equal(await copy.onClick(), true);
+  assert.match(copied[0], /^Attempts: 3$/m);
+  assert.match(copied[0], /^Requested wait: 30000 ms$/m);
+  assert.match(copied[0], /^Provider message: Rate limit exceeded: free-models-per-min\.$/m);
+});
+
+test("the provider's words stay as they came in another language; CJK sentences join without a space", async (t) => {
+  const toastProps = await recordCleanupFailureToast(t, {
+    dictationWindow: true,
+    failure: RATE_LIMITED_CLEANUP,
+    language: "zh-CN",
+  });
+  const [reason, detail] = toastProps.description.split("\n");
+  assert.equal(reason, "OpenRouter 限制了请求频率。请稍候再试。");
+  assert.equal(
+    detail,
+    "已尝试 3 次。OpenRouter 要求等待 30 秒。OpenRouter 返回：“Rate limit exceeded: free-models-per-min.”"
+  );
+});
 
 test("a classified cleanup failure says why, then that the dictation went in raw, with Open Settings and Copy details", async (t) => {
   const toastProps = await recordCleanupFailureToast(t, { dictationWindow: false });

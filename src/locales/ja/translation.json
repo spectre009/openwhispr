@@ -8358,6 +8358,11 @@
     "noResponse": "{{provider}} から応答がありませんでした。APIキーと接続を確認してください。",
     "unknown": "{{provider}} から予期しないエラーが返されました。",
     "keyMissing": "{{provider}} のAPIキーが設定されていません。設定 → AI 接続とローカルモデル から追加してください。",
+    "providerSaid": "{{provider}} の応答：「{{message}}」",
+    "attempts_one": "{{count}} 回試行しました。",
+    "attempts_other": "{{count}} 回試行しました。",
+    "retryAfter_one": "{{provider}} から {{count}} 秒待つよう求められました。",
+    "retryAfter_other": "{{provider}} から {{count}} 秒待つよう求められました。",
     "selfHosted": {
       "authFailed": "サーバーがAPIキーを拒否しました。",
       "accessDenied": "サーバーがアクセスを拒否しました。キーがこのモデルに対応していない可能性があります。",
@@ -8372,7 +8377,10 @@
       "timeout": "サーバーからの応答に時間がかかりすぎました。",
       "unreachable": "サーバーに接続できませんでした。サーバーが起動しているか確認してください。",
       "noResponse": "サーバーから応答がありませんでした。APIキーとサーバーが起動しているかを確認してください。",
-      "unknown": "サーバーから予期しないエラーが返されました。"
+      "unknown": "サーバーから予期しないエラーが返されました。",
+      "providerSaid": "サーバーの応答：「{{message}}」",
+      "retryAfter_one": "サーバーから {{count}} 秒待つよう求められました。",
+      "retryAfter_other": "サーバーから {{count}} 秒待つよう求められました。"
     },
     "openSettings": "設定を開く",
     "copyDetails": "詳細をコピー",
@@ -8382,7 +8390,10 @@
     },
     "details": {
       "provider": "プロバイダー",
-      "requestId": "リクエストID"
+      "requestId": "リクエストID",
+      "attempts": "試行回数",
+      "retryAfter": "要求された待機時間",
+      "providerMessage": "プロバイダーのメッセージ"
     },
     "copilot": {
       "authFailed": "GitHub Copilot のサインインが無効になりました。設定 → AI 接続とローカルモデル からもう一度サインインしてください。",

@@ -8,6 +8,12 @@ export interface TechnicalErrorDetailsData {
   exceptionType?: string;
   requestId?: string;
   underlyingError?: string;
+  /** What the provider itself said (sanitized; providerHttpErrors.js). */
+  providerMessage?: string;
+  /** How many times the request was sent, when more than once. */
+  attempts?: number;
+  /** How long the provider asked to wait, in ms, when it said. */
+  retryAfterMs?: number;
 }
 
 export interface ToastActionConfig {

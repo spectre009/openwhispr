@@ -8358,6 +8358,11 @@
     "noResponse": "Couldn't get a response from {{provider}}. Check your API key and connection.",
     "unknown": "{{provider}} returned an unexpected error.",
     "keyMissing": "No API key is set for {{provider}}. Add it in Settings → AI Connections & Local Models.",
+    "providerSaid": "{{provider}} said: “{{message}}”",
+    "attempts_one": "Tried {{count}} time.",
+    "attempts_other": "Tried {{count}} times.",
+    "retryAfter_one": "{{provider}} asked to wait {{count}} second.",
+    "retryAfter_other": "{{provider}} asked to wait {{count}} seconds.",
     "selfHosted": {
       "authFailed": "Your server rejected the API key.",
       "accessDenied": "Your server denied access. The key may not include this model.",
@@ -8372,7 +8377,10 @@
       "timeout": "Your server took too long to respond.",
       "unreachable": "Couldn't reach your server. Check that it's running.",
       "noResponse": "Couldn't get a response from your server. Check its API key and that it's running.",
-      "unknown": "Your server returned an unexpected error."
+      "unknown": "Your server returned an unexpected error.",
+      "providerSaid": "Your server said: “{{message}}”",
+      "retryAfter_one": "Your server asked to wait {{count}} second.",
+      "retryAfter_other": "Your server asked to wait {{count}} seconds."
     },
     "openSettings": "Open Settings",
     "copyDetails": "Copy details",
@@ -8382,7 +8390,10 @@
     },
     "details": {
       "provider": "Provider",
-      "requestId": "Request ID"
+      "requestId": "Request ID",
+      "attempts": "Attempts",
+      "retryAfter": "Requested wait",
+      "providerMessage": "Provider message"
     },
     "copilot": {
       "authFailed": "Your GitHub Copilot sign-in is no longer valid. Sign in again in Settings → AI Connections & Local Models.",

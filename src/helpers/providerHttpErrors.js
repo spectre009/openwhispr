@@ -69,7 +69,7 @@ const MESSAGE_KEYS = {
   [C.AUTH_FAILED]: "providerErrors.authFailed",
   [C.ACCESS_DENIED]: "providerErrors.accessDenied",
   [C.QUOTA_EXHAUSTED]: "providerErrors.quotaExhausted",
-  [C.RATE_LIMITED]: "hooks.audioRecording.errorDescriptions.providerRateLimited",
+  [C.RATE_LIMITED]: "providerErrors.rateLimited",
   [C.MODEL_NOT_FOUND]: "providerErrors.modelNotFound",
   [C.PAYLOAD_TOO_LARGE]: "providerErrors.payloadTooLarge",
   [C.BAD_REQUEST]: "providerErrors.badRequest",
@@ -83,7 +83,9 @@ const MESSAGE_KEYS = {
 // English twins of the en locale strings, by message key: Error.message is what
 // History rows, logs and key-less surfaces show, so it reads as a sentence, not
 // a status dump. The transcription-only hooks keys say "your transcription
-// provider"; their twins name it, since History has no other place to.
+// provider"; their twins name it, since History has no other place to. The
+// rate-limit one isn't chosen here (a BYOK rate limit names its provider on
+// every surface): the managed executor uses it, and stored failures name it.
 const ENGLISH = {
   "providerErrors.authFailed": "{{provider}} rejected your API key.",
   "providerErrors.accessDenied": "{{provider}} denied access. Your key may not include this model.",
@@ -221,6 +223,103 @@ export function redactProviderBody(body) {
   return text.length > MAX_DETAIL_CHARS ? `${text.slice(0, MAX_DETAIL_CHARS)}…` : text;
 }
 
+// What the provider itself said, for the card ("Azure Speech said: “…”") and
+// Copy details: the innermost human sentence of its error body, never the
+// body itself.
+const MAX_PROVIDER_MESSAGE_CHARS = 300;
+// Nested error bodies a message may embed (Azure's MAI wraps the backend's).
+const MAX_EMBEDDED_DEPTH = 3;
+
+function parseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+// The JSON a text is, or holds after a prefix ("MAI service returned an error:
+// TooManyRequests - {…}"): an object, an array or a string; undefined when none.
+function jsonIn(text) {
+  const trimmed = typeof text === "string" ? text.trim() : "";
+  if (!trimmed) return undefined;
+  const whole = parseJson(trimmed);
+  if ((whole && typeof whole === "object") || typeof whole === "string") return whole;
+  const start = trimmed.indexOf("{");
+  const end = trimmed.lastIndexOf("}");
+  if (start < 0 || end <= start) return undefined;
+  const embedded = parseJson(trimmed.slice(start, end + 1));
+  return embedded && typeof embedded === "object" ? embedded : undefined;
+}
+
+const nonEmptyString = (value) => typeof value === "string" && value.trim() !== "";
+
+// The human message of a parsed body: error.message (OpenAI, Azure, Gemini,
+// Anthropic, Groq, OpenRouter), message, error as a string, detail (FastAPI),
+// error_description (OAuth).
+function messageOf(value) {
+  if (nonEmptyString(value)) return value;
+  if (Array.isArray(value)) return messageOf(value[0]);
+  if (!value || typeof value !== "object") return "";
+  const { error } = value;
+  const candidates = [
+    error && typeof error === "object" ? error.message : undefined,
+    value.message,
+    error,
+    value.detail,
+    value.error_description,
+  ];
+  return candidates.find(nonEmptyString) ?? "";
+}
+
+// A plain-text body is used only when it reads as a short sentence: no markup,
+// some letters, not a dump.
+function plainMessage(text) {
+  const trimmed = text.replace(/\s+/g, " ").trim();
+  if (!trimmed || trimmed.startsWith("<") || /<\s*(!doctype|html|body|head)\b/i.test(trimmed)) {
+    return "";
+  }
+  if (!/\p{L}/u.test(trimmed)) return "";
+  return Array.from(trimmed).length <= MAX_PROVIDER_MESSAGE_CHARS ? trimmed : "";
+}
+
+function extractProviderMessage(text) {
+  const parsed = jsonIn(text);
+  if (parsed === undefined) return plainMessage(text);
+  let message = messageOf(parsed);
+  for (let depth = 0; message && depth < MAX_EMBEDDED_DEPTH; depth++) {
+    const embedded = jsonIn(message);
+    const inner = embedded === undefined || typeof embedded === "string" ? "" : messageOf(embedded);
+    if (!inner) break;
+    message = inner;
+  }
+  return message;
+}
+
+/**
+ * Text a provider sent, made safe to show: invisible formatting characters
+ * (bidi controls, zero-width marks) removed first, so they can't hide a key
+ * from redaction or reorder what the card shows; control characters become
+ * spaces; keys redacted; whitespace collapsed; at most 300 characters.
+ */
+export function sanitizeProviderMessage(value) {
+  if (typeof value !== "string") return "";
+  let text = value.replace(/\p{Cf}/gu, "").replace(/\p{Cc}/gu, " ");
+  for (const [pattern, replacement] of SECRET_PATTERNS) {
+    text = text.replace(pattern, replacement);
+  }
+  text = text.replace(/\s+/g, " ").trim();
+  const chars = Array.from(text);
+  return chars.length > MAX_PROVIDER_MESSAGE_CHARS
+    ? `${chars.slice(0, MAX_PROVIDER_MESSAGE_CHARS).join("").trimEnd()}…`
+    : text;
+}
+
+/** The provider's own message in an error body, sanitized; "" when it has none. */
+export function providerMessageFrom(body) {
+  return sanitizeProviderMessage(extractProviderMessage(bodyToText(body)));
+}
+
 function readHeader(headers, name) {
   if (!headers) return undefined;
   if (typeof headers.get === "function") return headers.get(name) || undefined;
@@ -327,11 +426,9 @@ function buildClassification(
         ? "hooks.audioRecording.errorDescriptions.providerKeyMissing"
         : "providerErrors.keyMissing";
   }
-  if (surface === "llm") {
-    // The transcription keys are the dictation pill's established copy; LLM
-    // surfaces name the provider and send text, not a recording.
-    if (code === C.RATE_LIMITED) messageKey = "providerErrors.rateLimited";
-    if (code === C.PAYLOAD_TOO_LARGE) messageKey = "providerErrors.requestTooLarge";
+  // LLM surfaces send text, not a recording.
+  if (surface === "llm" && code === C.PAYLOAD_TOO_LARGE) {
+    messageKey = "providerErrors.requestTooLarge";
   }
   // "Your server" takes a different case or article in each sentence in many
   // languages (Russian, German), so self-hosted errors have their own sentences.
@@ -359,15 +456,44 @@ function toError(classification, extra = {}) {
   return Object.assign(new Error(englishMessage(classification)), classification, extra);
 }
 
+/**
+ * Classifies a provider's HTTP failure. Besides the answer (`status`, `body`,
+ * `headers`), the request may say how many times it was sent (`attempts`) and
+ * how long the provider asked to wait (`retryAfterMs`); both, and the
+ * provider's own message (`providerMessage`, sanitized), ride on the error and
+ * in its technical details. `quoteBody: false` keeps a body that isn't the
+ * provider's own words (an SDK's message) out of `providerMessage`.
+ */
 export function providerHttpError(args) {
-  const { provider, providerId, status, body, headers, model, surface, selfHosted = false } = args;
+  const {
+    provider,
+    providerId,
+    status,
+    body,
+    headers,
+    model,
+    surface,
+    selfHosted = false,
+    attempts,
+    retryAfterMs,
+    quoteBody = true,
+  } = args;
   const text = bodyToText(body);
   const underlyingError = redactProviderBody(text);
   const requestId = requestIdFrom(headers);
+  const providerMessage = quoteBody ? providerMessageFrom(text) : "";
+  const request = {
+    ...(providerMessage ? { providerMessage } : {}),
+    ...(Number.isInteger(attempts) && attempts > 1 ? { attempts } : {}),
+    ...(Number.isFinite(retryAfterMs) && retryAfterMs > 0
+      ? { retryAfterMs: Math.round(retryAfterMs) }
+      : {}),
+  };
   const technicalDetails = {
     status,
     ...(requestId ? { requestId } : {}),
     ...(underlyingError ? { underlyingError } : {}),
+    ...request,
   };
   const azure =
     providerId === AZURE_SPEECH_PROVIDER_ID ? azureSpeechClassification(status, text) : null;
@@ -385,7 +511,7 @@ export function providerHttpError(args) {
     if (azure.code === C.MODEL_NOT_FOUND) classification.messageParams.model = ctx.model;
     const target = SETTINGS_TARGET_BY_SURFACE[surface];
     if (azure.settingsTarget && target) classification.settingsTarget = target;
-    return toError(classification, { status });
+    return toError(classification, { status, ...request });
   }
   return toError(
     buildClassification(codeForStatus(status, text, selfHosted), {
@@ -396,7 +522,7 @@ export function providerHttpError(args) {
       selfHosted,
       technicalDetails,
     }),
-    { status }
+    { status, ...request }
   );
 }
 
@@ -436,6 +562,8 @@ export function asProviderError(err, ctx) {
       status: inner.statusCode,
       body: inner.responseBody ?? inner.message,
       headers: inner.responseHeaders,
+      // Only a body the provider sent is quoted, never an SDK's own message.
+      quoteBody: inner.responseBody != null,
     });
   } else if (inner.code === TRANSCRIPTION_REQUEST_TIMEOUT_CODE) {
     classified = providerError(C.TIMEOUT, {

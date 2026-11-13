@@ -327,6 +327,73 @@ test("the 401 stub passes only as a failed row with its recording, a card and a 
   );
 });
 
+test("the 429 stub: rate-limits once with Retry-After: 1, then answers with the sentence", () => {
+  const urls = core.stubBaseUrls(4000);
+  assert.deepEqual(urls, {
+    stubBaseUrl: "http://127.0.0.1:4000/v1",
+    stubRateLimitedBaseUrl: "http://127.0.0.1:4000/rate-limited/v1",
+  });
+  const plan = core.routePlan("stub-429", urls);
+  assert.equal(plan.expectFailure, false);
+  assert.equal(plan.expectStubHits, 2);
+  assert.deepEqual(plan.stt, { provider: "custom", model: "whisper-1" });
+  assert.equal(plan.cleanup, null);
+  assert.equal(plan.settings.cloudTranscriptionBaseUrl, "http://127.0.0.1:4000/rate-limited/v1");
+  assert.equal(plan.settings.useCleanupModel, "false");
+  // stub-401 keeps its own server on the same port.
+  assert.equal(
+    core.routePlan("stub-401", urls).settings.cloudTranscriptionBaseUrl,
+    "http://127.0.0.1:4000/v1"
+  );
+
+  const path = "/rate-limited/v1/audio/transcriptions";
+  const first = core.stubAnswer({ path, rateLimitedHit: 1 });
+  assert.equal(first.status, 429);
+  assert.equal(first.headers["retry-after"], "1");
+  assert.equal(JSON.parse(first.body).error.code, "rate_limit_exceeded");
+  const second = core.stubAnswer({ path, rateLimitedHit: 2 });
+  assert.equal(second.status, 200);
+  assert.equal(JSON.parse(second.body).text, core.SENTENCE);
+  assert.equal(core.stubAnswer({ path, rateLimitedHit: 3 }).status, 429, "a rerun starts over");
+  assert.equal(core.stubAnswer({ path: "/v1/audio/transcriptions" }).status, 401);
+});
+
+test("the 429 stub passes only as a completed row after exactly the 429 and one retry", () => {
+  const plan = core.routePlan("stub-429", core.stubBaseUrls(1));
+  const completed = {
+    item: { status: "completed", rawText: core.SENTENCE, text: core.SENTENCE, hasAudio: true },
+    steps: [{ kind: "stt", outcome: "ok", provider: "custom", model: "whisper-1", ms: 1100 }],
+    stubHits: 2,
+    logProblems: [],
+  };
+  const verdict = core.evaluateDictation(plan, completed);
+  assert.equal(verdict.pass, true, verdict.reason);
+  assert.equal(verdict.reason, "ok");
+  assert.equal(
+    core.evaluateDictation(plan, { ...completed, stubHits: 1 }).reason,
+    "the stub answered 1 speech-to-text request(s), expected 2"
+  );
+  assert.equal(
+    core.evaluateDictation(plan, {
+      ...completed,
+      item: { status: "failed", errorCode: "PROVIDER_RATE_LIMITED", hasAudio: true },
+    }).reason,
+    "row failed (PROVIDER_RATE_LIMITED)"
+  );
+
+  // Main's retried rate limit is expected on this route only; a 429 it gave up on isn't.
+  const retried = [
+    "[2026-11-12T01:00:00.000Z] [WARN][transcription] Transcription request rate-limited {",
+    '  "attempt": 1,',
+    '  "retrying": true',
+    "}",
+  ].join("\n");
+  assert.deepEqual(core.scanLog(retried, { routeId: "stub-429" }).problems, []);
+  assert.equal(core.scanLog(retried, { routeId: "groq-openrouter" }).problems.length, 1);
+  const gaveUp = retried.replace('"retrying": true', '"retrying": false');
+  assert.equal(core.scanLog(gaveUp, { routeId: "stub-429" }).problems.length, 1);
+});
+
 const LOG = [
   "[2026-11-12T01:00:00.000Z] [INFO][audio] Recording started {",
   '  "ms": 1',

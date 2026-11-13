@@ -3,7 +3,13 @@
 // (test/scripts/e2eCore.test.js): routes, settings, scoring, row and step checks,
 // log scanning, safety snapshots and the report.
 
-const ROUTE_IDS = Object.freeze(["azure-copilot", "groq-openrouter", "parakeet-local", "stub-401"]);
+const ROUTE_IDS = Object.freeze([
+  "azure-copilot",
+  "groq-openrouter",
+  "parakeet-local",
+  "stub-429",
+  "stub-401",
+]);
 
 // About 10 s of speech, with fillers ("um", "uh") for cleanup to remove. Scoring
 // ignores the fillers: speech-to-text models drop them as often as not.
@@ -68,10 +74,56 @@ const LOG_NOISE = Object.freeze([
   },
 ]);
 
-// Lines a route expects because it fails on purpose.
+// Lines a route expects because it fails on purpose, or meets a failure it
+// gets past (stub-429's rate limit, which main retries).
 const ROUTE_EXPECTED_LOG = Object.freeze({
   "stub-401": [/PROVIDER_AUTH_FAILED/, /\b401\b/, /Pipeline failed[\s\S]*rejected the API key/],
+  "stub-429": [/Transcription request rate-limited[\s\S]*"retrying": true/],
 });
+
+// The local stub's two speech-to-text servers on one port: `/v1` refuses every
+// request (stub-401); `/rate-limited/v1` answers each first request of a pair
+// 429 with Retry-After: 1 and the second with the sentence (stub-429).
+const STUB_RATE_LIMITED_PREFIX = "/rate-limited";
+
+function stubBaseUrls(port) {
+  return {
+    stubBaseUrl: `http://127.0.0.1:${port}/v1`,
+    stubRateLimitedBaseUrl: `http://127.0.0.1:${port}${STUB_RATE_LIMITED_PREFIX}/v1`,
+  };
+}
+
+/**
+ * The stub's answer to a speech-to-text request: `path` is the request's path,
+ * `rateLimitedHit` how many requests the rate-limited server has had,
+ * this one included. Returns { status, headers, body }.
+ */
+function stubAnswer({ path, rateLimitedHit = 1 }) {
+  const json = { "content-type": "application/json" };
+  if (!String(path || "").startsWith(`${STUB_RATE_LIMITED_PREFIX}/`)) {
+    return {
+      status: 401,
+      headers: json,
+      body: JSON.stringify({
+        error: {
+          message: "e2e stub: invalid API key",
+          type: "invalid_request_error",
+          code: "invalid_api_key",
+        },
+      }),
+    };
+  }
+  if (rateLimitedHit % 2 === 1) {
+    return {
+      status: 429,
+      headers: { ...json, "retry-after": "1" },
+      body: JSON.stringify({
+        error: { message: "e2e stub: rate limit reached", code: "rate_limit_exceeded" },
+      }),
+    };
+  }
+  return { status: 200, headers: json, body: JSON.stringify({ text: SENTENCE }) };
+}
 
 function parseArgs(argv) {
   const options = { routes: null, azureEndpoint: null, openrouterModel: null, help: false };
@@ -299,6 +351,27 @@ function routePlan(id, context = {}) {
         },
       };
     }
+    case "stub-429": {
+      const stt = { provider: "custom", model: DEFAULTS.stubModel };
+      return {
+        id,
+        title: "Custom speech-to-text against a local stub that rate-limits once (Retry-After: 1)",
+        secrets: [],
+        needsStub: true,
+        stt,
+        cleanup: null,
+        expectFailure: false,
+        // The 429, then main's retry after the second it asked for.
+        expectStubHits: 2,
+        settings: {
+          ...CLOUD_STT,
+          cloudTranscriptionProvider: stt.provider,
+          cloudTranscriptionBaseUrl: context.stubRateLimitedBaseUrl || "",
+          cloudTranscriptionModel: stt.model,
+          ...cleanupSettings(null),
+        },
+      };
+    }
     case "stub-401": {
       const stt = { provider: "custom", model: DEFAULTS.stubModel };
       return {
@@ -439,6 +512,12 @@ function evaluateDictation(plan, observed) {
     return fail(`cleanup ran (${describeStep(cleanup)}) though it is off for this route`);
   }
 
+  if (plan.expectStubHits != null && observed.stubHits !== plan.expectStubHits) {
+    return fail(
+      `the stub answered ${observed.stubHits ?? 0} speech-to-text request(s), expected ${plan.expectStubHits}`
+    );
+  }
+
   const logged = logProblemsReason(logProblems);
   if (logged) return fail(logged);
   const notes = observed.logNotes || [];
@@ -560,6 +639,9 @@ module.exports = {
   PARAKEET_PREFERENCE,
   LOG_NOISE,
   ROUTE_EXPECTED_LOG,
+  STUB_RATE_LIMITED_PREFIX,
+  stubBaseUrls,
+  stubAnswer,
   parseArgs,
   selectRoutes,
   normalizeWords,

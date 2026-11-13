@@ -549,3 +549,233 @@ test("Azure's request id comes back with the answer", async () => {
   assert.equal(answer.status, 404);
   assert.equal(answer.headers["apim-request-id"], "apim-1");
 });
+
+// ── Rate limits: up to two more sends after a 429 that means "slow down" ────
+
+const RATE_LIMIT_BODY = JSON.stringify({
+  error: { message: "Rate limit reached. Please try again later.", code: "rate_limit_exceeded" },
+});
+const rateLimited =
+  (headers = {}, body = RATE_LIMIT_BODY) =>
+  () =>
+    new Response(body, {
+      status: 429,
+      headers: { "content-type": "application/json", ...headers },
+    });
+
+// Deadlines (and the idle timer) run for real and are cleared once an answer
+// arrives; every other timer is a rate-limit wait: recorded, then fired at
+// once (or held, to cancel during it).
+function rateLimitHarness(
+  answers,
+  { deadlines = [50_000, 50_000], holdWaits = false, cancel, now, random = () => 0 } = {}
+) {
+  const events = [];
+  const waits = [];
+  const cleared = [];
+  const deadlineCalls = [];
+  const logs = [];
+  const realTimers = new Set([...deadlines, 50_000]);
+  const log = (level) => (message, meta) => logs.push({ level, message, meta });
+  const options = {
+    request: request(),
+    fetch: async (_url, init) => {
+      const send = events.filter((event) => event.startsWith("fetch")).length + 1;
+      events.push(`fetch${send}`);
+      const answer = answers[send - 1];
+      return answer ? answer(init) : silent(init.signal);
+    },
+    resetPool: async () => events.push("reset"),
+    deadlineFor: (args) => {
+      deadlineCalls.push(args);
+      return deadlines[args.attempt - 1];
+    },
+    idleMs: 50_000,
+    setTimer: (fn, ms) => {
+      if (realTimers.has(ms)) return setTimeout(fn, ms);
+      waits.push(ms);
+      events.push(`wait${ms}`);
+      return holdWaits ? { held: fn } : setTimeout(fn, 0);
+    },
+    clearTimer: (timer) => (timer?.held ? cleared.push(timer) : clearTimeout(timer)),
+    logger: { debug: log("debug"), info: log("info"), warn: log("warn") },
+    random,
+    ...(now ? { now } : {}),
+    ...(cancel ? { cancelSignal: cancel.signal } : {}),
+  };
+  return {
+    events,
+    waits,
+    cleared,
+    deadlineCalls,
+    logs,
+    rateLimitLogs: () =>
+      logs.filter((entry) => entry.message === "Transcription request rate-limited"),
+    run: () => runTranscriptionRequest(options),
+  };
+}
+
+test("a rate-limited answer is sent again after about a second, and the retry's answer is the answer", async () => {
+  const h = rateLimitHarness([rateLimited(), () => jsonAnswer("after the limit")], {
+    random: () => 0.5,
+  });
+  const answer = await h.run();
+  assert.equal(answer.ok, true);
+  assert.equal(JSON.parse(answer.body).text, "after the limit");
+  assert.equal(answer.attempts, 2);
+  assert.equal(answer.retryAfterMs, undefined, "a success says nothing about waiting");
+  // 1 s plus jitter (here half of the 250 ms), and no pool reset: the connection answered.
+  assert.deepEqual(h.events, ["fetch1", "wait1125", "fetch2"]);
+  assert.deepEqual(h.rateLimitLogs(), [
+    {
+      level: "warn",
+      message: "Transcription request rate-limited",
+      meta: {
+        endpoint: "https://stt.example.com/v1/audio/transcriptions",
+        attempt: 1,
+        status: 429,
+        retryAfterMs: null,
+        waitMs: 1125,
+        retrying: true,
+      },
+    },
+  ]);
+  // Nothing of the answer is logged.
+  assert.ok(!JSON.stringify(h.logs).includes("Rate limit reached"));
+
+  const jittered = rateLimitHarness([rateLimited(), () => jsonAnswer("ok")], {
+    random: () => 0.9999,
+  });
+  await jittered.run();
+  assert.ok(jittered.waits[0] >= 1000 && jittered.waits[0] <= 1250, `${jittered.waits[0]}`);
+});
+
+test("three rate-limited answers: waits of 1 s then 2 s, and the third 429 is the answer", async () => {
+  const h = rateLimitHarness([rateLimited(), rateLimited(), rateLimited(), () => jsonAnswer("x")]);
+  const answer = await h.run();
+  assert.equal(answer.ok, false);
+  assert.equal(answer.status, 429);
+  assert.equal(answer.attempts, 3);
+  assert.equal(JSON.parse(answer.body).error.code, "rate_limit_exceeded");
+  assert.deepEqual(h.events, ["fetch1", "wait1000", "fetch2", "wait2000", "fetch3"]);
+  assert.deepEqual(
+    h.rateLimitLogs().map(({ meta }) => [meta.attempt, meta.waitMs, meta.retrying]),
+    [
+      [1, 1000, true],
+      [2, 2000, true],
+      [3, null, false],
+    ]
+  );
+});
+
+test("Retry-After is honored: seconds, retry-after-ms and an HTTP date", async () => {
+  const seconds = rateLimitHarness([rateLimited({ "retry-after": "2" }), () => jsonAnswer("ok")]);
+  const answer = await seconds.run();
+  assert.equal(answer.ok, true);
+  assert.equal(answer.attempts, 2);
+  assert.deepEqual(seconds.waits, [2000], "exactly the 2 s asked for, no jitter");
+  assert.equal(seconds.rateLimitLogs()[0].meta.retryAfterMs, 2000);
+
+  const ms = rateLimitHarness([
+    rateLimited({ "retry-after-ms": "1500", "retry-after": "9" }),
+    () => jsonAnswer("ok"),
+  ]);
+  await ms.run();
+  assert.deepEqual(ms.waits, [1500], "retry-after-ms is the more precise one");
+
+  const at = Date.parse("Thu, 12 Nov 2026 19:22:00 GMT");
+  const date = rateLimitHarness(
+    [rateLimited({ "retry-after": "Thu, 12 Nov 2026 19:22:03 GMT" }), () => jsonAnswer("ok")],
+    { now: () => at }
+  );
+  await date.run();
+  assert.deepEqual(date.waits, [3000]);
+});
+
+test("a provider asking to wait more than 10 s isn't retried: its 429 is the answer, with the wait", async () => {
+  const h = rateLimitHarness([rateLimited({ "retry-after": "60" }), () => jsonAnswer("never")]);
+  const answer = await h.run();
+  assert.equal(answer.status, 429);
+  assert.equal(answer.attempts, 1);
+  assert.equal(answer.retryAfterMs, 60_000);
+  assert.deepEqual(h.events, ["fetch1"]);
+  assert.deepEqual(h.rateLimitLogs()[0].meta, {
+    endpoint: "https://stt.example.com/v1/audio/transcriptions",
+    attempt: 1,
+    status: 429,
+    retryAfterMs: 60_000,
+    waitMs: null,
+    retrying: false,
+  });
+});
+
+test("out of credit is never retried, nor is a 429 whose body stalled", async () => {
+  const quota = rateLimitHarness([
+    rateLimited(
+      {},
+      JSON.stringify({
+        error: { message: "You exceeded your current quota.", code: "insufficient_quota" },
+      })
+    ),
+    () => jsonAnswer("never"),
+  ]);
+  const answer = await quota.run();
+  assert.equal(answer.status, 429);
+  assert.equal(answer.attempts, 1);
+  assert.deepEqual(quota.events, ["fetch1"]);
+  assert.deepEqual(quota.rateLimitLogs(), [], "out of credit isn't a rate limit");
+
+  const stalled = rateLimitHarness(
+    [(init) => bodyResponse({ status: 429, chunks: ['{"err'], signal: init.signal })],
+    { deadlines: [30, 45] }
+  );
+  const stalledAnswer = await stalled.run();
+  assert.equal(stalledAnswer.status, 429);
+  assert.equal(stalledAnswer.attempts, 1);
+  assert.deepEqual(stalled.events, ["fetch1", "reset"]);
+});
+
+test("a cancel during the wait ends it at once and sends nothing more", async () => {
+  const cancel = new AbortController();
+  const h = rateLimitHarness([rateLimited(), () => jsonAnswer("never")], {
+    holdWaits: true,
+    cancel,
+  });
+  const pending = h.run();
+  while (h.waits.length === 0) await new Promise((resolve) => setImmediate(resolve));
+  cancel.abort();
+  assert.deepEqual(await pending, { cancelled: true });
+  assert.deepEqual(h.events, ["fetch1", "wait1000"]);
+  assert.equal(h.cleared.length, 1, "the wait's timer is cleared");
+  assert.equal(h.logs.at(-1).meta.stage, "rate-limit-wait");
+});
+
+test("rate-limit retries keep the first attempt's deadline; a timeout after them still retries once", async () => {
+  const h = rateLimitHarness(
+    [rateLimited(), (init) => silent(init.signal), () => jsonAnswer("third send")],
+    { deadlines: [30, 45] }
+  );
+  const answer = await h.run();
+  assert.equal(answer.ok, true);
+  assert.equal(JSON.parse(answer.body).text, "third send");
+  assert.equal(answer.attempts, 3, "every send counts");
+  assert.deepEqual(h.events, ["fetch1", "wait1000", "fetch2", "reset", "fetch3"]);
+  assert.deepEqual(
+    h.deadlineCalls.map((call) => call.attempt),
+    [1, 1, 2],
+    "the rate-limit retry ran on the first budget; the timeout retry on the retry's"
+  );
+});
+
+test("retryAfterMsFrom reads seconds, milliseconds and dates, and nothing else", () => {
+  const { retryAfterMsFrom } = require("../../src/helpers/dictationTranscriptionRequest.js");
+  assert.equal(retryAfterMsFrom({ "retry-after": "2" }), 2000);
+  assert.equal(retryAfterMsFrom({ "retry-after": "0.5" }), 500);
+  assert.equal(retryAfterMsFrom({ "retry-after-ms": "250" }), 250);
+  const now = Date.parse("Thu, 12 Nov 2026 19:22:00 GMT");
+  assert.equal(retryAfterMsFrom({ "retry-after": "Thu, 12 Nov 2026 19:21:00 GMT" }, now), 0);
+  assert.equal(retryAfterMsFrom({ "retry-after": "soon" }), null);
+  assert.equal(retryAfterMsFrom({ "retry-after": "-3" }), null);
+  assert.equal(retryAfterMsFrom({}), null);
+  assert.equal(retryAfterMsFrom(undefined), null);
+});

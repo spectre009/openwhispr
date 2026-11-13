@@ -8429,6 +8429,11 @@
     "noResponse": "Nessuna risposta da {{provider}}. Controlla la tua chiave API e la connessione.",
     "unknown": "{{provider}} ha restituito un errore imprevisto.",
     "keyMissing": "Nessuna chiave API impostata per {{provider}}. Aggiungila in Impostazioni → Connessioni IA e modelli locali.",
+    "providerSaid": "{{provider}} ha risposto: “{{message}}”",
+    "attempts_one": "{{count}} tentativo effettuato.",
+    "attempts_other": "{{count}} tentativi effettuati.",
+    "retryAfter_one": "{{provider}} ha chiesto di attendere {{count}} secondo.",
+    "retryAfter_other": "{{provider}} ha chiesto di attendere {{count}} secondi.",
     "selfHosted": {
       "authFailed": "Il tuo server ha rifiutato la chiave API.",
       "accessDenied": "Il tuo server ha negato l’accesso. La chiave potrebbe non includere questo modello.",
@@ -8443,7 +8448,10 @@
       "timeout": "Il tuo server ha impiegato troppo tempo a rispondere.",
       "unreachable": "Impossibile contattare il tuo server. Verifica che sia in esecuzione.",
       "noResponse": "Nessuna risposta dal tuo server. Verifica la sua chiave API e che sia in esecuzione.",
-      "unknown": "Il tuo server ha restituito un errore imprevisto."
+      "unknown": "Il tuo server ha restituito un errore imprevisto.",
+      "providerSaid": "Il tuo server ha risposto: “{{message}}”",
+      "retryAfter_one": "Il tuo server ha chiesto di attendere {{count}} secondo.",
+      "retryAfter_other": "Il tuo server ha chiesto di attendere {{count}} secondi."
     },
     "openSettings": "Apri Impostazioni",
     "copyDetails": "Copia dettagli",
@@ -8453,7 +8461,10 @@
     },
     "details": {
       "provider": "Provider",
-      "requestId": "ID richiesta"
+      "requestId": "ID richiesta",
+      "attempts": "Tentativi",
+      "retryAfter": "Attesa richiesta",
+      "providerMessage": "Messaggio del provider"
     },
     "copilot": {
       "authFailed": "Il tuo accesso a GitHub Copilot non è più valido. Accedi di nuovo in Impostazioni → Connessioni IA e modelli locali.",

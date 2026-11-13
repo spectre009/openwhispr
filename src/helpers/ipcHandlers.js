@@ -9720,6 +9720,8 @@ class IPCHandlers {
               status: answer.status,
               body: answer.body,
               headers: answer.headers,
+              attempts: answer.attempts,
+              retryAfterMs: answer.retryAfterMs,
             });
           }
           // An empty reply is "no speech" below, not "no engine" (#2718).
@@ -9922,6 +9924,8 @@ class IPCHandlers {
               status: answer.status,
               body: answer.body,
               headers: answer.headers,
+              attempts: answer.attempts,
+              retryAfterMs: answer.retryAfterMs,
             });
           }
           const text = parseAzureSpeechAnswer(readJsonAnswer(answer));
@@ -10057,6 +10061,8 @@ class IPCHandlers {
                 status: answer.status,
                 body: answer.body,
                 headers: answer.headers,
+                attempts: answer.attempts,
+                retryAfterMs: answer.retryAfterMs,
               }),
               batchTranscriptionHttpError(answer.status, endpoint)
             );
@@ -14284,6 +14290,8 @@ class IPCHandlers {
                   status: answer.status,
                   body: answer.body,
                   headers: answer.headers,
+                  attempts: answer.attempts,
+                  retryAfterMs: answer.retryAfterMs,
                 });
               }
               let data;

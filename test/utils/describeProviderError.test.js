@@ -84,6 +84,125 @@ test("formatProviderErrorDetails keeps AWS labels for Bedrock details", async ()
   );
 });
 
+const AZURE_SAID =
+  "Your requests to MAI-Transcribe-2 for fastapi-mai-transcribe-2 in westus have exceeded request rate limit.";
+
+test("detail lines: the tries, the provider's wait and its words, from the error or its details", async () => {
+  const { describeProviderError, providerErrorDetailLines, providerErrorDetailLine } = await load();
+  const error = {
+    messageKey: "providerErrors.rateLimited",
+    messageParams: { provider: "Azure Speech" },
+    technicalDetails: {
+      provider: "Azure Speech",
+      status: 429,
+      providerMessage: AZURE_SAID,
+      attempts: 3,
+      retryAfterMs: 1500,
+    },
+  };
+  const expected = [
+    'providerErrors.attempts|{"count":3}',
+    // A wait is shown in whole seconds, rounded up.
+    'providerErrors.retryAfter|{"provider":"Azure Speech","count":2}',
+    `providerErrors.providerSaid|${JSON.stringify({ provider: "Azure Speech", message: AZURE_SAID })}`,
+  ];
+  assert.deepEqual(providerErrorDetailLines(error, t), expected);
+  const described = describeProviderError(error, t);
+  assert.equal(described.description, 'providerErrors.rateLimited|{"provider":"Azure Speech"}');
+  assert.deepEqual(described.detailLines, expected);
+  assert.equal(providerErrorDetailLine(error, t), expected.join(" "));
+
+  // The same fields on the error itself (a classified error before it crossed IPC).
+  assert.deepEqual(
+    providerErrorDetailLines(
+      {
+        messageParams: { provider: "Groq" },
+        providerMessage: "Slow down",
+        attempts: 2,
+      },
+      t
+    ),
+    [
+      'providerErrors.attempts|{"count":2}',
+      'providerErrors.providerSaid|{"provider":"Groq","message":"Slow down"}',
+    ]
+  );
+});
+
+test("detail lines: a server says it in its own words; one try, no wait or no name say nothing", async () => {
+  const { providerErrorDetailLines } = await load();
+  assert.deepEqual(
+    providerErrorDetailLines(
+      {
+        technicalDetails: {
+          provider: "Your server",
+          providerMessage: "busy",
+          retryAfterMs: 4000,
+        },
+      },
+      t
+    ),
+    [
+      'providerErrors.selfHosted.retryAfter|{"provider":"Your server","count":4}',
+      'providerErrors.selfHosted.providerSaid|{"provider":"Your server","message":"busy"}',
+    ]
+  );
+  assert.deepEqual(
+    providerErrorDetailLines(
+      { technicalDetails: { provider: "OpenAI", status: 429, attempts: 1, retryAfterMs: 0 } },
+      t
+    ),
+    []
+  );
+  // Without a provider's name there's nobody to quote.
+  assert.deepEqual(
+    providerErrorDetailLines({ technicalDetails: { providerMessage: "x", attempts: 2 } }, t),
+    ['providerErrors.attempts|{"count":2}']
+  );
+  assert.deepEqual(providerErrorDetailLines(null, t), []);
+  assert.deepEqual(providerErrorDetailLines("boom", t), []);
+});
+
+test("detail lines join with a space, but none after a full-width stop", async () => {
+  const { providerErrorDetailLine } = await load();
+  const error = {
+    technicalDetails: { provider: "Azure Speech", providerMessage: "x", attempts: 3 },
+  };
+  const zh = (key) =>
+    key === "providerErrors.attempts" ? "已尝试 3 次。" : "Azure Speech 返回：“x”";
+  assert.equal(providerErrorDetailLine(error, zh), "已尝试 3 次。Azure Speech 返回：“x”");
+  const en = (key) => (key === "providerErrors.attempts" ? "Tried 3 times." : "Azure said: “x”");
+  assert.equal(providerErrorDetailLine(error, en), "Tried 3 times. Azure said: “x”");
+  assert.equal(providerErrorDetailLine({}, en), "");
+});
+
+test("Copy details adds the tries, the requested wait and the provider's message", async () => {
+  const { formatProviderErrorDetails } = await load();
+  assert.equal(
+    formatProviderErrorDetails(
+      {
+        provider: "Azure Speech",
+        status: 429,
+        requestId: "apim-1",
+        attempts: 3,
+        retryAfterMs: 2000,
+        providerMessage: AZURE_SAID,
+        underlyingError: "MAI service returned an error: TooManyRequests - {…}",
+      },
+      t
+    ),
+    [
+      "providerErrors.details.provider: Azure Speech",
+      "reasoning.enterprise.technicalDetails.httpStatus: 429",
+      "providerErrors.details.requestId: apim-1",
+      "providerErrors.details.attempts: 3",
+      "providerErrors.details.retryAfter: 2000 ms",
+      `providerErrors.details.providerMessage: ${AZURE_SAID}`,
+      "reasoning.enterprise.technicalDetails.underlyingError: MAI service returned an error: TooManyRequests - {…}",
+    ].join("\n")
+  );
+});
+
 function withClipboard(ctx, writeClipboard) {
   const original = globalThis.window;
   globalThis.window = { electronAPI: { writeClipboard } };

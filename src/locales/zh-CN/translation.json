@@ -8358,6 +8358,11 @@
     "noResponse": "未能收到 {{provider}} 的响应。请检查你的 API 密钥和网络连接。",
     "unknown": "{{provider}} 返回了一个意外错误。",
     "keyMissing": "尚未为 {{provider}} 设置 API 密钥。请在“设置 → AI 连接与本地模型”中添加。",
+    "providerSaid": "{{provider}} 返回：“{{message}}”",
+    "attempts_one": "已尝试 {{count}} 次。",
+    "attempts_other": "已尝试 {{count}} 次。",
+    "retryAfter_one": "{{provider}} 要求等待 {{count}} 秒。",
+    "retryAfter_other": "{{provider}} 要求等待 {{count}} 秒。",
     "selfHosted": {
       "authFailed": "你的服务器拒绝了 API 密钥。",
       "accessDenied": "你的服务器拒绝了访问。该密钥可能不包含此模型。",
@@ -8372,7 +8377,10 @@
       "timeout": "你的服务器响应超时。",
       "unreachable": "无法连接到你的服务器。请检查它是否正在运行。",
       "noResponse": "未能收到你的服务器的响应。请检查它的 API 密钥以及它是否正在运行。",
-      "unknown": "你的服务器返回了一个意外错误。"
+      "unknown": "你的服务器返回了一个意外错误。",
+      "providerSaid": "你的服务器返回：“{{message}}”",
+      "retryAfter_one": "你的服务器要求等待 {{count}} 秒。",
+      "retryAfter_other": "你的服务器要求等待 {{count}} 秒。"
     },
     "openSettings": "打开设置",
     "copyDetails": "复制详情",
@@ -8382,7 +8390,10 @@
     },
     "details": {
       "provider": "服务商",
-      "requestId": "请求 ID"
+      "requestId": "请求 ID",
+      "attempts": "尝试次数",
+      "retryAfter": "要求的等待时间",
+      "providerMessage": "服务商消息"
     },
     "copilot": {
       "authFailed": "您的 GitHub Copilot 登录已失效。请在“设置 → AI 连接与本地模型”中重新登录。",

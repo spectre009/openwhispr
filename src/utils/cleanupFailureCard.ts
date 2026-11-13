@@ -5,6 +5,7 @@ import {
   describeProviderError,
   openInHistoryAction,
   providerErrorActions,
+  providerErrorDetailLine,
 } from "./describeProviderError";
 
 // What a dictation card says about a failed cleanup, shared by the cleanup
@@ -12,11 +13,16 @@ import {
 // same dictation's cleanup failure with it (useAudioRecording), so both read
 // the same.
 
-/** Why cleanup failed, in the words the error came with, then what to do (enterprise). */
+/**
+ * Why cleanup failed, in the words the error came with; then, when it says,
+ * what the provider said and how many tries it took; then what to do
+ * (enterprise).
+ */
 export function cleanupFailureReason(failure: CleanupFailure, t: TFunction): string {
   const reason = describeProviderError(failure, t).description || failure.message;
+  const detail = providerErrorDetailLine(failure, t);
   const action = failure.actionKey ? String(t(failure.actionKey)) : failure.action;
-  return [reason, action].filter(Boolean).join("\n");
+  return [reason, detail, action].filter(Boolean).join("\n");
 }
 
 /** The cleanup card's actions: Open Settings, Open in History, the recovery command, Copy details. */

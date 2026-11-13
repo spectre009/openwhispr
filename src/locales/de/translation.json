@@ -8358,6 +8358,11 @@
     "noResponse": "Keine Antwort von {{provider}} erhalten. Überprüfen Sie Ihren API-Schlüssel und Ihre Verbindung.",
     "unknown": "{{provider}} hat einen unerwarteten Fehler zurückgegeben.",
     "keyMissing": "Für {{provider}} ist kein API-Schlüssel hinterlegt. Fügen Sie ihn unter Einstellungen → KI-Verbindungen & lokale Modelle hinzu.",
+    "providerSaid": "{{provider}} meldet: „{{message}}“",
+    "attempts_one": "{{count}}-mal versucht.",
+    "attempts_other": "{{count}}-mal versucht.",
+    "retryAfter_one": "{{provider}} bittet, {{count}} Sekunde zu warten.",
+    "retryAfter_other": "{{provider}} bittet, {{count}} Sekunden zu warten.",
     "selfHosted": {
       "authFailed": "Ihr Server hat den API-Schlüssel abgelehnt.",
       "accessDenied": "Ihr Server hat den Zugriff verweigert. Der Schlüssel deckt dieses Modell möglicherweise nicht ab.",
@@ -8372,7 +8377,10 @@
       "timeout": "Ihr Server hat zu lange zum Antworten gebraucht.",
       "unreachable": "Ihr Server konnte nicht erreicht werden. Überprüfen Sie, ob er läuft.",
       "noResponse": "Keine Antwort von Ihrem Server erhalten. Überprüfen Sie seinen API-Schlüssel und ob er läuft.",
-      "unknown": "Ihr Server hat einen unerwarteten Fehler zurückgegeben."
+      "unknown": "Ihr Server hat einen unerwarteten Fehler zurückgegeben.",
+      "providerSaid": "Ihr Server meldet: „{{message}}“",
+      "retryAfter_one": "Ihr Server bittet, {{count}} Sekunde zu warten.",
+      "retryAfter_other": "Ihr Server bittet, {{count}} Sekunden zu warten."
     },
     "openSettings": "Einstellungen öffnen",
     "copyDetails": "Details kopieren",
@@ -8382,7 +8390,10 @@
     },
     "details": {
       "provider": "Anbieter",
-      "requestId": "Anfrage-ID"
+      "requestId": "Anfrage-ID",
+      "attempts": "Versuche",
+      "retryAfter": "Angeforderte Wartezeit",
+      "providerMessage": "Meldung des Anbieters"
     },
     "copilot": {
       "authFailed": "Ihre GitHub-Copilot-Anmeldung ist nicht mehr gültig. Melden Sie sich unter Einstellungen → KI-Verbindungen & lokale Modelle erneut an.",
