@@ -6,6 +6,7 @@ import type {
   UsageConnectionSummary,
   UsageFeature,
   UsageRange,
+  UsageStalledSummary,
   UsageSummary,
 } from "../../types/electron";
 import { requestOpenHistoryItem } from "../../utils/openHistoryItem";
@@ -48,6 +49,7 @@ const KNOWN_CODES = new Set([
   "OUTPUT_TRUNCATED",
   "OUTPUT_EMPTY",
   "CLEANUP_OUTPUT_INVALID",
+  "STALLED",
 ]);
 
 function useFormatters() {
@@ -86,12 +88,15 @@ function useFormatters() {
     const when = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
     const time = new Intl.DateTimeFormat(language, { timeStyle: "short" });
     const list = new Intl.ListFormat(language, { type: "conjunction" });
+    const duration = (ms: number | null) =>
+      ms === null ? "—" : ms < 1000 ? millis.format(ms) : seconds.format(ms / 1000);
     return {
       number: (value: number) => number.format(value),
       compact: (value: number) => compact.format(value),
       minutes: (ms: number) => minutes.format(ms / 60000),
-      duration: (ms: number | null) =>
-        ms === null ? "—" : ms < 1000 ? millis.format(ms) : seconds.format(ms / 1000),
+      duration,
+      /** A wait: seconds under a minute, else minutes. */
+      elapsed: (ms: number) => (ms < 60000 ? duration(ms) : minutes.format(ms / 60000)),
       day: (value: string) => day.format(dateOfDay(value)),
       longDay: (value: string) => longDay.format(dateOfDay(value)),
       when: (ms: number) => when.format(new Date(ms)),
@@ -102,6 +107,24 @@ function useFormatters() {
 }
 
 type Formatters = ReturnType<typeof useFormatters>;
+
+/**
+ * "N stalled dictations · X in total · left out of response times", or
+ * requests when some weren't speech-to-text; null when none stalled.
+ */
+function useStalledText(format: Formatters) {
+  const { t } = useTranslation();
+  return useCallback(
+    (stalled: UsageStalledSummary | undefined) =>
+      stalled && stalled.operations > 0
+        ? t(`${A}.stalled.${stalled.speech === stalled.operations ? "dictations" : "requests"}`, {
+            count: stalled.operations,
+            total: format.elapsed(stalled.totalMs),
+          })
+        : null,
+    [t, format]
+  );
+}
 
 function useCodeLabel() {
   const { t } = useTranslation();
@@ -117,12 +140,15 @@ function Tile({
   label,
   value,
   detail,
+  note = null,
   tone,
 }: {
   icon: typeof BarChart3;
   label: string;
   value: string | null;
   detail: string | null;
+  /** A second line under the detail, when there's something to add. */
+  note?: string | null;
   tone?: "danger";
 }) {
   return (
@@ -142,6 +168,11 @@ function Tile({
       <p className="mt-1 text-[11px] text-muted-foreground/80">
         {detail ?? <Skeleton className="inline-block h-2.5 w-24 align-middle" />}
       </p>
+      {note && (
+        <p className="mt-0.5 text-[11px] text-muted-foreground/80" data-ai-usage-tile-note="">
+          {note}
+        </p>
+      )}
     </div>
   );
 }
@@ -522,8 +553,10 @@ function ConnectionDetail({
 }) {
   const { t } = useTranslation();
   const codeLabel = useCodeLabel();
+  const stalledText = useStalledText(format);
   const features = featureCounts(connection);
   const problems = Object.entries(connection.problemsByCode);
+  const stalled = stalledText(connection.stalled);
   return (
     <div className="grid gap-3 md:grid-cols-3" data-ai-usage-detail={connection.key}>
       <div className="rounded-lg border border-border/60 bg-background/40 p-3 dark:border-white/10">
@@ -557,6 +590,22 @@ function ConnectionDetail({
           <dd className="text-end tabular-nums">{format.duration(connection.p95Ms)}</dd>
           <dt className="text-muted-foreground">{t(`${A}.detail.slowest`)}</dt>
           <dd className="text-end tabular-nums">{format.duration(connection.slowestMs)}</dd>
+          {connection.uploadMedianMs != null && (
+            <>
+              <dt className="text-muted-foreground">{t(`${A}.detail.uploadMedian`)}</dt>
+              <dd className="text-end tabular-nums" data-ai-usage-upload-median="">
+                {format.duration(connection.uploadMedianMs)}
+              </dd>
+            </>
+          )}
+          {connection.serverMedianMs != null && (
+            <>
+              <dt className="text-muted-foreground">{t(`${A}.detail.serverMedian`)}</dt>
+              <dd className="text-end tabular-nums" data-ai-usage-server-median="">
+                {format.duration(connection.serverMedianMs)}
+              </dd>
+            </>
+          )}
           <dt className="text-muted-foreground">{t(`${A}.detail.busiest`)}</dt>
           <dd className="text-end tabular-nums">
             {connection.busiestMinute
@@ -584,6 +633,11 @@ function ConnectionDetail({
               withTokens: format.number(connection.requestsWithTokens),
               requests: format.number(connection.requests),
             })}
+          </p>
+        )}
+        {stalled && (
+          <p className="mt-2 text-[11px] text-muted-foreground" data-ai-usage-stalled="">
+            {stalled}
           </p>
         )}
       </div>
@@ -830,6 +884,11 @@ function Footer({ summary, format }: { summary: UsageSummary; format: Formatters
           })}
         </p>
       )}
+      <p data-ai-usage-footer-response-times="">
+        {t(`${A}.footer.responseTimes`, {
+          leftOut: format.number(summary.tiles.stalled?.leftOut ?? 0),
+        })}
+      </p>
       <p>{t(`${A}.footer.notCounted`, { list: notCounted })}</p>
     </footer>
   );
@@ -850,6 +909,7 @@ export default function AiUsageTab({
   const { t } = useTranslation();
   const format = useFormatters();
   const codeLabel = useCodeLabel();
+  const stalledText = useStalledText(format);
   const [range, setRange] = useState<UsageRange>(30);
   const [summary, setSummary] = useState<UsageSummary | null>(null);
   const [failed, setFailed] = useState(false);
@@ -1017,6 +1077,7 @@ export default function AiUsageTab({
                     : t(`${A}.tiles.problemsNone`)
                   : null
               }
+              note={tiles ? stalledText(tiles.stalled) : null}
             />
             <Tile
               icon={Clock}

@@ -28,8 +28,8 @@
 
 import { isCancellation } from "./connectionOutcomeTargets.js";
 
-/** Bumped when what a row means changes; stored on every row. */
-export const USAGE_COLLECTOR_VERSION = 1;
+/** Bumped when what a row means changes; stored on every row. 2: per-send timings, `STALLED`. */
+export const USAGE_COLLECTOR_VERSION = 2;
 
 /** The features a request is counted under. */
 export const USAGE_FEATURES = Object.freeze([
@@ -74,6 +74,20 @@ export const USAGE_TRANSPORTS = Object.freeze([
 
 /** What our own checks made of an answered reply. */
 export const USAGE_APP_OUTCOMES = Object.freeze(["accepted", "rejected"]);
+
+/**
+ * A send the stall watch aborted and replaced (its transport `timeout`): its
+ * upload stopped moving, or its body went out and no answer came. Billing
+ * unknown.
+ */
+export const USAGE_STALLED_CODE = "STALLED";
+
+/**
+ * A failed send's codes for the network rather than the provider's answer:
+ * with a `timeout` send, they make its whole operation stalled, left out of
+ * response times (usageLedgerStore.js).
+ */
+export const USAGE_NETWORK_CODES = Object.freeze(["PROVIDER_UNREACHABLE", "PROVIDER_NO_RESPONSE"]);
 
 /** The billing routes a row names; anything else is `other`. */
 export const USAGE_PROVIDERS = Object.freeze([

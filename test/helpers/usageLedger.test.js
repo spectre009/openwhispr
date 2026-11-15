@@ -269,6 +269,35 @@ test("operations number their sends; a renderer's ref supplies the operation and
   assert.equal(stepRow.feature, "assistant");
 });
 
+test("a send's timings: upload, headers and the provider's own time, bounded; a stall's code", () => {
+  const { ledger, store } = ledgerWith();
+  const op = ledger.operation({ feature: "recognition", provider: "azure-speech" });
+  op.begin().finish({ transport: "timeout", code: "STALLED", uploadMs: null, headersMs: null });
+  op.begin().answered({ httpStatus: 200, uploadMs: 412.4, headersMs: 1180, serverMs: 655 });
+  op.begin().answered({
+    httpStatus: 200,
+    uploadMs: -5,
+    headersMs: "900",
+    serverMs: 3 * 24 * 60 * 60 * 1000,
+  });
+  const rows = [...store.rows.values()].sort((a, b) => a.attempt - b.attempt);
+  assert.deepEqual(
+    rows.map((row) => [row.transport, row.code ?? null]),
+    [
+      ["timeout", "STALLED"],
+      ["answered", null],
+      ["answered", null],
+    ]
+  );
+  assert.equal(rows[0].upload_ms, undefined, "unknown stays unknown");
+  assert.deepEqual([rows[1].upload_ms, rows[1].headers_ms, rows[1].server_ms], [412, 1180, 655]);
+  assert.deepEqual(
+    [rows[2].upload_ms, rows[2].headers_ms, rows[2].server_ms],
+    [undefined, undefined, 24 * 60 * 60 * 1000],
+    "never negative or text; at most a day"
+  );
+});
+
 test("which key a request ran on is a generation of its slot, never the key", () => {
   const { ledger, store } = ledgerWith();
   const before = ledger.begin({

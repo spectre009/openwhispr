@@ -9,9 +9,11 @@ const { HWM_KEY, importHistoryBatch, readState } = require("../../src/helpers/us
 // Insights › AI usage in History's database (`usage_ledger`): the summary's
 // SQL over fixtures (dictations counted once whatever the retries, observed
 // and estimated kept apart, the busiest minute from recorded rows only,
-// History's visible-account rule), the history estimate (idempotent, below
-// its high-water mark, reused speech-to-text left out, per owner, never again
-// after a clear), and what clears it: Clear history, account deletion,
+// History's visible-account rule, stalled operations left out of response
+// times and counted, judged whole across the range's edge), the history
+// estimate (idempotent, below its high-water mark, reused speech-to-text left
+// out, per owner, never again after a clear), the timing columns added to an
+// older table, and what clears it: Clear history, account deletion,
 // retention and the row cap. Run under Electron's Node (ELECTRON_RUN_AS_NODE=1,
 // REQUIRE_DB_TESTS=1); plain Node skips. Synthetic ids and numbers only.
 
@@ -116,6 +118,9 @@ test("the table is created idempotently and records the history high-water mark 
     "code",
     "app_outcome",
     "audio_ms",
+    "upload_ms",
+    "headers_ms",
+    "server_ms",
     "input_tokens",
     "output_tokens",
     "cache_read_tokens",
@@ -334,8 +339,17 @@ test("the summary counts dictations once, keeps observed and estimated apart, an
   assert.equal(speech.requests, 5);
   assert.equal(speech.audioMs, 12000);
   assert.equal(speech.retries, 3);
-  assert.equal(speech.medianMs, 800);
+  // dictation-0001 timed out once: a stalled operation, its answered 800 ms
+  // send left out of response times (its usage still counts above).
+  assert.equal(speech.medianMs, 1200);
   assert.equal(speech.p95Ms, 1200);
+  assert.deepEqual(speech.stalled, {
+    operations: 1,
+    totalMs: 2 * MINUTE + 800,
+    leftOut: 1,
+    speech: 1,
+  });
+  assert.deepEqual(summary.tiles.stalled, speech.stalled);
   assert.deepEqual(speech.problemsByCode, { PROVIDER_RATE_LIMITED: 2, PROVIDER_TIMEOUT: 1 });
   assert.deepEqual(speech.estimated, { requests: 1, audioMs: 5000 });
   assert.deepEqual(speech.models, ["MAI-Transcribe-2"]);
@@ -500,4 +514,211 @@ test("nothing but numbers and ids reaches the table or the logs", (t) => {
     assert.ok(!stored.includes(needle), `table: ${needle}`);
     assert.ok(!JSON.stringify(logs).includes(needle), `logs: ${needle}`);
   }
+});
+
+test("an older table gets the timing columns, idempotently, its rows kept", (t) => {
+  const env = setup(t);
+  if (!env) return;
+  const { db } = env;
+  // The table as the first version of the record created it.
+  const at = env.clock.now - HOUR;
+  db.db.exec(`
+    DROP TABLE usage_ledger;
+    CREATE TABLE usage_ledger (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, attempt_id TEXT NOT NULL UNIQUE,
+      operation_id TEXT NOT NULL, attempt INTEGER NOT NULL DEFAULT 1, account_id TEXT,
+      started_at_ms INTEGER NOT NULL, finished_at_ms INTEGER, feature TEXT NOT NULL,
+      provider TEXT NOT NULL, connection_ref TEXT, credential_generation INTEGER, model TEXT,
+      transport TEXT NOT NULL DEFAULT 'unknown', http_status INTEGER, code TEXT,
+      app_outcome TEXT, audio_ms INTEGER, input_tokens INTEGER, output_tokens INTEGER,
+      cache_read_tokens INTEGER, cache_write_tokens INTEGER, reasoning_tokens INTEGER,
+      quality TEXT NOT NULL DEFAULT 'observed', collector_version INTEGER NOT NULL,
+      transcription_id INTEGER, client_transcription_id TEXT, conversation_id INTEGER,
+      turn_ref TEXT, source_step_id INTEGER UNIQUE
+    );
+    INSERT INTO usage_ledger (attempt_id, operation_id, account_id, started_at_ms,
+      finished_at_ms, feature, provider, transport, code, collector_version)
+    VALUES ('attempt-old-0001', 'operation-old-01', 'acct-a', ${at}, ${at + 30_000}, 'recognition',
+      'azure-speech', 'timeout', 'PROVIDER_TIMEOUT', 1);
+  `);
+  db._initUsageLedger();
+  db._initUsageLedger();
+  const columns = db.db
+    .prepare("SELECT name FROM pragma_table_info('usage_ledger')")
+    .all()
+    .map((row) => row.name);
+  for (const column of ["upload_ms", "headers_ms", "server_ms"]) {
+    assert.equal(columns.filter((name) => name === column).length, 1, column);
+  }
+  const [old] = rows(db);
+  assert.deepEqual(
+    [old.attempt_id, old.transport, old.upload_ms, old.headers_ms, old.server_ms],
+    ["attempt-old-0001", "timeout", null, null, null]
+  );
+  // A finish fills them in.
+  const id = send(
+    env,
+    { feature: "recognition", provider: "openai" },
+    {
+      at: env.clock.now,
+      ms: 900,
+      finish: { transport: "answered", uploadMs: 120, headersMs: 880, serverMs: 640 },
+    }
+  );
+  const fresh = rows(db).find((row) => row.attempt_id === id);
+  assert.deepEqual([fresh.upload_ms, fresh.headers_ms, fresh.server_ms], [120, 880, 640]);
+});
+
+test("response times leave out every send of a stalled operation, judged whole and in view", async (t) => {
+  const env = setup(t);
+  if (!env) return;
+  const { db, clock, ledger } = env;
+  const now = clock.now;
+  const window = ledger.rangeWindow(7, now);
+  const azure = {
+    feature: "recognition",
+    provider: "azure-speech",
+    connectionRef: "provider:azure-speech",
+    model: "MAI-Transcribe-2",
+    audioMs: 80_000,
+  };
+  const answered = (timing = {}) => ({ transport: "answered", httpStatus: 200, ...timing });
+
+  // A: stalled just before the range began, replaced inside it, answered after 122 s.
+  send(
+    env,
+    { ...azure, operationId: "op-stalled-edge", attempt: 1 },
+    {
+      at: window.startMs - 60_000,
+      ms: 8_000,
+      finish: { transport: "timeout", code: "STALLED" },
+    }
+  );
+  send(
+    env,
+    { ...azure, operationId: "op-stalled-edge", attempt: 2 },
+    {
+      at: window.startMs + 30_000,
+      ms: 122_000,
+      finish: answered({ uploadMs: 90_000, headersMs: 121_000 }),
+    }
+  );
+  // B: a healthy dictation, with its upload and the provider's own time.
+  send(
+    env,
+    { ...azure, operationId: "op-healthy-0001" },
+    {
+      at: now - 3 * HOUR,
+      ms: 900,
+      finish: answered({ uploadMs: 150, headersMs: 880, serverMs: 600 }),
+    }
+  );
+  // C: couldn't connect, then answered.
+  send(
+    env,
+    { ...azure, operationId: "op-network-0001", attempt: 1 },
+    {
+      at: now - 2 * HOUR,
+      ms: 300,
+      finish: { transport: "failed", code: "PROVIDER_UNREACHABLE" },
+    }
+  );
+  send(
+    env,
+    { ...azure, operationId: "op-network-0001", attempt: 2 },
+    { at: now - 2 * HOUR + 1_000, ms: 4_000, finish: answered({ uploadMs: 3_000 }) }
+  );
+  // D: an older row's timeout (written before the stall watch) and its retry.
+  send(
+    env,
+    { ...azure, operationId: "op-old-timeout", attempt: 1 },
+    {
+      at: now - HOUR,
+      ms: 89_932,
+      finish: { transport: "timeout", code: "PROVIDER_TIMEOUT" },
+    }
+  );
+  db.db
+    .prepare("UPDATE usage_ledger SET collector_version = 1 WHERE operation_id = 'op-old-timeout'")
+    .run();
+  send(
+    env,
+    { ...azure, operationId: "op-old-timeout", attempt: 2 },
+    { at: now - HOUR + 121_000, ms: 1_100, finish: answered() }
+  );
+  // E: rate-limited, then answered: the provider answered, nothing stalled.
+  send(
+    env,
+    { ...azure, operationId: "op-rate-limited", attempt: 1 },
+    {
+      at: now - 30 * MINUTE,
+      ms: 100,
+      finish: { transport: "failed", httpStatus: 429, code: "PROVIDER_RATE_LIMITED" },
+    }
+  );
+  send(
+    env,
+    { ...azure, operationId: "op-rate-limited", attempt: 2 },
+    {
+      at: now - 30 * MINUTE + 1_200,
+      ms: 1_300,
+      finish: answered({ uploadMs: 200, serverMs: 1_000 }),
+    }
+  );
+  // F: another account's stalled dictation, and G: an operation whose timed-out
+  // send is another account's: neither is in acct-a's view.
+  clock.owner = "account:acct-b";
+  send(
+    env,
+    { ...azure, operationId: "op-other-account" },
+    { at: now - 20 * MINUTE, ms: 8_000, finish: { transport: "timeout", code: "STALLED" } }
+  );
+  send(
+    env,
+    { ...azure, operationId: "op-split-account", attempt: 1 },
+    { at: now - 10 * MINUTE, ms: 8_000, finish: { transport: "timeout", code: "STALLED" } }
+  );
+  clock.owner = "account:acct-a";
+  send(
+    env,
+    { ...azure, operationId: "op-split-account", attempt: 2 },
+    { at: now - 10 * MINUTE + 8_000, ms: 700, finish: answered({ uploadMs: 100 }) }
+  );
+
+  clock.now = now;
+  const summary = await ledger.summary({ range: 7 });
+  const speech = summary.connections.find(
+    (row) => row.key === "azure-speech|provider:azure-speech"
+  );
+
+  // Response times: B (900), E (1300) and G's answer (700) only.
+  assert.equal(speech.medianMs, 900);
+  assert.equal(speech.slowestMs, 1_300, "never the stalled operation's 122 s");
+  assert.equal(speech.p95Ms, 1_300);
+  assert.equal(summary.tiles.medianMs, 900);
+  assert.equal(speech.uploadMedianMs, 150, "uploads of the same sends: 100, 150, 200");
+  assert.equal(speech.serverMedianMs, 600, "provider times where known: 600, 1000");
+  // Usage still counts every send: audio of the answered ones, in range.
+  assert.equal(speech.requests, 9);
+  assert.equal(speech.audioMs, 6 * 80_000);
+
+  // A (across the range's start), C and D; never F or G.
+  const expected = {
+    operations: 3,
+    totalMs: 30_000 + 122_000 + 60_000 + (1_000 + 4_000) + (121_000 + 1_100),
+    leftOut: 3,
+    speech: 3,
+  };
+  assert.deepEqual(speech.stalled, expected);
+  assert.deepEqual(summary.tiles.stalled, expected);
+  // A's stalled send started before the range: its problem isn't this range's.
+  assert.deepEqual(summary.tiles.problemsByCode, {
+    PROVIDER_UNREACHABLE: 1,
+    PROVIDER_TIMEOUT: 1,
+    PROVIDER_RATE_LIMITED: 1,
+  });
+
+  // The daily chart's medians leave them out too.
+  const days = summary.daily.filter((row) => row.key === speech.key && row.medianMs !== null);
+  assert.ok(days.every((row) => row.medianMs <= 1_300));
 });

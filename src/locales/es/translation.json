@@ -6831,6 +6831,8 @@
         "median": "Mediana",
         "p95": "Percentil 95",
         "slowest": "Más lenta",
+        "uploadMedian": "Subida (mediana)",
+        "serverMedian": "Procesamiento del proveedor (mediana)",
         "busiest": "Minuto de más actividad",
         "busiestValue_one": "{{count}} solicitud, {{time}}",
         "busiestValue_other": "{{count}} solicitudes, {{time}}",
@@ -6850,6 +6852,12 @@
         "none": "No hay problemas en este periodo.",
         "open": "Abrir en el historial",
         "http": "HTTP {{status}}"
+      },
+      "stalled": {
+        "dictations_one": "{{count}} dictado atascado · {{total}} en total · fuera de los tiempos de respuesta",
+        "dictations_other": "{{count}} dictados atascados · {{total}} en total · fuera de los tiempos de respuesta",
+        "requests_one": "{{count}} solicitud atascada · {{total}} en total · fuera de los tiempos de respuesta",
+        "requests_other": "{{count}} solicitudes atascadas · {{total}} en total · fuera de los tiempos de respuesta"
       },
       "features": {
         "recognition": "Dictado",
@@ -6882,6 +6890,7 @@
         "OUTPUT_TRUNCATED": "Respuesta cortada",
         "OUTPUT_EMPTY": "Respuesta vacía",
         "CLEANUP_OUTPUT_INVALID": "La respuesta repitió la transcripción",
+        "STALLED": "Atascada",
         "other": "Error ({{code}})"
       },
       "connections": {
@@ -6902,6 +6911,7 @@
         "recorded": "Registrado en este equipo a partir de cada solicitud. Esto no es tu factura: la cifra real es la de tu proveedor.",
         "estimated": "Las cifras marcadas como estimadas provienen de los pasos que el historial guardó de antes de esa fecha (rayadas en el gráfico). Los dictados reintentados o vueltos a ejecutar desde entonces perdieron sus solicitudes anteriores, así que la estimación se queda corta y nunca incluye tiempos de respuesta.",
         "tokens": "{{withTokens}} de {{requests}} solicitudes a modelos informaron sus tokens.",
+        "responseTimes": "Los tiempos de respuesta dejan fuera todas las solicitudes de un dictado o una respuesta que se atascó, agotó el tiempo de espera o no pudo conectarse, para que un corte de red no cuente como la velocidad del proveedor. Solicitudes respondidas que quedaron fuera en este período: {{leftOut}}.",
         "notCounted": "Aún no se cuenta: {{list}}."
       }
     },

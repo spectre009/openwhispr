@@ -277,6 +277,20 @@ export interface UsageTokenTotals {
   reasoning: number | null;
 }
 
+/**
+ * Operations with a send that timed out (our deadline or the stall watch) or
+ * couldn't connect: every send of theirs is left out of response times.
+ */
+export interface UsageStalledSummary {
+  operations: number;
+  /** Each one's first send's start to its last finish, summed. */
+  totalMs: number;
+  /** Their answered sends in the range, left out of response times. */
+  leftOut: number;
+  /** How many of them were speech-to-text. */
+  speech: number;
+}
+
 export interface UsageConnectionSummary {
   /** `<provider>|<connectionRef>` */
   key: string;
@@ -299,6 +313,11 @@ export interface UsageConnectionSummary {
   medianMs: number | null;
   p95Ms: number | null;
   slowestMs: number | null;
+  /** Median of the same sends' uploads, when the transport reported them. */
+  uploadMedianMs: number | null;
+  /** Median of the provider's own reported processing time, when it reports one. */
+  serverMedianMs: number | null;
+  stalled: UsageStalledSummary;
   busiestMinute: { at: number; requests: number } | null;
   estimated: { requests: number; audioMs: number };
 }
@@ -319,6 +338,7 @@ export interface UsageSummary {
     cancelled: number;
     unknown: number;
     medianMs: number | null;
+    stalled: UsageStalledSummary;
   };
   estimated: {
     requests: number;

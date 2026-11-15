@@ -383,10 +383,13 @@ const { createUploadCancelRegistry } = require("./uploadCancelRegistry");
 const { applyOpenWhisprOriginHeader } = require("./sessionHeaders");
 const { getConnectionPool } = require("./connectionPool");
 const {
+  HISTORY_STT_PARTITION,
   registerDictationTranscriptionIpc,
   runHistoryTranscriptionRequest,
   transcriptionRequestFrom,
 } = require("./dictationTranscriptionRequest");
+const { netRequestPool } = require("./netRequestFetch");
+const { createTranscriptionPools } = require("./transcriptionPools");
 const {
   CLOUD_UPLOAD_TIMEOUT_MS,
   CLOUD_CHUNK_MAX_ATTEMPTS,
@@ -427,6 +430,21 @@ function getChunkCloudUploadSession() {
 
 function getInlineCloudUploadSession() {
   return getCloudUploadSession(CLOUD_INLINE_UPLOAD_SESSION_PARTITION);
+}
+
+// Batch speech-to-text (dictationTranscriptionRequest.js): net.request on each
+// partition's session, so the stall watch can read a send's upload progress.
+const speechToTextPool = (partition) => netRequestPool(getConnectionPool(partition));
+// History's Re-transcribe and Azure Speech uploads share one set of pools,
+// apart from live dictation's.
+let historySpeechToTextPools = null;
+function historyTranscriptionPools() {
+  historySpeechToTextPools ??= createTranscriptionPools({
+    base: HISTORY_STT_PARTITION,
+    getPool: speechToTextPool,
+    logger: debugLogger,
+  });
+  return historySpeechToTextPools;
 }
 
 // Counts initiated pool drops so a chunk can tell whether its failure was
@@ -9511,11 +9529,12 @@ class IPCHandlers {
       isCloudDisabled: openWhisprCloudGate.isCloudDisabled,
     });
 
-    // Live dictation's OpenAI-compatible batch request, on its own connection
-    // pool with a deadline and one retry (dictationTranscriptionRequest.js).
+    // Live dictation's OpenAI-compatible and Azure Speech batch request, on its
+    // own connection pools with a deadline, a stall watch and retries
+    // (dictationTranscriptionRequest.js).
     registerDictationTranscriptionIpc({
       ipcMain,
-      getPool: (partition) => getConnectionPool(partition),
+      getPool: speechToTextPool,
       logger: debugLogger,
       outcomes: this.connectionOutcomes,
       usage: this.usageLedger,
@@ -9806,7 +9825,8 @@ class IPCHandlers {
         }
 
         // OpenAI-compatible re-sends (OpenAI, Groq, custom, self-hosted) and
-        // Azure Speech get live dictation's deadline and retry, on History's own pool.
+        // Azure Speech get live dictation's deadline, stall watch and retries,
+        // on History's own pools.
         let storedAudioSeconds = null;
         try {
           const durationMs = this.databaseManager.getTranscriptionById(id)?.audio_duration_ms;
@@ -9842,7 +9862,7 @@ class IPCHandlers {
               selfHosted,
               errorContext: providerErrorContext,
             }),
-            getPool: (partition) => getConnectionPool(partition),
+            pools: historyTranscriptionPools(),
             logger: debugLogger,
             // A dictation's Re-transcribe is Recognition's use of its connection.
             outcomes: this.connectionOutcomes,
@@ -14545,15 +14565,15 @@ class IPCHandlers {
                 apiKey: azureKey,
                 model: route.model,
               });
-              // History's request runner has no cancel: a cancelled upload's
-              // request runs out its deadline and its answer is dropped here.
+              // The upload's cancel reaches every send and every wait between them.
               const answer = await runHistoryTranscriptionRequest({
                 request: transcriptionRequestFrom({
                   ...request,
                   file: audio,
                   errorContext: providerErrorContext,
                 }),
-                getPool: (partition) => getConnectionPool(partition),
+                pools: historyTranscriptionPools(),
+                cancelSignal: signal,
                 logger: debugLogger,
                 // File Transcription's use of Azure Speech, for "Last recorded use".
                 outcomes: this.connectionOutcomes,

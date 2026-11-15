@@ -8,6 +8,7 @@ const ROUTE_IDS = Object.freeze([
   "groq-openrouter",
   "parakeet-local",
   "stub-429",
+  "stub-stall",
   "stub-401",
 ]);
 
@@ -75,31 +76,42 @@ const LOG_NOISE = Object.freeze([
 ]);
 
 // Lines a route expects because it fails on purpose, or meets a failure it
-// gets past (stub-429's rate limit, which main retries).
+// gets past (stub-429's rate limit, which main retries; stub-stall's silent
+// first answer, which main replaces).
 const ROUTE_EXPECTED_LOG = Object.freeze({
   "stub-401": [/PROVIDER_AUTH_FAILED/, /\b401\b/, /Pipeline failed[\s\S]*rejected the API key/],
   "stub-429": [/Transcription request rate-limited[\s\S]*"retrying": true/],
+  "stub-stall": [/Transcription request stalled[\s\S]*"retrying": true/],
 });
 
-// The local stub's two speech-to-text servers on one port: `/v1` refuses every
+// The local stub's speech-to-text servers on one port: `/v1` refuses every
 // request (stub-401); `/rate-limited/v1` answers each first request of a pair
-// 429 with Retry-After: 1 and the second with the sentence (stub-429).
+// 429 with Retry-After: 1 and the second with the sentence (stub-429);
+// `/stall/v1` reads each first request of a pair whole and never answers, and
+// answers the second with the sentence (stub-stall).
 const STUB_RATE_LIMITED_PREFIX = "/rate-limited";
+const STUB_STALL_PREFIX = "/stall";
 
 function stubBaseUrls(port) {
   return {
     stubBaseUrl: `http://127.0.0.1:${port}/v1`,
     stubRateLimitedBaseUrl: `http://127.0.0.1:${port}${STUB_RATE_LIMITED_PREFIX}/v1`,
+    stubStallBaseUrl: `http://127.0.0.1:${port}${STUB_STALL_PREFIX}/v1`,
   };
 }
 
 /**
  * The stub's answer to a speech-to-text request: `path` is the request's path,
- * `rateLimitedHit` how many requests the rate-limited server has had,
- * this one included. Returns { status, headers, body }.
+ * `rateLimitedHit` / `stallHit` how many requests the rate-limited / stalling
+ * server has had, this one included. Returns { status, headers, body }, or
+ * { silent: true } for a request that gets no answer at all.
  */
-function stubAnswer({ path, rateLimitedHit = 1 }) {
+function stubAnswer({ path, rateLimitedHit = 1, stallHit = 1 }) {
   const json = { "content-type": "application/json" };
+  const sentence = { status: 200, headers: json, body: JSON.stringify({ text: SENTENCE }) };
+  if (String(path || "").startsWith(`${STUB_STALL_PREFIX}/`)) {
+    return stallHit % 2 === 1 ? { silent: true } : sentence;
+  }
   if (!String(path || "").startsWith(`${STUB_RATE_LIMITED_PREFIX}/`)) {
     return {
       status: 401,
@@ -122,7 +134,7 @@ function stubAnswer({ path, rateLimitedHit = 1 }) {
       }),
     };
   }
-  return { status: 200, headers: json, body: JSON.stringify({ text: SENTENCE }) };
+  return sentence;
 }
 
 function parseArgs(argv) {
@@ -280,7 +292,8 @@ function cleanupSettings(cleanup) {
 
 /**
  * What one route needs and expects. `context` carries what the harness found:
- * { azureEndpoint, stableSettings, parakeetModel, stubBaseUrl, openrouterModel }.
+ * { azureEndpoint, stableSettings, parakeetModel, stubBaseUrl,
+ * stubRateLimitedBaseUrl, stubStallBaseUrl, openrouterModel }.
  * The endpoint only ever goes into `settings`, never into anything printed.
  */
 function routePlan(id, context = {}) {
@@ -372,6 +385,28 @@ function routePlan(id, context = {}) {
         },
       };
     }
+    case "stub-stall": {
+      const stt = { provider: "custom", model: DEFAULTS.stubModel };
+      return {
+        id,
+        title: "Custom speech-to-text against a local stub that never answers the first send",
+        secrets: [],
+        needsStub: true,
+        stt,
+        cleanup: null,
+        expectFailure: false,
+        // The silent first send, then main's replacement after the stall watch.
+        expectStubHits: 2,
+        expectStallReplacement: true,
+        settings: {
+          ...CLOUD_STT,
+          cloudTranscriptionProvider: stt.provider,
+          cloudTranscriptionBaseUrl: context.stubStallBaseUrl || "",
+          cloudTranscriptionModel: stt.model,
+          ...cleanupSettings(null),
+        },
+      };
+    }
     case "stub-401": {
       const stt = { provider: "custom", model: DEFAULTS.stubModel };
       return {
@@ -407,6 +442,18 @@ function isProviderUnavailable(code) {
   return PROVIDER_UNAVAILABLE_CODES.has(code);
 }
 
+// The pill's `data-pill-state` while a dictation is under way: recording, then
+// `thinking` while it's processed (`processing` is kept for older builds).
+const BUSY_PILL_STATES = Object.freeze(["recording", "processing", "thinking"]);
+
+function isPillBusy(state) {
+  return BUSY_PILL_STATES.includes(state);
+}
+
+function isPillProcessing(state) {
+  return state === "processing" || state === "thinking";
+}
+
 function failureCodeOf(step) {
   return step?.detail?.failure?.code || step?.errorCode || null;
 }
@@ -429,6 +476,8 @@ function describeStep(step) {
  * - logNotes: known noise worth mentioning (a slow provider answer)
  * - errorCardText: the dictation window's error card, null when none showed
  * - stubHits: speech-to-text requests the stub server answered
+ * - stall (stub-stall): { replacedAfterMs, firstDeadlineMs }: how long after the
+ *   silent first send arrived its replacement did, and that send's deadline
  * Returns { pass, reason, sttMs, cleanupMs, totalMs, recall }.
  */
 function evaluateDictation(plan, observed) {
@@ -518,9 +567,25 @@ function evaluateDictation(plan, observed) {
     );
   }
 
+  const notes = [...(observed.logNotes || [])];
+  if (plan.expectStallReplacement) {
+    const stall = observed.stall;
+    if (!Number.isFinite(stall?.replacedAfterMs) || !Number.isFinite(stall?.firstDeadlineMs)) {
+      return fail("the stub never saw the replacement of its silent send");
+    }
+    const seconds = (value) => (value / 1000).toFixed(1);
+    if (stall.replacedAfterMs >= stall.firstDeadlineMs) {
+      return fail(
+        `the replacement went out after ${seconds(stall.replacedAfterMs)} s, not before the first send's ${seconds(stall.firstDeadlineMs)} s deadline`
+      );
+    }
+    notes.push(
+      `replaced after ${seconds(stall.replacedAfterMs)} s, deadline ${seconds(stall.firstDeadlineMs)} s`
+    );
+  }
+
   const logged = logProblemsReason(logProblems);
   if (logged) return fail(logged);
-  const notes = observed.logNotes || [];
   return { ...result, pass: true, reason: notes.length ? `ok (${notes.join("; ")})` : "ok" };
 }
 
@@ -558,6 +623,29 @@ function scanLog(text, { routeId, noise = LOG_NOISE, expected = ROUTE_EXPECTED_L
     else if (known.note) notes.push(known.note);
   }
   return { problems, notes: [...new Set(notes)] };
+}
+
+/**
+ * The first "Transcription request stalled" entry's numbers, as the app logged
+ * them: how long the stalled send ran before its replacement went out
+ * (`replacedAfterMs`), its own deadline (`firstDeadlineMs`) and why it stalled.
+ * Null without one.
+ */
+function stallFromLog(text) {
+  const entry = parseLogEntries(text).find((item) =>
+    /\] Transcription request stalled/.test(item.text)
+  );
+  if (!entry) return null;
+  const number = (name) => {
+    const match = new RegExp(`"${name}":\\s*(\\d+)`).exec(entry.text);
+    return match ? Number(match[1]) : null;
+  };
+  const reason = /"reason":\s*"([a-z-]+)"/.exec(entry.text);
+  return {
+    replacedAfterMs: number("elapsedMs"),
+    firstDeadlineMs: number("deadlineMs"),
+    reason: reason ? reason[1] : null,
+  };
 }
 
 // Replace every secret (and an endpoint's host) with a marker before anything is
@@ -640,6 +728,7 @@ module.exports = {
   LOG_NOISE,
   ROUTE_EXPECTED_LOG,
   STUB_RATE_LIMITED_PREFIX,
+  STUB_STALL_PREFIX,
   stubBaseUrls,
   stubAnswer,
   parseArgs,
@@ -653,9 +742,12 @@ module.exports = {
   routePlan,
   pickParakeetModel,
   isProviderUnavailable,
+  isPillBusy,
+  isPillProcessing,
   evaluateDictation,
   parseLogEntries,
   scanLog,
+  stallFromLog,
   redact,
   changedSnapshotItems,
   classifySafetyChanges,

@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { loadAudioManager } = require("./harness/audioManager");
+const { netRequestOverFetch } = require("./harness/netRequestOverFetch.js");
 const { createStepHistory } = require("../../src/helpers/stepHistory.js");
 
 // Re-transcribe sends the dictionary exactly as live dictation does, provider
@@ -57,7 +58,7 @@ const electronStub = {
     on: () => {},
     removeHandler: () => {},
   },
-  net: { fetch: fetchVia("net") },
+  net: { fetch: fetchVia("net"), request: netRequestOverFetch() },
   BrowserWindow: class BrowserWindow {
     static getAllWindows() {
       return [];

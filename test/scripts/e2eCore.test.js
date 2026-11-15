@@ -332,6 +332,7 @@ test("the 429 stub: rate-limits once with Retry-After: 1, then answers with the 
   assert.deepEqual(urls, {
     stubBaseUrl: "http://127.0.0.1:4000/v1",
     stubRateLimitedBaseUrl: "http://127.0.0.1:4000/rate-limited/v1",
+    stubStallBaseUrl: "http://127.0.0.1:4000/stall/v1",
   });
   const plan = core.routePlan("stub-429", urls);
   assert.equal(plan.expectFailure, false);
@@ -392,6 +393,94 @@ test("the 429 stub passes only as a completed row after exactly the 429 and one 
   assert.equal(core.scanLog(retried, { routeId: "groq-openrouter" }).problems.length, 1);
   const gaveUp = retried.replace('"retrying": true', '"retrying": false');
   assert.equal(core.scanLog(gaveUp, { routeId: "stub-429" }).problems.length, 1);
+});
+
+test("the stall stub: reads the first send and never answers, then answers the replacement", () => {
+  const urls = core.stubBaseUrls(4000);
+  const plan = core.routePlan("stub-stall", urls);
+  assert.equal(plan.expectFailure, false);
+  assert.equal(plan.expectStubHits, 2);
+  assert.equal(plan.expectStallReplacement, true);
+  assert.deepEqual(plan.stt, { provider: "custom", model: "whisper-1" });
+  assert.equal(plan.settings.cloudTranscriptionBaseUrl, "http://127.0.0.1:4000/stall/v1");
+  assert.equal(plan.settings.useCleanupModel, "false");
+  assert.ok(
+    core.ROUTE_IDS.indexOf("stub-stall") < core.ROUTE_IDS.indexOf("stub-401"),
+    "the failing stub stays last"
+  );
+
+  const path = "/stall/v1/audio/transcriptions";
+  assert.deepEqual(core.stubAnswer({ path, stallHit: 1 }), { silent: true });
+  const second = core.stubAnswer({ path, stallHit: 2 });
+  assert.equal(second.status, 200);
+  assert.equal(JSON.parse(second.body).text, core.SENTENCE);
+  assert.deepEqual(core.stubAnswer({ path, stallHit: 3 }), { silent: true }, "a rerun starts over");
+});
+
+const STALLED_LOG = [
+  "[2026-11-15T18:00:00.000Z] [WARN][transcription] Transcription request stalled {",
+  '  "endpoint": "http://127.0.0.1:4000/stall/v1/audio/transcriptions",',
+  '  "attempt": 1,',
+  '  "deadlineMs": 21031,',
+  '  "elapsedMs": 13012,',
+  '  "bytesSent": 351204,',
+  '  "reason": "no-answer",',
+  '  "uploadedBytes": 351204,',
+  '  "pool": "ow-dictation-stt",',
+  '  "replacing": true,',
+  '  "retrying": true',
+  "}",
+].join("\n");
+
+test("the stall stub passes only when the replacement beat the first send's deadline", () => {
+  const plan = core.routePlan("stub-stall", core.stubBaseUrls(1));
+  assert.deepEqual(core.stallFromLog(STALLED_LOG), {
+    replacedAfterMs: 13012,
+    firstDeadlineMs: 21031,
+    reason: "no-answer",
+  });
+  assert.equal(core.stallFromLog("nothing here"), null);
+
+  const completed = {
+    item: { status: "completed", rawText: core.SENTENCE, text: core.SENTENCE, hasAudio: true },
+    steps: [{ kind: "stt", outcome: "ok", provider: "custom", model: "whisper-1", ms: 13900 }],
+    stubHits: 2,
+    logProblems: core.scanLog(STALLED_LOG, { routeId: "stub-stall" }).problems,
+    stall: core.stallFromLog(STALLED_LOG),
+  };
+  assert.deepEqual(completed.logProblems, [], "the stall it got past is expected here");
+  const verdict = core.evaluateDictation(plan, completed);
+  assert.equal(verdict.pass, true, verdict.reason);
+  assert.equal(verdict.reason, "ok (replaced after 13.0 s, deadline 21.0 s)");
+
+  assert.equal(
+    core.evaluateDictation(plan, { ...completed, stall: null }).reason,
+    "the stub never saw the replacement of its silent send"
+  );
+  assert.equal(
+    core.evaluateDictation(plan, {
+      ...completed,
+      stall: { replacedAfterMs: 21031, firstDeadlineMs: 21031 },
+    }).reason,
+    "the replacement went out after 21.0 s, not before the first send's 21.0 s deadline"
+  );
+  assert.equal(
+    core.evaluateDictation(plan, { ...completed, stubHits: 3 }).reason,
+    "the stub answered 3 speech-to-text request(s), expected 2"
+  );
+  // Elsewhere a stall is a problem worth seeing.
+  assert.equal(core.scanLog(STALLED_LOG, { routeId: "azure-copilot" }).problems.length, 1);
+});
+
+test("a dictation is under way while the pill records or thinks (processing), not at rest", () => {
+  for (const state of ["recording", "thinking", "processing"]) {
+    assert.equal(core.isPillBusy(state), true, state);
+  }
+  for (const state of ["idle", "hover", "unavailable", "nothing-heard", null]) {
+    assert.equal(core.isPillBusy(state), false, String(state));
+  }
+  assert.equal(core.isPillProcessing("thinking"), true, "the pill thinks while it's processed");
+  assert.equal(core.isPillProcessing("recording"), false);
 });
 
 const LOG = [

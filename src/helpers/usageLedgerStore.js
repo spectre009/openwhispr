@@ -10,6 +10,7 @@
 const { parseDbTimestamp } = require("./dbTimestamp");
 const {
   USAGE_COLLECTOR_VERSION,
+  USAGE_NETWORK_CODES,
   USAGE_SPEECH_FEATURES,
   fallbackConnectionRef,
   isLocalUsageProvider,
@@ -51,15 +52,26 @@ const STEP_FEATURES = Object.freeze({
 });
 
 const speechList = USAGE_SPEECH_FEATURES.map((feature) => `'${feature}'`).join(", ");
+const networkList = USAGE_NETWORK_CODES.map((code) => `'${code}'`).join(", ");
 const PROBLEM_SQL = "(u.transport IN ('failed', 'timeout') OR u.app_outcome = 'rejected')";
 const PROBLEM_CODE_SQL = `COALESCE(u.code, CASE
   WHEN u.app_outcome = 'rejected' THEN 'OUTPUT_REJECTED'
   WHEN u.transport = 'timeout' THEN 'PROVIDER_TIMEOUT'
   ELSE 'PROVIDER_ERROR' END)`;
+// A send that says its operation met the network rather than the provider:
+// our deadline or a stall (`timeout`), or a failure to connect at all.
+const STALLED_SEND_SQL = `(s.transport = 'timeout'
+  OR (s.transport = 'failed' AND s.code IN (${networkList})))`;
+// Response times: answered sends, never one of a stalled operation (`stalled`,
+// the CTE STALLED_CTE defines).
 const DURATION_SQL = `CASE WHEN u.quality = 'observed' AND u.transport = 'answered'
   AND u.finished_at_ms IS NOT NULL AND u.finished_at_ms >= u.started_at_ms
+  AND u.operation_id NOT IN (SELECT operation_id FROM stalled)
   THEN u.finished_at_ms - u.started_at_ms END`;
 const LOCAL_DAY_SQL = "date(u.started_at_ms / 1000, 'unixepoch', 'localtime')";
+
+// The send timings a row may carry (nullable, ms); added to older tables.
+const TIMING_COLUMNS = ["upload_ms", "headers_ms", "server_ms"];
 
 /**
  * Creates the tables (idempotent) and, the first time, records the step id
@@ -86,6 +98,9 @@ function initUsageLedgerSchema(db, { stepHistoryReady = false } = {}) {
       code TEXT,
       app_outcome TEXT,
       audio_ms INTEGER,
+      upload_ms INTEGER,
+      headers_ms INTEGER,
+      server_ms INTEGER,
       input_tokens INTEGER,
       output_tokens INTEGER,
       cache_read_tokens INTEGER,
@@ -107,6 +122,15 @@ function initUsageLedgerSchema(db, { stepHistoryReady = false } = {}) {
       value INTEGER NOT NULL
     );
   `);
+  const columns = new Set(
+    db
+      .prepare("SELECT name FROM pragma_table_info('usage_ledger')")
+      .all()
+      .map((row) => row.name)
+  );
+  for (const column of TIMING_COLUMNS) {
+    if (!columns.has(column)) db.exec(`ALTER TABLE usage_ledger ADD COLUMN ${column} INTEGER`);
+  }
   let highWater = 0;
   if (stepHistoryReady) {
     highWater = db.prepare("SELECT COALESCE(MAX(id), 0) AS id FROM transcription_steps").get().id;
@@ -148,6 +172,9 @@ const ROW_COLUMNS = [
   "code",
   "app_outcome",
   "audio_ms",
+  "upload_ms",
+  "headers_ms",
+  "server_ms",
   "input_tokens",
   "output_tokens",
   "cache_read_tokens",
@@ -193,6 +220,9 @@ function finishUsageRow(db, attemptId, patch) {
          app_outcome = COALESCE(?, app_outcome),
          model = COALESCE(?, model),
          audio_ms = COALESCE(?, audio_ms),
+         upload_ms = COALESCE(?, upload_ms),
+         headers_ms = COALESCE(?, headers_ms),
+         server_ms = COALESCE(?, server_ms),
          input_tokens = COALESCE(?, input_tokens),
          output_tokens = COALESCE(?, output_tokens),
          cache_read_tokens = COALESCE(?, cache_read_tokens),
@@ -208,6 +238,9 @@ function finishUsageRow(db, attemptId, patch) {
       patch.app_outcome ?? null,
       patch.model ?? null,
       patch.audio_ms ?? null,
+      patch.upload_ms ?? null,
+      patch.headers_ms ?? null,
+      patch.server_ms ?? null,
       patch.input_tokens ?? null,
       patch.output_tokens ?? null,
       patch.cache_read_tokens ?? null,
@@ -400,6 +433,20 @@ function isReusedStt(detail) {
 const connectionKey = (provider, connectionRef) => `${provider}|${connectionRef ?? ""}`;
 const int = (value) => (Number.isFinite(value) ? Math.round(value) : 0);
 const orNull = (value) => (Number.isFinite(value) ? Math.round(value) : null);
+const noStalls = () => ({ operations: 0, totalMs: 0, leftOut: 0, speech: 0 });
+
+// The median of `column` per (provider, ref) over CTE `d`, as `<name>`.
+const medianCtes = (column, name) => `
+  r_${name} AS (
+    SELECT provider, ref, ${column},
+           ROW_NUMBER() OVER (PARTITION BY provider, ref ORDER BY ${column}) AS rn,
+           COUNT(*) OVER (PARTITION BY provider, ref) AS n
+    FROM d WHERE ${column} IS NOT NULL
+  ),
+  ${name} AS (
+    SELECT provider, ref, MAX(CASE WHEN rn = (n + 1) / 2 THEN ${column} END) AS median
+    FROM r_${name} GROUP BY provider, ref
+  )`;
 
 /**
  * Insights › AI usage for one range, computed in SQL over the rows in view
@@ -408,6 +455,16 @@ const orNull = (value) => (Number.isFinite(value) ? Math.round(value) : null);
  * minute and response times come from observed rows only. Dictations and
  * speaking time come from the Insights counters, never from speech-to-text
  * sends (a retry or Re-transcribe isn't more speaking).
+ *
+ * An operation is stalled when any of its sends timed out (our deadline or
+ * the stall watch) or failed to reach the provider; it's judged whole, over
+ * its sends in view whenever they started, for every operation with a send
+ * in range. Response times (medians, p95, slowest, the chart, upload and
+ * provider times) leave out every send of a stalled operation; its usage
+ * (requests, audio, tokens) still counts. `stalled` (overall and per
+ * connection): how many such operations, their total time (first send's
+ * start to the last finish), how many of their answered sends in range were
+ * left out of response times, and how many were speech-to-text.
  */
 function readUsageSummary(
   db,
@@ -416,6 +473,13 @@ function readUsageSummary(
   const scope = "(u.account_id IS NULL OR u.account_id = ?)";
   const where = `${scope} AND u.started_at_ms >= ? AND u.started_at_ms < ?`;
   const params = [visibleAccountId, startMs, endMs];
+  const stalledCte = `stalled AS (
+    SELECT DISTINCT s.operation_id FROM usage_ledger s
+    WHERE (s.account_id IS NULL OR s.account_id = ?) AND s.quality = 'observed'
+      AND ${STALLED_SEND_SQL}
+      AND s.operation_id IN (SELECT u.operation_id FROM usage_ledger u WHERE ${where})
+  )`;
+  const stalledParams = [visibleAccountId, ...params];
 
   const totals = db
     .prepare(
@@ -449,12 +513,13 @@ function readUsageSummary(
 
   const overallMedian = db
     .prepare(
-      `WITH d AS (SELECT ${DURATION_SQL} AS ms FROM usage_ledger u WHERE ${where}),
+      `WITH ${stalledCte},
+            d AS (SELECT ${DURATION_SQL} AS ms FROM usage_ledger u WHERE ${where}),
             r AS (SELECT ms, ROW_NUMBER() OVER (ORDER BY ms) AS rn, COUNT(*) OVER () AS n
                   FROM d WHERE ms IS NOT NULL)
        SELECT MAX(CASE WHEN rn = (n + 1) / 2 THEN ms END) AS median_ms FROM r`
     )
-    .get(...params);
+    .get(...stalledParams, ...params);
 
   const byFeature = db
     .prepare(
@@ -486,7 +551,8 @@ function readUsageSummary(
 
   const daily = db
     .prepare(
-      `WITH d AS (
+      `WITH ${stalledCte},
+       d AS (
          SELECT ${LOCAL_DAY_SQL} AS day, u.provider, COALESCE(u.connection_ref, '') AS ref,
                 u.quality, u.transport, u.feature, u.audio_ms, u.app_outcome,
                 ${DURATION_SQL} AS ms
@@ -517,12 +583,15 @@ function readUsageSummary(
        GROUP BY d.day, d.provider, d.ref
        ORDER BY d.day, d.provider, d.ref`
     )
-    .all(...params);
+    .all(...stalledParams, ...params);
 
   const connections = db
     .prepare(
-      `WITH d AS (
-         SELECT u.provider, COALESCE(u.connection_ref, '') AS ref, ${DURATION_SQL} AS ms
+      `WITH ${stalledCte},
+       d AS (
+         SELECT u.provider, COALESCE(u.connection_ref, '') AS ref, ${DURATION_SQL} AS ms,
+                CASE WHEN (${DURATION_SQL}) IS NOT NULL THEN u.upload_ms END AS upload_ms,
+                CASE WHEN (${DURATION_SQL}) IS NOT NULL THEN u.server_ms END AS server_ms
          FROM usage_ledger u WHERE ${where}
        ),
        r AS (
@@ -537,7 +606,9 @@ function readUsageSummary(
                 MAX(CASE WHEN rn = (95 * n + 99) / 100 THEN ms END) AS p95_ms,
                 MAX(ms) AS slowest_ms
          FROM r GROUP BY provider, ref
-       )
+       ),
+       ${medianCtes("upload_ms", "upload")},
+       ${medianCtes("server_ms", "server")}
        SELECT u.provider, COALESCE(u.connection_ref, '') AS ref,
               SUM(u.quality = 'observed') AS requests,
               SUM(CASE WHEN u.quality = 'observed' AND u.transport = 'answered'
@@ -557,15 +628,71 @@ function readUsageSummary(
               SUM(u.quality = 'inferred') AS est_requests,
               SUM(CASE WHEN u.quality = 'inferred' AND u.feature IN (${speechList})
                        THEN COALESCE(u.audio_ms, 0) ELSE 0 END) AS est_audio_ms,
-              MAX(p.median_ms) AS median_ms, MAX(p.p95_ms) AS p95_ms, MAX(p.slowest_ms) AS slowest_ms
+              MAX(p.median_ms) AS median_ms, MAX(p.p95_ms) AS p95_ms, MAX(p.slowest_ms) AS slowest_ms,
+              MAX(upload.median) AS upload_median_ms, MAX(server.median) AS server_median_ms
        FROM usage_ledger u
        LEFT JOIN p ON p.provider = u.provider AND p.ref = COALESCE(u.connection_ref, '')
+       LEFT JOIN upload ON upload.provider = u.provider
+        AND upload.ref = COALESCE(u.connection_ref, '')
+       LEFT JOIN server ON server.provider = u.provider
+        AND server.ref = COALESCE(u.connection_ref, '')
        WHERE ${where}
        GROUP BY u.provider, COALESCE(u.connection_ref, '')
        ORDER BY requests DESC, est_requests DESC`
     )
-    // The range twice: the durations' CTE and the rows.
-    .all(...params, ...params);
+    // The stalled operations' CTE, the durations' CTE and the rows.
+    .all(...stalledParams, ...params, ...params);
+
+  // Stalled operations with a send in range: each one's total time from all
+  // its sends in view, and per connection it used in range, its answered
+  // sends left out of response times.
+  const stalledRows = db
+    .prepare(
+      `WITH ${stalledCte},
+       ops AS (
+         SELECT s.operation_id, MIN(s.started_at_ms) AS first_ms, MAX(s.finished_at_ms) AS last_ms
+         FROM usage_ledger s
+         WHERE (s.account_id IS NULL OR s.account_id = ?) AND s.quality = 'observed'
+           AND s.operation_id IN (SELECT operation_id FROM stalled)
+         GROUP BY s.operation_id
+       )
+       SELECT u.operation_id, u.provider, COALESCE(u.connection_ref, '') AS ref,
+              SUM(u.transport = 'answered' AND u.finished_at_ms IS NOT NULL
+                  AND u.finished_at_ms >= u.started_at_ms) AS left_out,
+              MAX(u.feature IN (${speechList})) AS speech,
+              MAX(0, COALESCE(MAX(o.last_ms), MAX(o.first_ms)) - MAX(o.first_ms)) AS total_ms
+       FROM usage_ledger u JOIN ops o ON o.operation_id = u.operation_id
+       WHERE ${where} AND u.quality = 'observed'
+       GROUP BY u.operation_id, u.provider, COALESCE(u.connection_ref, '')`
+    )
+    .all(...stalledParams, visibleAccountId, ...params);
+  const stalledTotals = noStalls();
+  const stalledByConnection = new Map();
+  const countedOperations = new Map();
+  for (const row of stalledRows) {
+    const key = connectionKey(row.provider, row.ref || null);
+    const connection = stalledByConnection.get(key) ?? noStalls();
+    connection.operations += 1;
+    connection.totalMs += int(row.total_ms);
+    connection.leftOut += int(row.left_out);
+    connection.speech += row.speech ? 1 : 0;
+    stalledByConnection.set(key, connection);
+    // An operation that used two connections counts once overall.
+    const operation = countedOperations.get(row.operation_id) ?? {
+      totalMs: int(row.total_ms),
+      leftOut: 0,
+      speech: false,
+    };
+    operation.leftOut += int(row.left_out);
+    operation.speech ||= Boolean(row.speech);
+    countedOperations.set(row.operation_id, operation);
+  }
+  for (const operation of countedOperations.values()) {
+    stalledTotals.operations += 1;
+    stalledTotals.totalMs += operation.totalMs;
+    stalledTotals.leftOut += operation.leftOut;
+    stalledTotals.speech += operation.speech ? 1 : 0;
+  }
 
   const models = db
     .prepare(
@@ -673,6 +800,9 @@ function readUsageSummary(
       medianMs: orNull(row.median_ms),
       p95Ms: orNull(row.p95_ms),
       slowestMs: orNull(row.slowest_ms),
+      uploadMedianMs: orNull(row.upload_median_ms),
+      serverMedianMs: orNull(row.server_median_ms),
+      stalled: stalledByConnection.get(key) ?? noStalls(),
       busiestMinute: minute ? { at: minute.minute * 60000, requests: int(minute.n) } : null,
       estimated: { requests: int(row.est_requests), audioMs: int(row.est_audio_ms) },
     };
@@ -693,6 +823,7 @@ function readUsageSummary(
       cancelled: int(totals.cancelled),
       unknown: int(totals.unknown),
       medianMs: orNull(overallMedian?.median_ms),
+      stalled: stalledTotals,
     },
     estimated: {
       requests: int(totals.est_requests),

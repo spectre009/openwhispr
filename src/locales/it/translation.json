@@ -6779,6 +6779,8 @@
         "median": "Mediana",
         "p95": "95° percentile",
         "slowest": "Più lenta",
+        "uploadMedian": "Caricamento (mediana)",
+        "serverMedian": "Elaborazione del provider (mediana)",
         "busiest": "Minuto di punta",
         "busiestValue_one": "{{count}} richiesta, {{time}}",
         "busiestValue_other": "{{count}} richieste, {{time}}",
@@ -6798,6 +6800,12 @@
         "none": "Nessun problema in questo periodo.",
         "open": "Apri nella cronologia",
         "http": "HTTP {{status}}"
+      },
+      "stalled": {
+        "dictations_one": "{{count}} dettatura bloccata · {{total}} in totale · esclusa dai tempi di risposta",
+        "dictations_other": "{{count}} dettature bloccate · {{total}} in totale · escluse dai tempi di risposta",
+        "requests_one": "{{count}} richiesta bloccata · {{total}} in totale · esclusa dai tempi di risposta",
+        "requests_other": "{{count}} richieste bloccate · {{total}} in totale · escluse dai tempi di risposta"
       },
       "features": {
         "recognition": "Dettatura",
@@ -6830,6 +6838,7 @@
         "OUTPUT_TRUNCATED": "Risposta troncata",
         "OUTPUT_EMPTY": "Risposta vuota",
         "CLEANUP_OUTPUT_INVALID": "La risposta ha ripetuto la trascrizione",
+        "STALLED": "Bloccata",
         "other": "Non riuscita ({{code}})"
       },
       "connections": {
@@ -6850,6 +6859,7 @@
         "recorded": "Registrato su questo computer da ogni richiesta. Non è la tua fattura: il dato reale è quello del tuo provider.",
         "estimated": "I numeri contrassegnati come stimati provengono dai passaggi che la cronologia ha conservato da prima di allora (tratteggiati nel grafico). Le dettature riprovate o rieseguite da allora hanno perso le richieste precedenti, quindi la stima è per difetto e non include mai i tempi di risposta.",
         "tokens": "{{withTokens}} richieste ai modelli su {{requests}} hanno indicato i propri token.",
+        "responseTimes": "I tempi di risposta escludono ogni richiesta di una dettatura o di una risposta che si è bloccata, è andata in timeout o non è riuscita a connettersi, così un'interruzione di rete non conta come velocità del provider. Richieste con risposta escluse in questo periodo: {{leftOut}}.",
         "notCounted": "Non ancora conteggiati: {{list}}."
       }
     },

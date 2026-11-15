@@ -6708,6 +6708,8 @@
         "median": "中位數",
         "p95": "第 95 百分位數",
         "slowest": "最慢",
+        "uploadMedian": "上傳（中位數）",
+        "serverMedian": "服務商處理（中位數）",
         "busiest": "最繁忙的一分鐘",
         "busiestValue_one": "{{count}} 個請求，{{time}}",
         "busiestValue_other": "{{count}} 個請求，{{time}}",
@@ -6727,6 +6729,12 @@
         "none": "此時間範圍內沒有問題。",
         "open": "在歷史記錄中開啟",
         "http": "HTTP {{status}}"
+      },
+      "stalled": {
+        "dictations_one": "{{count}} 次聽寫停滯 · 共 {{total}} · 不計入回應時間",
+        "dictations_other": "{{count}} 次聽寫停滯 · 共 {{total}} · 不計入回應時間",
+        "requests_one": "{{count}} 個請求停滯 · 共 {{total}} · 不計入回應時間",
+        "requests_other": "{{count}} 個請求停滯 · 共 {{total}} · 不計入回應時間"
       },
       "features": {
         "recognition": "聽寫",
@@ -6759,6 +6767,7 @@
         "OUTPUT_TRUNCATED": "回覆遭截斷",
         "OUTPUT_EMPTY": "空白回覆",
         "CLEANUP_OUTPUT_INVALID": "回覆重複了轉錄內容",
+        "STALLED": "停滯",
         "other": "失敗（{{code}}）"
       },
       "connections": {
@@ -6779,6 +6788,7 @@
         "recorded": "在這台電腦上依據每個請求記錄。這不是你的帳單：實際數字以提供商的帳單為準。",
         "estimated": "標示為估算的數據來自此前歷史記錄所保存的步驟（在圖表中以斜線標示）。此後重試或重新執行過的聽寫已遺失先前的請求，因此估算值偏低，且從不包含回應時間。",
         "tokens": "{{requests}} 個模型請求中有 {{withTokens}} 個回報了 token 數。",
+        "responseTimes": "回應時間不計入任何停滯、逾時或無法連線的聽寫或回覆的請求，以免網路中斷被算作服務商的速度。本期間未計入的已回應請求：{{leftOut}} 個。",
         "notCounted": "尚未統計：{{list}}。"
       }
     },

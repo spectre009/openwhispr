@@ -7,7 +7,7 @@
  *               [--openrouter-model <id>]
  *
  * Routes (default all): azure-copilot, groq-openrouter, parakeet-local, stub-429,
- * stub-401.
+ * stub-stall, stub-401.
  *
  * The app runs on the staging channel, whose data folder (%APPDATA%\OpenWhispr-staging)
  * is rebuilt at the start of every run and kept afterwards for diagnosis. Stable's
@@ -477,13 +477,23 @@ function httpStatus(url) {
   });
 }
 
-// The `custom` speech-to-text provider's servers for stub-401 and stub-429 (one
-// port, by path: core.stubAnswer): `/v1` refuses every request as unauthorized;
-// `/rate-limited/v1` rate-limits the first request of each pair and answers the
-// second with the sentence. CORS preflights pass so a renderer fetch would
-// reach either.
+// The `custom` speech-to-text provider's servers for stub-401, stub-429 and
+// stub-stall (one port, by path: core.stubAnswer): `/v1` refuses every request
+// as unauthorized; `/rate-limited/v1` rate-limits the first request of each
+// pair and answers the second with the sentence; `/stall/v1` reads the first
+// request of each pair whole and never answers it (main's stall watch replaces
+// it), and answers the second. CORS preflights pass so a renderer fetch would
+// reach any of them.
 function startStubServer() {
-  const stub = { hits: 0, rateLimitedHits: 0, otherRequests: 0, server: null, port: null };
+  const stub = {
+    hits: 0,
+    rateLimitedHits: 0,
+    stallHits: 0,
+    stallArrivals: [],
+    otherRequests: 0,
+    server: null,
+    port: null,
+  };
   const cors = {
     "access-control-allow-origin": "*",
     "access-control-allow-headers": "*",
@@ -501,9 +511,23 @@ function startStubServer() {
     else stub.otherRequests += 1;
     const rateLimited = transcription && pathname.startsWith(`${core.STUB_RATE_LIMITED_PREFIX}/`);
     if (rateLimited) stub.rateLimitedHits += 1;
-    const answer = core.stubAnswer({ path: pathname, rateLimitedHit: stub.rateLimitedHits });
+    const stall = transcription && pathname.startsWith(`${core.STUB_STALL_PREFIX}/`);
+    if (stall) {
+      stub.stallHits += 1;
+      stub.stallArrivals.push({
+        at: Date.now(),
+        bytes: Number(req.headers["content-length"]) || null,
+      });
+    }
+    const answer = core.stubAnswer({
+      path: pathname,
+      rateLimitedHit: stub.rateLimitedHits,
+      stallHit: stub.stallHits,
+    });
     req.resume();
     req.on("end", () => {
+      // Read whole and never answered: the client gives up on it.
+      if (answer.silent) return;
       res.writeHead(answer.status, { ...cors, ...answer.headers });
       res.end(answer.body);
     });
@@ -651,6 +675,8 @@ function startApp({ vitePort, cdpPort, wavPath }) {
         OPENWHISPR_CHANNEL: "staging",
         // Esc stays with the user's apps while a route records.
         OPENWHISPR_NO_GLOBAL_CANCEL_HOTKEY: "1",
+        // The local stub gets a hosted endpoint's deadline and stall watch.
+        OPENWHISPR_TEST_HOSTED_STT_DEADLINE: "1",
         OW_DEBUG_CDP: String(cdpPort),
         OPENWHISPR_DEV_SERVER_PORT: String(vitePort),
       }),
@@ -875,6 +901,7 @@ async function runRoute(driver, plan, { base, wav, stub }) {
 
   const baselineId = await driver.lastHistoryId();
   const hitsBefore = stub?.hits ?? 0;
+  const stallArrivalsBefore = stub?.stallArrivals.length ?? 0;
   const logStart = logPosition();
 
   await driver.click();
@@ -898,7 +925,7 @@ async function runRoute(driver, plan, { base, wav, stub }) {
       const found = await driver.findNewRow(baselineId);
       if (found) return found;
       const state = await driver.pillState();
-      if (state === "recording" || state === "processing") idleSince = null;
+      if (core.isPillBusy(state)) idleSince = null;
       else idleSince ??= Date.now();
       endedWithoutRow = idleSince !== null && Date.now() - idleSince > ENDED_WITHOUT_ROW_MS;
       return endedWithoutRow ? { none: true } : null;
@@ -910,12 +937,23 @@ async function runRoute(driver, plan, { base, wav, stub }) {
   const errorCardText = plan.expectFailure
     ? await waitFor(() => driver.errorCardText(), { timeoutMs: 8000 })
     : null;
-  await waitFor(async () => (await driver.pillState()) !== "processing", {
+  await waitFor(async () => !core.isPillProcessing(await driver.pillState()), {
     timeoutMs: IDLE_TIMEOUT_MS,
   });
 
-  const scanned = core.scanLog(readLogSince(logStart), { routeId: plan.id });
+  const routeLog = readLogSince(logStart);
+  const scanned = core.scanLog(routeLog, { routeId: plan.id });
   const logProblems = scanned.problems;
+  // The app's own numbers for the stalled send; the stub's arrivals beside them.
+  let stall;
+  if (plan.expectStallReplacement) {
+    const arrivals = (stub?.stallArrivals || []).slice(stallArrivalsBefore);
+    stall = {
+      ...core.stallFromLog(routeLog),
+      arrivalGapMs: arrivals.length >= 2 ? arrivals[1].at - arrivals[0].at : null,
+      firstSendBytes: arrivals[0]?.bytes ?? null,
+    };
+  }
   const verdict = core.evaluateDictation(plan, {
     item: detail?.success ? detail.item : null,
     steps: detail?.steps || [],
@@ -926,6 +964,7 @@ async function runRoute(driver, plan, { base, wav, stub }) {
     logNotes: scanned.notes,
     errorCardText,
     stubHits: (stub?.hits ?? 0) - hitsBefore,
+    stall,
   });
   const steps = detail?.steps || [];
   return {
@@ -952,6 +991,7 @@ async function runRoute(driver, plan, { base, wav, stub }) {
     })),
     errorCard: errorCardText ? safe(errorCardText).slice(0, 300) : null,
     stubHits: plan.needsStub ? (stub?.hits ?? 0) - hitsBefore : undefined,
+    stall,
     logProblems: logProblems.map((entry) => safe(entry.text).slice(0, 500)),
     wallMs: Date.now() - started,
   };
@@ -1048,7 +1088,11 @@ async function main() {
     const survivors = await killTrees([...new Set(roots)]);
     if (survivors.length) log(`warning: could not stop PIDs ${survivors.join(", ")}`);
     report.leftoverProcesses = survivors;
-    if (stub?.server) await new Promise((resolve) => stub.server.close(resolve));
+    if (stub?.server) {
+      // A silent request's connection may still be open.
+      stub.server.closeAllConnections?.();
+      await new Promise((resolve) => stub.server.close(resolve));
+    }
   };
 
   const onSignal = () => {

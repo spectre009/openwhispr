@@ -5202,6 +5202,8 @@
         "median": "Median",
         "p95": "95. Perzentil",
         "slowest": "Langsamste",
+        "uploadMedian": "Upload (Median)",
+        "serverMedian": "Verarbeitung beim Anbieter (Median)",
         "busiest": "Spitzenminute",
         "busiestValue_one": "{{count}} Anfrage, {{time}}",
         "busiestValue_other": "{{count}} Anfragen, {{time}}",
@@ -5221,6 +5223,12 @@
         "none": "Keine Probleme in diesem Zeitraum.",
         "open": "Im Verlauf öffnen",
         "http": "HTTP {{status}}"
+      },
+      "stalled": {
+        "dictations_one": "{{count}} hängen gebliebenes Diktat · {{total}} insgesamt · nicht in den Antwortzeiten",
+        "dictations_other": "{{count}} hängen gebliebene Diktate · {{total}} insgesamt · nicht in den Antwortzeiten",
+        "requests_one": "{{count}} hängen gebliebene Anfrage · {{total}} insgesamt · nicht in den Antwortzeiten",
+        "requests_other": "{{count}} hängen gebliebene Anfragen · {{total}} insgesamt · nicht in den Antwortzeiten"
       },
       "features": {
         "recognition": "Diktat",
@@ -5253,6 +5261,7 @@
         "OUTPUT_TRUNCATED": "Antwort abgeschnitten",
         "OUTPUT_EMPTY": "Leere Antwort",
         "CLEANUP_OUTPUT_INVALID": "Antwort wiederholte das Transkript",
+        "STALLED": "Hängen geblieben",
         "other": "Fehlgeschlagen ({{code}})"
       },
       "connections": {
@@ -5273,6 +5282,7 @@
         "recorded": "Auf diesem Computer anhand jeder Anfrage erfasst. Das ist nicht Ihre Rechnung: Maßgeblich ist die Ihres Anbieters.",
         "estimated": "Als geschätzt markierte Zahlen stammen aus den Schritten, die der Verlauf aus der Zeit davor gespeichert hat (im Diagramm schraffiert). Diktate, die seitdem wiederholt oder erneut ausgeführt wurden, haben ihre früheren Anfragen verloren. Die Schätzung fällt daher zu niedrig aus und enthält nie Antwortzeiten.",
         "tokens": "{{withTokens}} von {{requests}} Modellanfragen haben ihre Tokens gemeldet.",
+        "responseTimes": "Antwortzeiten lassen jede Anfrage eines Diktats oder einer Antwort aus, die hängen blieb, das Zeitlimit überschritt oder keine Verbindung bekam, damit ein Netzwerkausfall nicht als Geschwindigkeit des Anbieters zählt. In diesem Zeitraum ausgelassene beantwortete Anfragen: {{leftOut}}.",
         "notCounted": "Noch nicht gezählt: {{list}}."
       }
     },

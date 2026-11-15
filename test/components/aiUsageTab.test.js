@@ -8,9 +8,11 @@ const { installSettingsDom, settle } = require("../lib/settingsDomHarness");
 // preload standing in for main's `usage-summary`: the tiles, the estimate
 // shown apart, the by-day chart (its screen-reader table, its metrics, the
 // arrow keys reading a day), the connections table's expandable rows, recent
-// problems opening their History row, the footer's honesty, the range, and a
-// reload after main records something (throttled; none while hidden). Also
-// the tab beside Your Usage with OpenWhispr Cloud off. Synthetic numbers.
+// problems opening their History row, stalled dictations counted and left out
+// of response times, upload and provider times, the footer's honesty, the
+// range, and a reload after main records something (throttled; none while
+// hidden). Also the tab beside Your Usage with OpenWhispr Cloud off.
+// Synthetic numbers.
 
 const DAY = 24 * 60 * 60 * 1000;
 const pad = (value) => String(value).padStart(2, "0");
@@ -40,6 +42,7 @@ function fixture(overrides = {}) {
       cancelled: 1,
       unknown: 0,
       medianMs: 800,
+      stalled: { operations: 0, totalMs: 0, leftOut: 0, speech: 0 },
     },
     estimated: {
       requests: 12,
@@ -96,6 +99,9 @@ function fixture(overrides = {}) {
         medianMs: 800,
         p95Ms: 1400,
         slowestMs: 2100,
+        uploadMedianMs: null,
+        serverMedianMs: null,
+        stalled: { operations: 0, totalMs: 0, leftOut: 0, speech: 0 },
         busiestMinute: { at: now - DAY, requests: 4 },
         estimated: { requests: 6, audioMs: 180000 },
       },
@@ -117,6 +123,9 @@ function fixture(overrides = {}) {
         medianMs: 1600,
         p95Ms: 2400,
         slowestMs: 2400,
+        uploadMedianMs: null,
+        serverMedianMs: null,
+        stalled: { operations: 0, totalMs: 0, leftOut: 0, speech: 0 },
         busiestMinute: { at: now - 2 * DAY, requests: 2 },
         estimated: { requests: 6, audioMs: 0 },
       },
@@ -414,6 +423,68 @@ test("Insights shows the tab beside Your Usage, also with OpenWhispr Cloud off",
   await React.act(async () => settle(100));
   assert.ok(host.querySelector("[data-ai-usage]"), "the tab renders");
   assert.deepEqual(requests, [{ range: 30 }], "loaded when it shows");
+});
+
+test("stalled dictations: counted on the Problems tile and the connection, left out of response times", async (t) => {
+  const base = fixture();
+  const stalled = { operations: 2, totalMs: 245_000, leftOut: 2, speech: 2 };
+  answer = () => ({
+    success: true,
+    summary: fixture({
+      tiles: {
+        ...base.tiles,
+        problemsByCode: { STALLED: 3, PROVIDER_TIMEOUT: 1 },
+        stalled,
+      },
+      connections: [
+        {
+          ...base.connections[0],
+          problemsByCode: { STALLED: 3, PROVIDER_TIMEOUT: 1 },
+          uploadMedianMs: 180,
+          serverMedianMs: 640,
+          stalled,
+        },
+        {
+          ...base.connections[1],
+          stalled: { operations: 1, totalMs: 12_000, leftOut: 0, speech: 0 },
+        },
+      ],
+    }),
+  });
+  const { host, act } = await mount(t);
+  const note = host.querySelector("[data-ai-usage-tile-note]");
+  assert.ok(note, "the Problems tile says how many stalled");
+  assert.equal(
+    note.textContent,
+    "2 stalled dictations · 4.1 min in total · left out of response times"
+  );
+  assert.match(host.textContent, /Stalled 3 · Timed out 1/);
+
+  const rows = [...host.querySelectorAll("[data-ai-usage-row]")];
+  await act(() => rows[0].querySelector("button[aria-expanded]").click());
+  const detail = host.querySelector(`[data-ai-usage-detail="${AZURE}"]`);
+  assert.equal(detail.querySelector("[data-ai-usage-upload-median]").textContent, "180 ms");
+  assert.equal(detail.querySelector("[data-ai-usage-server-median]").textContent, "640 ms");
+  assert.match(detail.textContent, /Median upload/);
+  assert.match(detail.textContent, /Median provider processing/);
+  assert.equal(
+    detail.querySelector("[data-ai-usage-stalled]").textContent,
+    "2 stalled dictations · 4.1 min in total · left out of response times"
+  );
+
+  // A model connection's stalled replies read as requests; unknown times aren't shown.
+  await act(() => rows[1].querySelector("button[aria-expanded]").click());
+  const copilot = host.querySelector(`[data-ai-usage-detail="${COPILOT}"]`);
+  assert.equal(
+    copilot.querySelector("[data-ai-usage-stalled]").textContent,
+    "1 stalled request · 12 sec in total · left out of response times"
+  );
+  assert.equal(copilot.querySelector("[data-ai-usage-upload-median]"), null);
+  assert.equal(copilot.querySelector("[data-ai-usage-server-median]"), null);
+
+  const footer = host.querySelector("[data-ai-usage-footer-response-times]").textContent;
+  assert.match(footer, /leave out every request of a dictation or reply that stalled/);
+  assert.match(footer, /Answered requests left out in this range: 2\./);
 });
 
 test("nothing recorded yet, and a failed read offers Retry", async (t) => {

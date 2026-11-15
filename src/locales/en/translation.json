@@ -5228,6 +5228,8 @@
         "median": "Median",
         "p95": "95th percentile",
         "slowest": "Slowest",
+        "uploadMedian": "Median upload",
+        "serverMedian": "Median provider processing",
         "busiest": "Busiest minute",
         "busiestValue_one": "{{count}} request, {{time}}",
         "busiestValue_other": "{{count}} requests, {{time}}",
@@ -5247,6 +5249,12 @@
         "none": "No problems in this range.",
         "open": "Open in History",
         "http": "HTTP {{status}}"
+      },
+      "stalled": {
+        "dictations_one": "{{count}} stalled dictation · {{total}} in total · left out of response times",
+        "dictations_other": "{{count}} stalled dictations · {{total}} in total · left out of response times",
+        "requests_one": "{{count}} stalled request · {{total}} in total · left out of response times",
+        "requests_other": "{{count}} stalled requests · {{total}} in total · left out of response times"
       },
       "features": {
         "recognition": "Dictation",
@@ -5279,6 +5287,7 @@
         "OUTPUT_TRUNCATED": "Reply cut off",
         "OUTPUT_EMPTY": "Empty reply",
         "CLEANUP_OUTPUT_INVALID": "Reply repeated the transcript",
+        "STALLED": "Stalled",
         "other": "Failed ({{code}})"
       },
       "connections": {
@@ -5299,6 +5308,7 @@
         "recorded": "Recorded on this computer from each request. This isn't your bill: your provider's is the real number.",
         "estimated": "Numbers marked as estimated come from the steps History kept from before then (hatched in the chart). Dictations retried or re-run since lost their earlier requests, so the estimate undercounts, and it never has response times.",
         "tokens": "{{withTokens}} of {{requests}} model requests reported their tokens.",
+        "responseTimes": "Response times leave out every request of a dictation or reply that stalled, timed out or couldn't connect, so a network outage doesn't count as the provider's speed. Answered requests left out in this range: {{leftOut}}.",
         "notCounted": "Not counted yet: {{list}}."
       }
     },

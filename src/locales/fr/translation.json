@@ -5209,6 +5209,8 @@
         "median": "Médiane",
         "p95": "95e centile",
         "slowest": "Le plus lent",
+        "uploadMedian": "Envoi (médiane)",
+        "serverMedian": "Traitement chez le fournisseur (médiane)",
         "busiest": "Minute la plus chargée",
         "busiestValue_one": "{{count}} requête, {{time}}",
         "busiestValue_other": "{{count}} requêtes, {{time}}",
@@ -5228,6 +5230,12 @@
         "none": "Aucun problème sur cette période.",
         "open": "Ouvrir dans l'historique",
         "http": "HTTP {{status}}"
+      },
+      "stalled": {
+        "dictations_one": "{{count}} dictée bloquée · {{total}} au total · exclue des temps de réponse",
+        "dictations_other": "{{count}} dictées bloquées · {{total}} au total · exclues des temps de réponse",
+        "requests_one": "{{count}} requête bloquée · {{total}} au total · exclue des temps de réponse",
+        "requests_other": "{{count}} requêtes bloquées · {{total}} au total · exclues des temps de réponse"
       },
       "features": {
         "recognition": "Dictée",
@@ -5260,6 +5268,7 @@
         "OUTPUT_TRUNCATED": "Réponse tronquée",
         "OUTPUT_EMPTY": "Réponse vide",
         "CLEANUP_OUTPUT_INVALID": "La réponse a répété la transcription",
+        "STALLED": "Bloquée",
         "other": "Échec ({{code}})"
       },
       "connections": {
@@ -5280,6 +5289,7 @@
         "recorded": "Enregistré sur cet ordinateur à partir de chaque requête. Ce n'est pas votre facture : celle de votre fournisseur fait foi.",
         "estimated": "Les chiffres marqués comme estimés proviennent des étapes que l'historique a conservées d'avant cette date (hachurés dans le graphique). Les dictées relancées ou réexécutées depuis ont perdu leurs requêtes précédentes : l'estimation est donc inférieure à la réalité et n'inclut jamais de temps de réponse.",
         "tokens": "{{withTokens}} requêtes aux modèles sur {{requests}} ont indiqué leurs tokens.",
+        "responseTimes": "Les temps de réponse excluent toutes les requêtes d'une dictée ou d'une réponse qui s'est bloquée, a dépassé le délai ou n'a pas pu se connecter, pour qu'une panne réseau ne compte pas comme la vitesse du fournisseur. Requêtes ayant reçu une réponse exclues sur cette période : {{leftOut}}.",
         "notCounted": "Pas encore comptés : {{list}}."
       }
     },

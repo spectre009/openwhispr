@@ -3,16 +3,25 @@ const assert = require("node:assert/strict");
 
 const {
   DICTATION_STT_PARTITION,
+  MAX_SENDS,
   TEST_HOSTED_DEADLINE_ENV,
   registerDictationTranscriptionIpc,
+  runHistoryTranscriptionRequest,
   runTranscriptionRequest,
   transcriptionRequestFrom,
   usesLocalDeadline,
 } = require("../../src/helpers/dictationTranscriptionRequest.js");
+const { createTranscriptionPools } = require("../../src/helpers/transcriptionPools.js");
+const { memoryUsageLedger } = require("./harness/usageLedgerMemory.js");
 
 // Main's live dictation request: one retry on our own deadline before any
-// answer, on a reset pool; never after an HTTP error, a started answer, a
-// cancel or a second timeout. Synthetic audio and text only.
+// answer, never after an HTTP error, a started answer, a cancel or a second
+// timeout; the pool of a send that timed out is retired and closed in the
+// background, never awaited. The stall watch (hosted endpoints, before the
+// answer's headers): an upload that stopped moving for 8 s, or a handed-off
+// body with no headers past its allowance, is aborted and replaced at once on
+// another pool, within the attempt's deadline and the send cap. Synthetic
+// audio and text only.
 
 const encoder = new TextEncoder();
 const abortError = () => new DOMException("The operation was aborted.", "AbortError");
@@ -93,7 +102,7 @@ function harness(answers, { deadlines = [40, 60], idleMs = 30, ...rest } = {}) {
   return { events, inits, deadlineCalls, run: () => runTranscriptionRequest(options) };
 }
 
-test("our deadline before any answer retries once, on a pool reset first", async () => {
+test("our deadline before any answer retries once, after the pool's reset began", async () => {
   const h = harness([(init) => silent(init.signal), () => jsonAnswer("hello there")]);
   const answer = await h.run();
   assert.deepEqual(h.events, ["fetch1", "reset", "fetch2"]);
@@ -254,7 +263,7 @@ test("a cancel during the first attempt never retries or reports", async () => {
   assert.deepEqual(h.events, ["fetch1"]);
 });
 
-test("a cancel during the retry, or while the pool resets, stays a cancel", async () => {
+test("a cancel during the retry, or as the pool resets, stays a cancel", async () => {
   const duringRetry = new AbortController();
   const retry = harness(
     [
@@ -778,4 +787,378 @@ test("retryAfterMsFrom reads seconds, milliseconds and dates, and nothing else",
   assert.equal(retryAfterMsFrom({ "retry-after": "-3" }), null);
   assert.equal(retryAfterMsFrom({}), null);
   assert.equal(retryAfterMsFrom(undefined), null);
+});
+
+// ── Stall watch: abort and replace on another pool ───────────────────────────
+
+const { fakeClock } = require("./harness/fakeClock.js");
+
+// A transport that reports upload progress as net.request does: the test sets
+// each send's progress (`upload(current, total)`) and its answer
+// (`respond(response)`); an abort rejects it, as a dead connection's would.
+function fakeTransport() {
+  const sends = [];
+  const fetch = (url, init) => {
+    const send = {
+      partition: init.partition ?? null,
+      init,
+      progress: { active: false, started: false, current: 0, total: 0 },
+      aborted: false,
+      upload(current, total) {
+        send.progress = { active: true, started: true, current, total };
+      },
+    };
+    sends.push(send);
+    init.watchUpload?.(() => send.progress);
+    return new Promise((resolve, reject) => {
+      send.respond = resolve;
+      init.signal.addEventListener(
+        "abort",
+        () => {
+          send.aborted = true;
+          reject(abortError());
+        },
+        { once: true }
+      );
+    });
+  };
+  return { fetch, sends };
+}
+
+// One request over a pool set (`ow-test-stt`, `-b`, …) on the fake transport,
+// in fake time. Closes are recorded and, unless `closesEnd`, never end.
+function stallHarness({
+  deadlines = [30_000, 45_000],
+  local = false,
+  closesEnd = false,
+  usage = null,
+  cancel = null,
+  onLog = null,
+  fetchOn = null,
+} = {}) {
+  const clock = fakeClock();
+  const transport = fakeTransport();
+  const logs = [];
+  const closes = [];
+  const log = (level) => (message, meta) => {
+    logs.push({ level, message, meta });
+    onLog?.({ level, message, meta });
+  };
+  const logger = { debug: log("debug"), info: log("info"), warn: log("warn") };
+  const pools = createTranscriptionPools({
+    base: "ow-test-stt",
+    getPool: (name) => ({
+      fetch: (url, init) =>
+        fetchOn ? fetchOn(name, url, init) : transport.fetch(url, { ...init, partition: name }),
+      closeAllConnections: () => {
+        closes.push(name);
+        return closesEnd ? Promise.resolve() : new Promise(() => {});
+      },
+    }),
+    logger,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+    now: clock.now,
+  });
+  let settledAt = null;
+  const result = runTranscriptionRequest({
+    request: request(),
+    pools,
+    local,
+    logger,
+    usage,
+    cancelSignal: cancel?.signal ?? null,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+    now: clock.now,
+    deadlineFor: ({ attempt }) => deadlines[attempt - 1],
+  }).then(
+    (value) => ((settledAt = clock.now()), { value }),
+    (error) => ((settledAt = clock.now()), { error })
+  );
+  const startedAt = clock.now();
+  return {
+    clock,
+    transport,
+    logs,
+    closes,
+    pools,
+    result,
+    elapsed: () => settledAt - startedAt,
+    stalls: () => logs.filter((entry) => entry.message === "Transcription request stalled"),
+  };
+}
+
+const speechOperation = (usage) =>
+  usage.ledger.operation({ feature: "recognition", provider: "openai", model: "whisper-1" });
+
+test("an upload that hasn't moved for 8 s is aborted and replaced at once on another pool", async () => {
+  const usage = memoryUsageLedger();
+  const h = stallHarness({ usage: speechOperation(usage) });
+  await h.clock.advance(0);
+  const [first] = h.transport.sends;
+  // Some bytes went out, then nothing more.
+  first.upload(16_000, 600_000);
+  await h.clock.advance(7_500);
+  assert.equal(h.transport.sends.length, 1, "not before 8 s without progress");
+  await h.clock.advance(1_000);
+  assert.equal(first.aborted, true);
+  assert.equal(h.transport.sends.length, 2, "the replacement went out at once");
+  assert.deepEqual(
+    h.transport.sends.map((send) => send.partition),
+    ["ow-test-stt", "ow-test-stt-b"]
+  );
+  assert.deepEqual(h.closes, ["ow-test-stt"], "the stalled pool closes in the background");
+  assert.equal(h.pools.states()["ow-test-stt"], "closing");
+
+  const second = h.transport.sends[1];
+  second.upload(600_000, 600_000);
+  await h.clock.advance(400);
+  second.respond(jsonAnswer("replaced"));
+  const { value } = await h.result;
+  assert.equal(JSON.parse(value.body).text, "replaced");
+  assert.equal(value.attempts, 2);
+
+  const [stall] = h.stalls();
+  assert.equal(stall.level, "warn");
+  assert.deepEqual(
+    [stall.meta.reason, stall.meta.uploadedBytes, stall.meta.pool, stall.meta.replacing],
+    ["no-progress", 16_000, "ow-test-stt", true]
+  );
+  assert.equal(stall.meta.elapsedMs, 8_250);
+  assert.equal(stall.meta.attempt, 1);
+  assert.ok(!JSON.stringify(h.logs).includes("test-key"), "never a header");
+
+  // The AI usage record: the stalled send and its replacement, numbered.
+  const rows = usage.list();
+  assert.deepEqual(
+    rows.map((row) => [row.attempt, row.transport, row.code ?? null]),
+    [
+      [1, "timeout", "STALLED"],
+      [2, "answered", null],
+    ]
+  );
+  assert.equal(rows[0].upload_ms ?? null, null, "its body never went out");
+  assert.equal(rows[0].headers_ms ?? null, null);
+  assert.ok(rows[1].upload_ms > 0 && rows[1].upload_ms <= rows[1].headers_ms);
+  assert.equal(rows[1].headers_ms, 650);
+});
+
+test("a slow upload that keeps moving is never replaced", async () => {
+  const h = stallHarness({ deadlines: [90_000, 135_000] });
+  await h.clock.advance(0);
+  const [send] = h.transport.sends;
+  const total = 2_560_000;
+  // 256 KB every 7 s: about 37 KB/s, 70 s for the whole body.
+  for (let sent = 256_000; sent <= total; sent += 256_000) {
+    send.upload(sent, total);
+    await h.clock.advance(7_000);
+  }
+  await h.clock.advance(2_000);
+  send.respond(jsonAnswer("slow but fine"));
+  const { value } = await h.result;
+  assert.equal(JSON.parse(value.body).text, "slow but fine");
+  assert.equal(value.attempts, 1);
+  assert.equal(h.transport.sends.length, 1);
+  assert.deepEqual(h.stalls(), []);
+  assert.deepEqual(h.closes, []);
+});
+
+test("a body handed off with no answer is replaced after 10 s + 0.25 s per audio second", async () => {
+  const h = stallHarness();
+  await h.clock.advance(0);
+  h.transport.sends[0].upload(600, 600);
+  // Handed off at the first progress read (250 ms); 2 s of audio: 10.5 s.
+  await h.clock.advance(10_600);
+  assert.equal(h.transport.sends.length, 1, "within the allowance");
+  await h.clock.advance(400);
+  assert.equal(h.transport.sends.length, 2);
+  const [stall] = h.stalls();
+  assert.deepEqual(
+    [stall.meta.reason, stall.meta.uploadedBytes, stall.meta.elapsedMs],
+    ["no-answer", 600, 10_750]
+  );
+  h.transport.sends[1].respond(jsonAnswer("second"));
+  const { value } = await h.result;
+  assert.equal(value.attempts, 2);
+  // The replacement runs on what's left of the first attempt's 30 s.
+  const answered = h.logs.find((entry) => entry.message === "Transcription request answered");
+  assert.equal(answered.meta.deadlineMs, 30_000 - 10_750);
+});
+
+test("an HTTP error answer stops everything, slow upload or not", async () => {
+  const h = stallHarness();
+  await h.clock.advance(0);
+  const [send] = h.transport.sends;
+  send.upload(300, 600);
+  await h.clock.advance(5_000);
+  send.respond(
+    new Response('{"error":"overloaded"}', {
+      status: 503,
+      headers: { "content-type": "application/json" },
+    })
+  );
+  const { value } = await h.result;
+  assert.equal(value.status, 503);
+  assert.equal(value.attempts, 1);
+  await h.clock.advance(60_000);
+  assert.equal(h.transport.sends.length, 1, "nothing more after the answer");
+  assert.deepEqual(h.closes, [], "an answer never retires its pool");
+});
+
+test("a cancel during a send, or between sends, stops everything and sends nothing more", async () => {
+  const during = new AbortController();
+  const a = stallHarness({ cancel: during });
+  await a.clock.advance(0);
+  a.transport.sends[0].upload(100, 600);
+  await a.clock.advance(3_000);
+  during.abort();
+  assert.deepEqual((await a.result).value, { cancelled: true });
+  await a.clock.advance(60_000);
+  assert.equal(a.transport.sends.length, 1);
+  assert.deepEqual(a.stalls(), [], "a cancel is never a stall");
+
+  // The cancel lands while the stalled send is being replaced.
+  const between = new AbortController();
+  const b = stallHarness({
+    cancel: between,
+    onLog: ({ message }) => {
+      if (message === "Transcription request stalled") between.abort();
+    },
+  });
+  await b.clock.advance(9_000);
+  assert.deepEqual((await b.result).value, { cancelled: true });
+  await b.clock.advance(60_000);
+  assert.equal(b.transport.sends.length, 1, "no replacement after the cancel");
+});
+
+test("local and self-hosted servers never get a stall watch", async () => {
+  const h = stallHarness({ local: true, deadlines: [60_000, 60_000] });
+  await h.clock.advance(0);
+  h.transport.sends[0].upload(100, 600);
+  await h.clock.advance(59_000);
+  assert.equal(h.transport.sends.length, 1, "no replacement however long it sits");
+  // The deadline still fires, and its one retry goes out on a fresh pool.
+  await h.clock.advance(2_000);
+  assert.equal(h.transport.sends.length, 2);
+  assert.equal(h.transport.sends[1].partition, "ow-test-stt-b");
+  assert.deepEqual(h.stalls(), []);
+});
+
+test("the send cap and the deadlines bound a request that stalls every time", async () => {
+  const usage = memoryUsageLedger();
+  const h = stallHarness({
+    deadlines: [30_000, 45_000],
+    closesEnd: true,
+    usage: speechOperation(usage),
+  });
+  await h.clock.advance(120_000);
+  const { error } = await h.result;
+  assert.equal(error.code, "PROVIDER_TIMEOUT");
+  assert.equal(h.transport.sends.length, MAX_SENDS);
+  assert.ok(h.elapsed() <= 30_000 + 45_000, `within both deadlines: ${h.elapsed()} ms`);
+  const stalls = h.stalls().map(({ meta }) => [meta.attempt, meta.replacing, meta.retrying]);
+  // Replacements while 8 s of the first deadline are left, then the timeout
+  // retry's deadline, until the cap.
+  assert.deepEqual(stalls, [
+    [1, true, true],
+    [2, true, true],
+    [3, false, true],
+    [4, true, true],
+    [5, true, true],
+    [6, true, true],
+    [7, true, true],
+    [8, false, false],
+  ]);
+  assert.equal(new Set(h.transport.sends.map((send) => send.partition)).size > 1, true);
+  assert.equal(usage.list().length, MAX_SENDS);
+  assert.ok(usage.list().every((row) => row.transport === "timeout" && row.code === "STALLED"));
+});
+
+test("a timed-out send's retry never waits for its pool's close", async () => {
+  // A transport without upload progress: only the deadline can end a send.
+  const sent = [];
+  const h = stallHarness({
+    deadlines: [20_000, 30_000],
+    fetchOn: (name, _url, init) => {
+      sent.push(name);
+      return sent.length === 1 ? silent(init.signal) : Promise.resolve(jsonAnswer("on time"));
+    },
+  });
+  await h.clock.advance(20_000);
+  const { value } = await h.result;
+  assert.equal(JSON.parse(value.body).text, "on time");
+  assert.deepEqual(sent, ["ow-test-stt", "ow-test-stt-b"]);
+  assert.deepEqual(h.closes, ["ow-test-stt"], "closing, and never awaited");
+  assert.deepEqual(h.pools.states(), { "ow-test-stt": "closing", "ow-test-stt-b": "ready" });
+  assert.equal(h.elapsed(), 20_000, "the retry went out the moment the deadline fired");
+});
+
+test("rate-limit retries keep their pool and their waits", async () => {
+  const sent = [];
+  const answers = [rateLimited({ "retry-after": "1" }), () => jsonAnswer("after the limit")];
+  const h = stallHarness({
+    fetchOn: (name) => {
+      sent.push(name);
+      return Promise.resolve(answers[sent.length - 1]());
+    },
+  });
+  await h.clock.advance(999);
+  assert.equal(sent.length, 1, "the provider's second first");
+  await h.clock.advance(1);
+  const { value } = await h.result;
+  assert.equal(value.attempts, 2);
+  assert.deepEqual(sent, ["ow-test-stt", "ow-test-stt"], "the connection answered: same pool");
+  assert.deepEqual(h.closes, []);
+});
+
+test("History's runner takes an upload's cancel into every send", async () => {
+  const cancel = new AbortController();
+  const fetched = [];
+  const pending = runHistoryTranscriptionRequest({
+    request: request(),
+    getPool: () => ({
+      fetch: (_url, init) => {
+        fetched.push(init);
+        return silent(init.signal);
+      },
+      closeAllConnections: async () => {},
+    }),
+    cancelSignal: cancel.signal,
+    logger: null,
+    env: {},
+  });
+  while (fetched.length === 0) await new Promise((resolve) => setImmediate(resolve));
+  cancel.abort();
+  assert.deepEqual(await pending, { cancelled: true });
+  assert.equal(fetched.length, 1);
+  assert.equal(fetched[0].signal.aborted, true, "the send itself was aborted");
+});
+
+test("the provider's own processing time is recorded only from its documented header", async () => {
+  const usage = memoryUsageLedger();
+  const answers = [
+    () =>
+      new Response(JSON.stringify({ text: "timed" }), {
+        status: 200,
+        headers: { "content-type": "application/json", "openai-processing-ms": "640" },
+      }),
+    () =>
+      new Response(JSON.stringify({ text: "untimed" }), {
+        status: 200,
+        headers: { "content-type": "application/json", "x-processing-ms": "999" },
+      }),
+  ];
+  for (const answer of answers) {
+    const reply = await runTranscriptionRequest({
+      request: request(),
+      fetch: async () => answer(),
+      usage: speechOperation(usage),
+    });
+    assert.equal(reply.headers["openai-processing-ms"], undefined, "it never crosses IPC");
+  }
+  const [timed, untimed] = usage.list();
+  assert.equal(timed.server_ms, 640);
+  assert.ok(Number.isInteger(timed.headers_ms));
+  assert.equal(untimed.server_ms ?? null, null, "only a documented header counts");
 });

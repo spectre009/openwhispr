@@ -54,6 +54,8 @@ const TURN_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const CLIENT_ID_PATTERN = /^[A-Za-z0-9-]{8,80}$/;
 const MAX_ATTEMPT = 1000;
 const MAX_AUDIO_MS = 24 * 60 * 60 * 1000;
+// A send's timings (upload, headers, the provider's processing): at most a day.
+const MAX_TIMING_MS = 24 * 60 * 60 * 1000;
 // Attempts begun but not finished, kept to fence their finish. A request
 // that never finishes ages out; its row stays `unknown`.
 const MAX_PENDING = 2000;
@@ -112,6 +114,9 @@ function validFinish(patch, at) {
     app_outcome: USAGE_APP_OUTCOMES.includes(patch.appOutcome) ? patch.appOutcome : null,
     model: sanitizeUsageModel(patch.model),
     audio_ms: boundedInt(patch.audioMs, MAX_AUDIO_MS),
+    upload_ms: boundedInt(patch.uploadMs, MAX_TIMING_MS),
+    headers_ms: boundedInt(patch.headersMs, MAX_TIMING_MS),
+    server_ms: boundedInt(patch.serverMs, MAX_TIMING_MS),
     ...validTokens(patch.tokens),
   };
 }
@@ -325,7 +330,16 @@ function createUsageLedger({
     return {
       id: attemptId,
       /** The provider answered (any status): 2xx is `answered`, else `failed` with its code. */
-      answered({ httpStatus = null, code = null, tokens = null, model, audioMs } = {}) {
+      answered({
+        httpStatus = null,
+        code = null,
+        tokens = null,
+        model,
+        audioMs,
+        uploadMs,
+        headersMs,
+        serverMs,
+      } = {}) {
         const failed = Number.isInteger(httpStatus) && httpStatus >= 400;
         return end({
           transport: failed ? "failed" : "answered",
@@ -334,6 +348,9 @@ function createUsageLedger({
           tokens,
           model,
           audioMs,
+          uploadMs,
+          headersMs,
+          serverMs,
         });
       },
       /** The send threw: cancelled, timed out or failed, by the error. */

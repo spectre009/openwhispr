@@ -6,6 +6,7 @@ const path = require("node:path");
 
 const handlersModulePath = require.resolve("../../src/helpers/ipcHandlers");
 const { createStepHistory } = require("../../src/helpers/stepHistory.js");
+const { netRequestOverFetch } = require("./harness/netRequestOverFetch.js");
 const originalLoad = Module._load;
 
 // Captures every ipcMain.handle registration and every net.fetch request so the
@@ -42,6 +43,8 @@ const electronStub = {
       fetches.push({ url: String(url), init });
       return fetchResponse(String(url), init);
     },
+    // Batch speech-to-text's net.request, over the pool session's fetch above.
+    request: netRequestOverFetch(),
   },
   BrowserWindow: class BrowserWindow {
     static getAllWindows() {

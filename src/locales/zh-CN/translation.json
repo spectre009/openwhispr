@@ -6708,6 +6708,8 @@
         "median": "中位数",
         "p95": "第 95 百分位",
         "slowest": "最慢",
+        "uploadMedian": "上传（中位数）",
+        "serverMedian": "服务商处理（中位数）",
         "busiest": "最繁忙的一分钟",
         "busiestValue_one": "{{count}} 个请求，{{time}}",
         "busiestValue_other": "{{count}} 个请求，{{time}}",
@@ -6727,6 +6729,12 @@
         "none": "此时间范围内没有问题。",
         "open": "在历史记录中打开",
         "http": "HTTP {{status}}"
+      },
+      "stalled": {
+        "dictations_one": "{{count}} 次听写停滞 · 共 {{total}} · 不计入响应时间",
+        "dictations_other": "{{count}} 次听写停滞 · 共 {{total}} · 不计入响应时间",
+        "requests_one": "{{count}} 个请求停滞 · 共 {{total}} · 不计入响应时间",
+        "requests_other": "{{count}} 个请求停滞 · 共 {{total}} · 不计入响应时间"
       },
       "features": {
         "recognition": "听写",
@@ -6759,6 +6767,7 @@
         "OUTPUT_TRUNCATED": "回复被截断",
         "OUTPUT_EMPTY": "空回复",
         "CLEANUP_OUTPUT_INVALID": "回复重复了转录内容",
+        "STALLED": "停滞",
         "other": "失败（{{code}}）"
       },
       "connections": {
@@ -6779,6 +6788,7 @@
         "recorded": "在这台电脑上根据每个请求记录。这不是你的账单：实际数字以提供商的账单为准。",
         "estimated": "标为估算的数据来自此前历史记录所保存的步骤（在图表中以斜线标示）。此后重试或重新运行过的听写已丢失之前的请求，因此估算值偏低，并且从不包含响应时间。",
         "tokens": "{{requests}} 个模型请求中有 {{withTokens}} 个报告了 token 数。",
+        "responseTimes": "响应时间不计入任何停滞、超时或无法连接的听写或回复的请求，以免网络中断被算作服务商的速度。本时段未计入的已响应请求：{{leftOut}} 个。",
         "notCounted": "尚未统计：{{list}}。"
       }
     },

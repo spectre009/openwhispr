@@ -5,18 +5,32 @@
 // (endpoint, headers, form fields, the audio part's name, audio bytes, length)
 // under a request id.
 //
-// - Its own connection pool (`ow-dictation-stt`), used for nothing else, so
-//   resetting it can never touch chat, cleanup or another window's requests.
+// - Its own connection pools (transcriptionPools.js: `ow-dictation-stt`, `-b`,
+//   `-c` and two spares), used for nothing else, so closing one can never
+//   touch chat, cleanup or another window's requests. Each send goes out with
+//   Electron's net.request (netRequestFetch.js), which reports how much of
+//   the body has gone out.
 // - A client deadline per attempt (transcriptionRequestDeadline.js) covering
 //   the whole exchange; a streamed (SSE) answer also times out after 15 s
 //   without data, and a terminal event completes it even if the server keeps
 //   the connection open.
-// - One retry, only when our own deadline fired before any part of the answer
-//   arrived (no body byte, no transcript event; never after an HTTP error).
-//   Over HTTP/2 an abort resets only its stream, so main awaits
-//   closeAllConnections() on the pool first: the dead connection is gone for
-//   the retry and for the next dictation. A timeout that isn't retried resets
-//   the pool too.
+// - Stall watch (hosted endpoints only, never local or self-hosted servers),
+//   before the answer's headers: a send whose upload hasn't moved for 8 s
+//   (DNS, connect and TLS included), or whose body is fully handed off with no
+//   headers after 10 s + 0.25 s per audio second, has stalled. It's aborted
+//   (never counted as a cancel), its pool retired, and a replacement goes out
+//   at once on a ready pool, within what's left of the attempt's deadline. A
+//   slow upload that keeps moving never stalls. With under 8 s of the deadline
+//   left, the stall counts as the attempt's timeout instead. After the
+//   headers nothing changes: an HTTP error is the answer, and SSE keeps its
+//   idle timer.
+// - One retry, only when our own deadline fired (or a stall came too late to
+//   replace) before any part of the answer arrived (no body byte, no
+//   transcript event; never after an HTTP error), with the retry's deadline.
+//   The pool whose send timed out is retired: closeAllConnections() fails
+//   every request in flight on it, so it's closed once its sends are over, in
+//   the background; nothing waits for it.
+// - At most 8 sends per request, whatever their reason.
 // - A rate-limited answer (429 classified PROVIDER_RATE_LIMITED, never out of
 //   credit, never a stalled error body) is sent again up to twice more, apart
 //   from the timeout retry and on the deadline budget of the attempt it
@@ -26,26 +40,31 @@
 //   the 429 is the answer. The answer says how many sends it took (`attempts`)
 //   and, for a failed status, how long the provider asked to wait
 //   (`retryAfterMs`).
-// - A cancel (the dictation window's request id, or the window going away)
-//   aborts any attempt or any wait between them; a cancelled request never
-//   retries and never reports. Cancel and timeout are told apart by which
-//   signal fired, never by the error's name.
+// - A cancel (the dictation window's request id, the window going away, or an
+//   Azure Speech upload's cancel) aborts any attempt, any wait between them
+//   and the wait for a pool; a cancelled request never retries and never
+//   reports. Cancel, timeout and stall are told apart by which watch fired,
+//   never by the error's name.
 // - Once it's over, its outcome goes to Settings › AI Connections' "Last
 //   recorded use" (connectionOutcomes.js) under the tag it came with: OK, the
 //   HTTP status's code (also when the IPC answers `success: true` around it)
 //   or the failure's; never on a cancel. A 429 that a retry got past is OK.
-// - Every send (the timeout retry and the rate-limit retries included) is one
-//   row in Insights › AI usage (usageLedger.js), written before it goes out:
-//   its transport, HTTP status and classified code, never the answer.
+// - Every send (replacements and retries included) is one row in Insights ›
+//   AI usage (usageLedger.js), written before it goes out: its transport,
+//   HTTP status and classified code (a stall is `timeout`, `STALLED`), and how
+//   long its upload and its answer's headers took and what the provider says
+//   its processing took (`openai-processing-ms`); never the answer.
 //
-// Logs carry the endpoint, attempt, deadline, elapsed time and bytes sent, and
-// for a rate limit the status and the waits: never headers, fields or the
-// answer.
+// Logs carry the endpoint, attempt, deadline, elapsed time and bytes sent, for
+// a stall its reason and the bytes uploaded, and for a rate limit the status
+// and the waits: never headers, fields or the answer.
 
 const crypto = require("crypto");
 const {
+  TRANSCRIPTION_STALL_NO_PROGRESS_MS,
   TRANSCRIPTION_STREAM_IDLE_MS,
   isLocalTranscriptionEndpoint,
+  transcriptionAnswerAllowanceMs,
   transcriptionRequestDeadlineMs,
   transcriptionRequestTimeoutError,
 } = require("./transcriptionRequestDeadline.js");
@@ -55,10 +74,15 @@ const {
   PROVIDER_ERROR_CODES,
 } = require("./providerHttpErrors");
 const { requestOutcomeOfFailure } = require("./connectionOutcomeTargets.js");
-const { usageCodeOfError, usageTransportOfError } = require("./usageLedgerShared.js");
+const {
+  USAGE_STALLED_CODE,
+  usageCodeOfError,
+  usageTransportOfError,
+} = require("./usageLedgerShared.js");
 const { ipcErrorFields } = require("./ipcErrorFields");
 const { createTranscriptionEventParser } = require("./transcriptionEventStream");
 const AgentStreamRequestRegistry = require("./agentStreamRequestRegistry");
+const { createTranscriptionPools, fixedTranscriptionPool } = require("./transcriptionPools.js");
 const {
   AZURE_SPEECH_KEY_HEADER,
   AZURE_SPEECH_PROVIDER_ID,
@@ -66,10 +90,17 @@ const {
 } = require("./azureSpeechTranscription.js");
 
 const DICTATION_STT_PARTITION = "ow-dictation-stt";
-// History's Re-transcribe: its own pool, so a live dictation's reset can't cut it.
+// History's Re-transcribe and Azure Speech uploads: their own pools, so a live
+// dictation's retirement can't cut them.
 const HISTORY_STT_PARTITION = "ow-history-stt";
-// Sends on our own deadline: the first and one retry.
+// Deadline attempts: the first and one retry after our own deadline.
 const MAX_ATTEMPTS = 2;
+// Every send of one request: replacements, the timeout retry and rate-limit retries.
+const MAX_SENDS = 8;
+// A stall with less of the attempt's deadline left counts as its timeout.
+const MIN_REPLACEMENT_WINDOW_MS = TRANSCRIPTION_STALL_NO_PROGRESS_MS;
+// How often a send's upload progress is read, before its answer's headers.
+const UPLOAD_POLL_MS = 250;
 // Rate-limited answers: up to two more sends, apart from the timeout retry.
 const MAX_RATE_LIMIT_RETRIES = 2;
 // The longest wait a provider may ask for and still get a retry.
@@ -93,6 +124,9 @@ const RESPONSE_HEADERS = [
   "retry-after",
   "retry-after-ms",
 ];
+// The provider's own processing time, where it documents a header for it
+// (OpenAI). Read for the AI usage record only; it never crosses IPC.
+const PROCESSING_MS_HEADERS = ["openai-processing-ms"];
 // A form part's boundary and headers, roughly; the allowance is in seconds.
 const MULTIPART_PART_OVERHEAD_BYTES = 160;
 
@@ -218,6 +252,17 @@ function pickHeaders(headers) {
   return picked;
 }
 
+/** The provider's reported processing time in ms, or null without a documented header. */
+function providerProcessingMs(headers) {
+  if (typeof headers?.get !== "function") return null;
+  for (const name of PROCESSING_MS_HEADERS) {
+    const value = headers.get(name);
+    if (typeof value !== "string" || !/^\d+(\.\d+)?$/.test(value.trim())) continue;
+    return Math.round(Number(value));
+  }
+  return null;
+}
+
 // Reads the body as text, chunk by chunk. `onChunk` returning true stops
 // reading (a terminal event) and releases the stream.
 async function readBody(response, onChunk) {
@@ -243,6 +288,18 @@ async function readBody(response, onChunk) {
   }
 }
 
+const NO_TIMING = Object.freeze({ uploadMs: null, headersMs: null, serverMs: null });
+
+/**
+ * One send. Resolves `{ kind, ..., timing }`: `cancelled`, `stalled` (the
+ * stall watch: `reason` `no-progress` | `no-answer`, `uploadedBytes`),
+ * `timeout` (our deadline or SSE idle), `error`, or `response`. `timing`:
+ * dispatch → body handed off (`uploadMs`, when the transport reports
+ * progress) and → the answer's headers (`headersMs`), and the provider's own
+ * processing time (`serverMs`), each null when unknown. `stallWatch`
+ * (`{ noProgressMs, noAnswerMs }`, hosted endpoints) acts only before the
+ * headers and only with a transport that calls `init.watchUpload(read)`.
+ */
 async function runAttempt({
   request,
   fetch,
@@ -251,15 +308,73 @@ async function runAttempt({
   idleMs,
   setTimer,
   clearTimer,
+  now = Date.now,
+  stallWatch = null,
+  pollMs = UPLOAD_POLL_MS,
 }) {
-  if (cancelSignal?.aborted) return { kind: "cancelled" };
+  if (cancelSignal?.aborted) return { kind: "cancelled", timing: NO_TIMING };
   const controller = new AbortController();
-  // Which of our own timers aborted the attempt, if any.
+  // Which of our own watches aborted the attempt, if any.
   let timeout = null;
+  let stall = null;
   let stage = "request";
   let answerStarted = false;
   let httpError = false;
   let idleTimer = null;
+  let pollTimer = null;
+
+  const dispatchedAt = now();
+  let readProgress = null;
+  let uploadedAt = null;
+  let headersAt = null;
+  let serverMs = null;
+  let lastCurrent = 0;
+  let lastMoveAt = dispatchedAt;
+  let uploadedBytes = 0;
+
+  const sample = (at) => {
+    let progress;
+    try {
+      progress = readProgress?.() ?? null;
+    } catch {
+      progress = null;
+    }
+    const current = Number.isFinite(progress?.current) ? progress.current : 0;
+    const total = Number.isFinite(progress?.total) ? progress.total : 0;
+    uploadedBytes = current;
+    if (total > 0 && current >= total) uploadedAt ??= at;
+    else if (current !== lastCurrent) {
+      lastCurrent = current;
+      lastMoveAt = at;
+    }
+  };
+  const poll = () => {
+    pollTimer = null;
+    if (stage !== "request" || controller.signal.aborted) return;
+    const at = now();
+    sample(at);
+    if (stallWatch && !timeout) {
+      let reason = null;
+      if (uploadedAt === null) {
+        if (at - lastMoveAt >= stallWatch.noProgressMs) reason = "no-progress";
+      } else if (at - uploadedAt >= stallWatch.noAnswerMs) {
+        reason = "no-answer";
+      }
+      if (reason) {
+        timeout = "stall";
+        stall = { reason, uploadedBytes };
+        controller.abort();
+        return;
+      }
+    }
+    pollTimer = setTimer(poll, pollMs);
+  };
+  const watchUpload = (read) => {
+    if (typeof read !== "function" || readProgress || stage !== "request") return;
+    readProgress = read;
+    lastMoveAt = now();
+    pollTimer = setTimer(poll, pollMs);
+  };
 
   const onCancel = () => controller.abort();
   cancelSignal?.addEventListener("abort", onCancel, { once: true });
@@ -274,77 +389,98 @@ async function runAttempt({
       controller.abort();
     }, idleMs);
   };
-  // Cancel wins over a timeout that fired at the same moment.
+  // Cancel wins over a timeout or a stall that fired at the same moment.
   const abortedOutcome = () => {
     if (cancelSignal?.aborted) return { kind: "cancelled", stage };
+    if (timeout === "stall") return { kind: "stalled", stage, ...stall };
     if (timeout) {
       return { kind: "timeout", timeout, stage, retryable: !answerStarted && !httpError };
     }
     return null;
   };
 
-  try {
-    const response = await fetch(request.endpoint, {
-      method: "POST",
-      headers: { ...request.headers },
-      body: buildForm(request),
-      signal: controller.signal,
-    });
-    stage = "response";
-    const status = response.status;
-    const ok = typeof response.ok === "boolean" ? response.ok : status >= 200 && status < 300;
-    const headers = pickHeaders(response.headers);
-    const statusText = typeof response.statusText === "string" ? response.statusText : "";
-    const answer = { ok, status, statusText, headers };
-
-    if (!ok) {
-      httpError = true;
-      const parts = [];
-      try {
-        await readBody(response, (chunk) => {
-          parts.push(chunk);
-        });
-      } catch (error) {
-        const aborted = abortedOutcome();
-        if (aborted?.kind === "cancelled") return aborted;
-        // The status is the answer: a stalled error body is never retried.
-        if (aborted) return { kind: "response", response: { ...answer, body: "" }, stalled: true };
-        throw error;
-      }
-      return { kind: "response", response: { ...answer, body: parts.join("") } };
-    }
-
-    if (request.stream && (headers["content-type"] || "").includes("text/event-stream")) {
-      stage = "events";
-      const parser = createTranscriptionEventParser();
-      armIdle();
-      const stopped = await readBody(response, (chunk) => {
-        armIdle();
-        const done = parser.push(chunk);
-        answerStarted = parser.started;
-        return done;
+  const exchange = async () => {
+    try {
+      const response = await fetch(request.endpoint, {
+        method: "POST",
+        headers: { ...request.headers },
+        body: buildForm(request),
+        signal: controller.signal,
+        watchUpload,
       });
-      if (!stopped) parser.end();
-      // A terminal event without EOF: release the stream the server kept open.
-      if (stopped) controller.abort();
-      return {
-        kind: "response",
-        response: { ...answer, streamed: true, text: parser.text(), stats: parser.stats() },
-      };
-    }
+      headersAt = now();
+      stage = "response";
+      if (pollTimer) clearTimer(pollTimer);
+      pollTimer = null;
+      if (readProgress) sample(headersAt);
+      const status = response.status;
+      const ok = typeof response.ok === "boolean" ? response.ok : status >= 200 && status < 300;
+      const headers = pickHeaders(response.headers);
+      serverMs = providerProcessingMs(response.headers);
+      const statusText = typeof response.statusText === "string" ? response.statusText : "";
+      const answer = { ok, status, statusText, headers };
 
-    stage = "body";
-    const parts = [];
-    await readBody(response, (chunk) => {
-      answerStarted = true;
-      parts.push(chunk);
-    });
-    return { kind: "response", response: { ...answer, body: parts.join("") } };
-  } catch (error) {
-    return abortedOutcome() ?? { kind: "error", error };
+      if (!ok) {
+        httpError = true;
+        const parts = [];
+        try {
+          await readBody(response, (chunk) => {
+            parts.push(chunk);
+          });
+        } catch (error) {
+          const aborted = abortedOutcome();
+          if (aborted?.kind === "cancelled") return aborted;
+          // The status is the answer: a stalled error body is never retried.
+          if (aborted) {
+            return { kind: "response", response: { ...answer, body: "" }, stalled: true };
+          }
+          throw error;
+        }
+        return { kind: "response", response: { ...answer, body: parts.join("") } };
+      }
+
+      if (request.stream && (headers["content-type"] || "").includes("text/event-stream")) {
+        stage = "events";
+        const parser = createTranscriptionEventParser();
+        armIdle();
+        const stopped = await readBody(response, (chunk) => {
+          armIdle();
+          const done = parser.push(chunk);
+          answerStarted = parser.started;
+          return done;
+        });
+        if (!stopped) parser.end();
+        // A terminal event without EOF: release the stream the server kept open.
+        if (stopped) controller.abort();
+        return {
+          kind: "response",
+          response: { ...answer, streamed: true, text: parser.text(), stats: parser.stats() },
+        };
+      }
+
+      stage = "body";
+      const parts = [];
+      await readBody(response, (chunk) => {
+        answerStarted = true;
+        parts.push(chunk);
+      });
+      return { kind: "response", response: { ...answer, body: parts.join("") } };
+    } catch (error) {
+      return abortedOutcome() ?? { kind: "error", error };
+    }
+  };
+
+  try {
+    const outcome = await exchange();
+    const since = (at) => (at === null ? null : Math.max(0, Math.round(at - dispatchedAt)));
+    return {
+      ...outcome,
+      timing: { uploadMs: since(uploadedAt), headersMs: since(headersAt), serverMs },
+    };
   } finally {
     clearTimer(deadlineTimer);
     if (idleTimer) clearTimer(idleTimer);
+    if (pollTimer) clearTimer(pollTimer);
     cancelSignal?.removeEventListener("abort", onCancel);
   }
 }
@@ -399,18 +535,23 @@ function waitUnlessCancelled(ms, { cancelSignal, setTimer, clearTimer }) {
 }
 
 /**
- * Sends one logical transcription request: a retry after our own deadline
- * fired before any answer (on a reset pool), and up to two more sends after a
- * rate-limited answer (after its wait). Resolves `{ cancelled: true }`, or the
- * answer `{ ok, status, statusText, headers, body }` / `{ ok, status, ...,
- * streamed: true, text }` with `attempts` (every send) and, for a failed
- * status that said how long to wait, `retryAfterMs`; rejects with a
- * classified error (a timeout is PROVIDER_TIMEOUT). `usage` (usageLedger.js's
- * `operation()`) records every send, the retries included.
+ * Sends one logical transcription request: a replacement on another pool
+ * after a stall, a retry after our own deadline fired before any answer, and
+ * up to two more sends after a rate-limited answer (after its wait); at most
+ * `maxSends` in all. `pools` is a pool set (transcriptionPools.js); without
+ * one, every send goes out on `fetch`, and `resetPool` stands for closing its
+ * connections. Resolves `{ cancelled: true }`, or the answer `{ ok, status,
+ * statusText, headers, body }` / `{ ok, status, ..., streamed: true, text }`
+ * with `attempts` (every send) and, for a failed status that said how long to
+ * wait, `retryAfterMs`; rejects with a classified error (a timeout is
+ * PROVIDER_TIMEOUT). `usage` (usageLedger.js's `operation()`) records every
+ * send. `stall` overrides the stall watch's thresholds (tests); a local
+ * endpoint never has one.
  */
 async function runTranscriptionRequest({
   request,
-  fetch,
+  fetch = null,
+  pools = null,
   resetPool = async () => {},
   cancelSignal = null,
   local = false,
@@ -422,6 +563,9 @@ async function runTranscriptionRequest({
   random = Math.random,
   deadlineFor = transcriptionRequestDeadlineMs,
   idleMs = TRANSCRIPTION_STREAM_IDLE_MS,
+  stall = null,
+  pollMs = UPLOAD_POLL_MS,
+  maxSends = MAX_SENDS,
 }) {
   const bytesSent = requestBytes(request);
   const log = (level, message, meta) => {
@@ -431,34 +575,52 @@ async function runTranscriptionRequest({
       // Logging never costs a dictation.
     }
   };
-  const resetConnections = async () => {
-    try {
-      await resetPool();
-    } catch (error) {
-      log("warn", "Transcription connection pool reset failed", { error: error?.message });
-    }
-  };
+  const sendOn = pools ?? fixedTranscriptionPool({ fetch, resetPool, logger });
+  const stallWatch = local
+    ? null
+    : {
+        noProgressMs: TRANSCRIPTION_STALL_NO_PROGRESS_MS,
+        noAnswerMs: transcriptionAnswerAllowanceMs({
+          bytesSent,
+          audioSeconds: request.audioSeconds,
+        }),
+        ...stall,
+      };
   // Failed statuses only: how long the provider asked to wait, when it said.
   const answered = (response, sends) => {
     const retryAfterMs = response.ok ? null : retryAfterMsFrom(response.headers, now());
     return { ...response, attempts: sends, ...(retryAfterMs !== null ? { retryAfterMs } : {}) };
   };
+  const timedOut = (sends, deadlineMs) =>
+    asProviderError(
+      transcriptionRequestTimeoutError({ attempt: sends, deadlineMs }),
+      request.errorContext
+    );
 
   // The deadline's attempt: 1, or 2 once our own deadline fired. A rate-limit
-  // retry keeps the budget of the attempt it repeats.
+  // retry gets a fresh budget of the attempt it repeats; a replacement after a
+  // stall only what's left of it (`windowEndsAt`).
   let attempt = 1;
+  let windowEndsAt = null;
   let rateLimitRetries = 0;
   let sends = 0;
   while (true) {
     if (cancelSignal?.aborted) return { cancelled: true };
+    const lease = await sendOn.acquire({ signal: cancelSignal });
+    if (!lease || cancelSignal?.aborted) {
+      lease?.release();
+      return { cancelled: true };
+    }
     sends += 1;
-    const deadlineMs = deadlineFor({
+    const fullDeadlineMs = deadlineFor({
       bytesSent,
       audioSeconds: request.audioSeconds,
       local,
       attempt,
     });
     const startedAt = now();
+    windowEndsAt ??= startedAt + fullDeadlineMs;
+    const deadlineMs = Math.max(1, Math.min(fullDeadlineMs, Math.round(windowEndsAt - startedAt)));
     // This send's row in the AI usage record, written before it goes out.
     let sent = null;
     try {
@@ -466,15 +628,23 @@ async function runTranscriptionRequest({
     } catch {
       sent = null;
     }
-    const outcome = await runAttempt({
-      request,
-      fetch,
-      cancelSignal,
-      deadlineMs,
-      idleMs,
-      setTimer,
-      clearTimer,
-    });
+    let outcome;
+    try {
+      outcome = await runAttempt({
+        request,
+        fetch: lease.fetch,
+        cancelSignal,
+        deadlineMs,
+        idleMs,
+        setTimer,
+        clearTimer,
+        now,
+        stallWatch,
+        pollMs,
+      });
+    } finally {
+      lease.release();
+    }
     recordSend(sent, outcome, request);
     const meta = {
       endpoint: request.endpoint,
@@ -488,24 +658,42 @@ async function runTranscriptionRequest({
       log("info", "Transcription request cancelled", { ...meta, stage: outcome.stage });
       return { cancelled: true };
     }
+    if (outcome.kind === "stalled") {
+      lease.retire();
+      const replacing = sends < maxSends && windowEndsAt - now() >= MIN_REPLACEMENT_WINDOW_MS;
+      const retrying = replacing || (attempt < MAX_ATTEMPTS && sends < maxSends);
+      log("warn", "Transcription request stalled", {
+        ...meta,
+        reason: outcome.reason,
+        uploadedBytes: outcome.uploadedBytes,
+        pool: lease.name,
+        replacing,
+        retrying,
+      });
+      if (replacing) continue;
+      if (retrying) {
+        attempt += 1;
+        windowEndsAt = null;
+        continue;
+      }
+      throw timedOut(sends, deadlineMs);
+    }
     if (outcome.kind === "timeout") {
-      const retrying = outcome.retryable && attempt < MAX_ATTEMPTS;
+      lease.retire();
+      const retrying = outcome.retryable && attempt < MAX_ATTEMPTS && sends < maxSends;
       log("warn", "Transcription request timed out", {
         ...meta,
         timeout: outcome.timeout,
         stage: outcome.stage,
+        pool: lease.name,
         retrying,
       });
-      await resetConnections();
-      if (cancelSignal?.aborted) return { cancelled: true };
       if (retrying) {
         attempt += 1;
+        windowEndsAt = null;
         continue;
       }
-      throw asProviderError(
-        transcriptionRequestTimeoutError({ attempt: sends, deadlineMs }),
-        request.errorContext
-      );
+      throw timedOut(sends, deadlineMs);
     }
     if (outcome.kind === "error") {
       log("warn", "Transcription request failed", { ...meta, error: outcome.error?.message });
@@ -513,14 +701,14 @@ async function runTranscriptionRequest({
     }
     if (outcome.stalled) {
       log("warn", "Transcription error body stalled", { ...meta, status: outcome.response.status });
-      await resetConnections();
+      lease.retire();
       return answered(outcome.response, sends);
     }
     const response = outcome.response;
     if (isRateLimitedAnswer(response, request)) {
       const retryAfterMs = retryAfterMsFrom(response.headers, now());
       let waitMs = null;
-      if (rateLimitRetries < MAX_RATE_LIMIT_RETRIES) {
+      if (rateLimitRetries < MAX_RATE_LIMIT_RETRIES && sends < maxSends) {
         if (retryAfterMs === null) {
           waitMs =
             RATE_LIMIT_BACKOFF_MS[rateLimitRetries] + Math.round(random() * RATE_LIMIT_JITTER_MS);
@@ -543,6 +731,7 @@ async function runTranscriptionRequest({
           return { cancelled: true };
         }
         rateLimitRetries += 1;
+        windowEndsAt = null;
         continue;
       }
     } else {
@@ -550,6 +739,8 @@ async function runTranscriptionRequest({
         ...meta,
         status: response.status,
         streamed: response.streamed === true,
+        uploadMs: outcome.timing.uploadMs,
+        headersMs: outcome.timing.headersMs,
       });
     }
     return answered(response, sends);
@@ -558,22 +749,27 @@ async function runTranscriptionRequest({
 
 /**
  * How one send ended, for the AI usage record: cancelled after it went out
- * (the provider may still bill it), our own deadline, a network failure, or
- * the provider's answer (its status and the code its classification gives,
- * never its body). Never throws.
+ * (the provider may still bill it), stalled and replaced (`timeout`,
+ * `STALLED`: billing unknown), our own deadline, a network failure, or the
+ * provider's answer (its status and the code its classification gives, never
+ * its body), with its timings. Never throws.
  */
 function recordSend(sent, outcome, request) {
   if (!sent) return;
   try {
+    const timing = outcome.timing ?? NO_TIMING;
     if (outcome.kind === "cancelled") {
-      sent.finish({ transport: "cancelled" });
+      sent.finish({ transport: "cancelled", ...timing });
+    } else if (outcome.kind === "stalled") {
+      sent.finish({ transport: "timeout", code: USAGE_STALLED_CODE, ...timing });
     } else if (outcome.kind === "timeout") {
-      sent.finish({ transport: "timeout", code: PROVIDER_ERROR_CODES.TIMEOUT });
+      sent.finish({ transport: "timeout", code: PROVIDER_ERROR_CODES.TIMEOUT, ...timing });
     } else if (outcome.kind === "error") {
       const classified = asProviderError(outcome.error, request.errorContext);
       sent.finish({
         transport: usageTransportOfError(classified),
         code: usageCodeOfError(classified),
+        ...timing,
       });
     } else {
       const response = outcome.response;
@@ -590,7 +786,7 @@ function recordSend(sent, outcome, request) {
           code = null;
         }
       }
-      sent.answered({ httpStatus: response.status, code });
+      sent.answered({ httpStatus: response.status, code, ...timing });
     }
   } catch {
     // The transcript matters more than its record.
@@ -652,20 +848,19 @@ function usesLocalDeadline(endpoint, { selfHosted = false, env = process.env } =
   return isLocalTranscriptionEndpoint(endpoint, { selfHosted });
 }
 
-/** Fetch on a pool, without the session's cookies. */
-function poolFetch(pool) {
-  return (url, init) => pool.fetch(url, { ...init, useSessionCookies: false });
-}
-
 /**
  * History's Re-transcribe of stored audio (and an upload to Azure Speech): the
- * same deadline and retries, on its own pool (a live dictation's reset can't
- * cut it). It has no cancel. `outcome` tags it for "Last recorded use";
+ * same deadline, stall watch and retries, on its own pools (`pools`, a set
+ * over `HISTORY_STT_PARTITION`; one is made from `getPool` when not given), so
+ * a live dictation's retirement can't cut it. `cancelSignal` is an upload's
+ * cancel (Re-transcribe has none). `outcome` tags it for "Last recorded use";
  * `usage` (usageLedger.js's `operation()`) records each send.
  */
 async function runHistoryTranscriptionRequest({
   request,
-  getPool,
+  pools = null,
+  getPool = null,
+  cancelSignal = null,
   logger,
   env = process.env,
   outcomes = null,
@@ -673,12 +868,11 @@ async function runHistoryTranscriptionRequest({
   usage = null,
 }) {
   const tag = outcomeTagFrom(outcome, Date.now());
-  const pool = getPool(HISTORY_STT_PARTITION);
   try {
     const result = await runTranscriptionRequest({
       request,
-      fetch: poolFetch(pool),
-      resetPool: () => pool.closeAllConnections(),
+      pools: pools ?? createTranscriptionPools({ base: HISTORY_STT_PARTITION, getPool, logger }),
+      cancelSignal,
       local: usesLocalDeadline(request.endpoint, { selfHosted: request.selfHosted, env }),
       logger,
       usage,
@@ -725,9 +919,11 @@ function dictationUsageOperation(usage, payload, request, tag) {
 /**
  * Main's handlers: `dictation-transcription-request` (the request, with the
  * window's request id and its "Last recorded use" tag) and
- * `dictation-transcription-cancel` (that id). `getPool(partition)` returns an
- * Electron session; `outcomes` is connectionOutcomes.js's recorder, `usage`
- * usageLedger.js's collector.
+ * `dictation-transcription-cancel` (that id). `getPool(partition)` returns a
+ * pool (`{ fetch, closeAllConnections }`: netRequestFetch.js's
+ * `netRequestPool` over the partition's session), taken through one pool set
+ * over `DICTATION_STT_PARTITION`; `outcomes` is connectionOutcomes.js's
+ * recorder, `usage` usageLedger.js's collector.
  */
 function registerDictationTranscriptionIpc({
   ipcMain,
@@ -738,6 +934,7 @@ function registerDictationTranscriptionIpc({
   usage = null,
 }) {
   const requests = new AgentStreamRequestRegistry();
+  const pools = createTranscriptionPools({ base: DICTATION_STT_PARTITION, getPool, logger });
 
   ipcMain.handle("dictation-transcription-request", async (event, payload) => {
     const startedAt = Date.now();
@@ -758,11 +955,9 @@ function registerDictationTranscriptionIpc({
     const cancelSenderRequests = () => requests.cancelSender(senderId);
     sender.once("destroyed", cancelSenderRequests);
     try {
-      const pool = getPool(DICTATION_STT_PARTITION);
       const result = await runTranscriptionRequest({
         request,
-        fetch: poolFetch(pool),
-        resetPool: () => pool.closeAllConnections(),
+        pools,
         cancelSignal: controller.signal,
         local: usesLocalDeadline(request.endpoint, { selfHosted: request.selfHosted, env }),
         logger,
@@ -792,7 +987,9 @@ module.exports = {
   MAX_ATTEMPTS,
   MAX_RATE_LIMIT_RETRIES,
   MAX_RATE_LIMIT_WAIT_MS,
+  MAX_SENDS,
   TEST_HOSTED_DEADLINE_ENV,
+  UPLOAD_POLL_MS,
   recordTranscriptionOutcome,
   registerDictationTranscriptionIpc,
   retryAfterMsFrom,

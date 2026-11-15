@@ -6786,6 +6786,8 @@
         "median": "Mediana",
         "p95": "Percentil 95",
         "slowest": "Mais lenta",
+        "uploadMedian": "Envio (mediana)",
+        "serverMedian": "Processamento do provedor (mediana)",
         "busiest": "Minuto mais movimentado",
         "busiestValue_one": "{{count}} solicitação, {{time}}",
         "busiestValue_other": "{{count}} solicitações, {{time}}",
@@ -6805,6 +6807,12 @@
         "none": "Nenhum problema neste período.",
         "open": "Abrir no histórico",
         "http": "HTTP {{status}}"
+      },
+      "stalled": {
+        "dictations_one": "{{count}} ditado travado · {{total}} no total · fora dos tempos de resposta",
+        "dictations_other": "{{count}} ditados travados · {{total}} no total · fora dos tempos de resposta",
+        "requests_one": "{{count}} solicitação travada · {{total}} no total · fora dos tempos de resposta",
+        "requests_other": "{{count}} solicitações travadas · {{total}} no total · fora dos tempos de resposta"
       },
       "features": {
         "recognition": "Ditado",
@@ -6837,6 +6845,7 @@
         "OUTPUT_TRUNCATED": "Resposta cortada",
         "OUTPUT_EMPTY": "Resposta vazia",
         "CLEANUP_OUTPUT_INVALID": "A resposta repetiu a transcrição",
+        "STALLED": "Travada",
         "other": "Falhou ({{code}})"
       },
       "connections": {
@@ -6857,6 +6866,7 @@
         "recorded": "Registrado neste computador a partir de cada solicitação. Isto não é sua fatura: o número real é o do seu provedor.",
         "estimated": "Os números marcados como estimados vêm das etapas que o histórico guardou de antes disso (hachurados no gráfico). Ditados repetidos ou executados novamente desde então perderam suas solicitações anteriores, então a estimativa fica abaixo do real e nunca inclui tempos de resposta.",
         "tokens": "{{withTokens}} de {{requests}} solicitações aos modelos informaram seus tokens.",
+        "responseTimes": "Os tempos de resposta deixam de fora todas as solicitações de um ditado ou resposta que travou, esgotou o tempo ou não conseguiu se conectar, para que uma queda de rede não conte como a velocidade do provedor. Solicitações respondidas deixadas de fora neste período: {{leftOut}}.",
         "notCounted": "Ainda não contabilizados: {{list}}."
       }
     },
