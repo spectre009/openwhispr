@@ -20,12 +20,40 @@ import { useCopyFeedback } from "../../hooks/useCopyFeedback";
 import { DictationErrorCard } from "../dictation/DictationErrorCard";
 import { ToastCard } from "./ToastCard";
 import { TechnicalErrorDetails } from "./TechnicalErrorDetails";
+import { canShowRepeatOnce, isSameToast } from "./toastDuplicates";
+import { effectiveToastDuration, readNotificationDuration } from "../../utils/notificationDuration";
+import logger from "../../utils/logger";
+
+// How a toast went: its time ran out, its close button, an action that closes
+// it, its caller dismissed it, or a newer dictation error replaced it.
+type ToastEnd = "timeout" | "closed" | "action" | "dismissed" | "replaced";
 
 interface ToastState extends ToastProps {
   id: string;
   isExiting?: boolean;
   createdAt: number;
+  /** When it first showed; `createdAt` moves when a repeat starts its time again. */
+  shownAt: number;
+  /** How many repeats it stood for. */
+  repeats: number;
+  /** Bumped when a repeat starts its time again: the card remounts with a fresh timer and bar. */
+  runs: number;
 }
+
+// Counts, kinds and reasons only: a toast's text can be dictated or dictionary words.
+const logToastEnd = (item: ToastState, how: ToastEnd) => {
+  logger.debug(
+    "Toast closed",
+    {
+      kind: item.kind ?? null,
+      presentation: item.presentation ?? "standard",
+      how,
+      shownMs: Date.now() - item.shownAt,
+      ...(item.repeats > 0 ? { repeats: item.repeats } : {}),
+    },
+    "toast"
+  );
+};
 
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = React.useState<ToastState[]>([]);
@@ -61,8 +89,10 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const startExitAnimation = React.useCallback(
-    (id: string) => {
-      settle(toastsRef.current.find((item) => item.id === id));
+    (id: string, how: ToastEnd) => {
+      const item = toastsRef.current.find((entry) => entry.id === id);
+      if (item && !settledRef.current.has(id)) logToastEnd(item, how);
+      settle(item);
       setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, isExiting: true } : t)));
       setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -74,25 +104,91 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const toast = React.useCallback(
     (props: Omit<ToastProps, "id">): string => {
-      const id = Math.random().toString(36).substring(2, 11);
+      const now = Date.now();
       const presentation = resolveToastPresentation({
         presentation: props.presentation,
         variant: props.variant,
         isDictationPanel: isDictationPanelWindow(),
       });
-      const duration =
+      const requested =
         props.duration ??
         (presentation === "dictation-error"
           ? getDictationErrorDuration(props.title, props.description)
           : props.variant === "destructive"
             ? 6000
             : 3500);
+      const setting = readNotificationDuration();
+      const duration = effectiveToastDuration({
+        duration: requested,
+        presentation,
+        hasActions: (props.actions?.length ?? 0) > 0,
+        setting,
+      });
+
+      // The same toast again while it's on screen is a bug somewhere (two
+      // events for one thing), so it's always a warning. When nothing is lost
+      // by it, the one showing stands for both and starts its time again.
+      if (presentation !== "dictation-error") {
+        const next = { ...props, presentation, duration };
+        const twin = toastsRef.current.find(
+          (item) =>
+            !item.isExiting && item.presentation !== "dictation-error" && isSameToast(item, next)
+        );
+        if (twin) {
+          const showOnce = canShowRepeatOnce(twin, next);
+          const running = Boolean(timersRef.current[twin.id]);
+          logger.warn(
+            "Duplicate toast",
+            {
+              kind: props.kind ?? null,
+              presentation,
+              variant: props.variant ?? "default",
+              sinceMs: now - twin.shownAt,
+              repeats: twin.repeats + 1,
+              shownOnce: showOnce,
+            },
+            "toast"
+          );
+          if (showOnce) {
+            const restarted = { ...twin, repeats: twin.repeats + 1 };
+            // A paused one (hovered or focused) stays paused: its card keeps
+            // the pause, and resumes it when the pointer or focus leaves.
+            if (running && twin.duration && twin.duration > 0) {
+              clearTimer(twin.id);
+              timersRef.current[twin.id] = setTimeout(
+                () => startExitAnimation(twin.id, "timeout"),
+                twin.duration
+              );
+              restarted.createdAt = now;
+              restarted.runs = twin.runs + 1;
+            }
+            setToasts((prev) => prev.map((item) => (item.id === twin.id ? restarted : item)));
+            toastsRef.current = toastsRef.current.map((item) =>
+              item.id === twin.id ? restarted : item
+            );
+            // The repeat never showed: it went at once.
+            for (const listener of [props.onSettled, props.onRemoved]) {
+              try {
+                listener?.();
+              } catch {
+                // Its listener's failure doesn't matter to the toast showing.
+              }
+            }
+            return twin.id;
+          }
+        }
+      }
+
+      const id = Math.random().toString(36).substring(2, 11);
       const newToast: ToastState = {
         ...props,
         presentation,
         duration,
         id,
-        createdAt: Date.now(),
+        createdAt: now,
+        shownAt: now,
+        repeats: 0,
+        runs: 0,
       };
 
       if (presentation === "dictation-error") {
@@ -101,6 +197,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         for (const item of toastsRef.current) {
           if (item.presentation !== "dictation-error") continue;
           clearTimer(item.id);
+          if (!settledRef.current.has(item.id)) logToastEnd(item, "replaced");
           settle(item);
           settledRef.current.delete(item.id);
         }
@@ -123,10 +220,24 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       if (duration > 0) {
         const timer = setTimeout(() => {
-          startExitAnimation(id);
+          startExitAnimation(id, "timeout");
         }, duration);
         timersRef.current[id] = timer;
       }
+
+      logger.debug(
+        "Toast shown",
+        {
+          kind: props.kind ?? null,
+          presentation,
+          variant: props.variant ?? "default",
+          durationMs: duration,
+          ...(duration !== requested ? { requestedMs: requested, setting } : {}),
+          actions: props.actions?.length ?? 0,
+          onScreen: toastsRef.current.filter((item) => !item.isExiting).length,
+        },
+        "toast"
+      );
 
       return id;
     },
@@ -138,8 +249,16 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       for (const item of toastsRef.current) {
         if (item.presentation !== presentation) continue;
         clearTimer(item.id);
-        startExitAnimation(item.id);
+        startExitAnimation(item.id, "dismissed");
       }
+    },
+    [clearTimer, startExitAnimation]
+  );
+
+  const closeToast = React.useCallback(
+    (id: string, how: ToastEnd) => {
+      clearTimer(id);
+      startExitAnimation(id, how);
     },
     [clearTimer, startExitAnimation]
   );
@@ -147,17 +266,13 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const dismiss = React.useCallback(
     (id?: string) => {
       if (id) {
-        clearTimer(id);
-        startExitAnimation(id);
+        closeToast(id, "dismissed");
       } else {
         const lastToast = toasts[toasts.length - 1];
-        if (lastToast) {
-          clearTimer(lastToast.id);
-          startExitAnimation(lastToast.id);
-        }
+        if (lastToast) closeToast(lastToast.id, "dismissed");
       }
     },
-    [toasts, clearTimer, startExitAnimation]
+    [toasts, closeToast]
   );
 
   const pauseTimer = React.useCallback(
@@ -171,7 +286,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     (id: string, remainingTime: number) => {
       if (remainingTime > 0) {
         const timer = setTimeout(() => {
-          startExitAnimation(id);
+          startExitAnimation(id, "timeout");
         }, remainingTime);
         timersRef.current[id] = timer;
       }
@@ -203,7 +318,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       {children}
       <ToastViewport
         toasts={toasts}
-        onDismiss={dismiss}
+        onDismiss={closeToast}
         onPauseTimer={pauseTimer}
         onResumeTimer={resumeTimer}
       />
@@ -213,7 +328,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
 const ToastViewport: React.FC<{
   toasts: ToastState[];
-  onDismiss: (id: string) => void;
+  onDismiss: (id: string, how: ToastEnd) => void;
   onPauseTimer: (id: string) => void;
   onResumeTimer: (id: string, remainingTime: number) => void;
 }> = ({ toasts, onDismiss, onPauseTimer, onResumeTimer }) => {
@@ -251,13 +366,13 @@ const ToastViewport: React.FC<{
     >
       {toasts.map((toast) => (
         <Toast
-          key={toast.id}
+          key={`${toast.id}:${toast.runs}`}
           {...toast}
-          onClose={() => {
+          onClose={(how: "closed" | "action" = "closed") => {
             try {
               toast.onClose?.();
             } finally {
-              onDismiss(toast.id);
+              onDismiss(toast.id, how);
             }
           }}
           onPauseTimer={() => onPauseTimer(toast.id)}
@@ -270,7 +385,7 @@ const ToastViewport: React.FC<{
 
 const Toast: React.FC<
   ToastState & {
-    onClose?: () => void;
+    onClose?: (how?: "closed" | "action") => void;
     onPauseTimer: () => void;
     onResumeTimer: (remaining: number) => void;
   }
@@ -318,9 +433,10 @@ const Toast: React.FC<
   }, [errorSurfaceReady, presentation]);
 
   const handleStructuredAction = (structuredAction: ToastActionConfig) => {
-    if (structuredAction.dismissOnClick !== false) onClose?.();
+    if (structuredAction.dismissOnClick !== false) onClose?.("action");
     return structuredAction.onClick();
   };
+  const closeButton = onClose ? () => onClose("closed") : undefined;
 
   const handleErrorHeightChange = React.useCallback(async (height: number) => {
     try {
@@ -332,8 +448,15 @@ const Toast: React.FC<
     }
   }, []);
 
-  const handleMouseEnter = () => {
-    if (pausedAtRef.current !== null || duration <= 0) return;
+  // The pointer over it or keyboard focus in it each hold its time; it runs
+  // again only once neither does.
+  const pauseReasonsRef = React.useRef(new Set<"hover" | "focus">());
+
+  const pause = (reason: "hover" | "focus") => {
+    const reasons = pauseReasonsRef.current;
+    const wasRunning = reasons.size === 0;
+    reasons.add(reason);
+    if (!wasRunning || pausedAtRef.current !== null || duration <= 0) return;
     const now = Date.now();
     remainingDurationRef.current = Math.max(
       0,
@@ -344,7 +467,9 @@ const Toast: React.FC<
     onPauseTimer();
   };
 
-  const handleMouseLeave = () => {
+  const resume = (reason: "hover" | "focus") => {
+    const reasons = pauseReasonsRef.current;
+    if (!reasons.delete(reason) || reasons.size > 0) return;
     if (pausedAtRef.current !== null && duration > 0) {
       const remaining = Math.max(remainingDurationRef.current, 500);
       timerStartedAtRef.current = Date.now();
@@ -352,6 +477,14 @@ const Toast: React.FC<
       onResumeTimer(remaining);
     }
     pausedAtRef.current = null;
+  };
+
+  const handleMouseEnter = () => pause("hover");
+  const handleMouseLeave = () => resume("hover");
+  const handleFocus = () => pause("focus");
+  const handleBlur = (event: React.FocusEvent<HTMLDivElement>) => {
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+    resume("focus");
   };
 
   // Structured actions or a recovery command come with a classified error whose
@@ -368,12 +501,14 @@ const Toast: React.FC<
         )}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
       >
         <DictationErrorCard
           title={title}
           description={description}
           descriptionHotkey={descriptionHotkey}
-          onDismiss={dismissible ? onClose : undefined}
+          onDismiss={dismissible ? closeButton : undefined}
           actions={actions ?? []}
           onAction={handleStructuredAction}
           role={isDestructive ? "alert" : "status"}
@@ -398,6 +533,8 @@ const Toast: React.FC<
       )}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
+      onFocus={handleFocus}
+      onBlur={handleBlur}
     >
       <ToastCard
         title={title}
@@ -405,7 +542,7 @@ const Toast: React.FC<
         descriptionHotkey={descriptionHotkey}
         role={isDestructive ? "alert" : "status"}
         tone={isDestructive ? "error" : variant === "success" ? "success" : undefined}
-        onDismiss={onClose}
+        onDismiss={closeButton}
         actions={actions ?? []}
         onAction={handleStructuredAction}
         progressDuration={!isExiting ? duration : 0}

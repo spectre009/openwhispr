@@ -476,6 +476,24 @@ export const SETTINGS_SEARCH_DESCRIPTORS: readonly SettingDescriptor[] = [
       aliases: ["calendar", "reminder", "upcoming meeting"],
     }
   ),
+  row(
+    "preferences.notifications.duration",
+    NOTIFICATIONS,
+    "settingsPage.general.notifications.duration",
+    {
+      descriptionKey: "settingsPage.general.notifications.durationDescription",
+      groupKey: "settingsPage.general.notifications.title",
+      aliases: [
+        "toast duration",
+        "how long",
+        "stay on screen",
+        "keep notifications",
+        "disappear",
+        "fade",
+        "timeout",
+      ],
+    }
+  ),
   row("dictation.output.autoPaste", OUTPUT, "settingsPage.general.clipboard.autoPaste", {
     descriptionKey: "settingsPage.general.clipboard.autoPasteDescription",
     groupKey: "settingsPage.general.clipboard.title",

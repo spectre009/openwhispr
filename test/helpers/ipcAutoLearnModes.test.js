@@ -131,6 +131,7 @@ function freshTarget() {
         "_stopAutoLearn",
         "_dictionaryOwnerMaybeChanged",
         "_processCorrections",
+        "_suggestedFromPaste",
         "_suggestCorrections",
         "_recordCorrectionEvidence",
         "_withoutGlossaryWords",
@@ -350,4 +351,46 @@ test("an owner change or clearing History drops the paste being watched", async 
   target.databaseManager.clearTranscriptions = () => ({ success: true, cleared: 1, ids: [1] });
   await handlers.get("db-clear-transcriptions")({});
   assert.equal(target._autoLearnPasteContext, null);
+});
+
+// Every pause in an edit compares the whole field with the paste again. The
+// word a first pause suggested was suggested again by each later one: another
+// toast, another count and another evidence row for the same dictation.
+test("Suggest: later pauses in the same edit don't suggest a word again", async (t) => {
+  const { run, sync, paste, edit, db } = reset(t);
+  sync("suggest");
+  await paste("Please ask Kerry and Jon about the release.");
+  run(500);
+  edit("Please ask Kerry and Jon about the release.", "Please ask Kiri and Jon about the release.");
+  run();
+  edit("Please ask Kerry and Jon about the release.", "Please ask Kiri and Jon about the release!");
+  run();
+  edit(
+    "Please ask Kerry and Jon about the release.",
+    "Please ask Kiri and Joan about the release!"
+  );
+  run();
+  assert.deepEqual(db.suggested, [["Kiri"], ["Joan"]], "each word once; a new word still counts");
+  assert.deepEqual(
+    db.evidence.map((row) => row.word),
+    ["Kiri", "Joan"]
+  );
+  assert.deepEqual(
+    broadcasts.filter((b) => b.channel === "corrections-suggested").map((b) => b.payload),
+    [[{ id: 1, word: "Kiri" }], [{ id: 1, word: "Joan" }]]
+  );
+});
+
+test("Suggest: a new paste of the same text is another dictation", async (t) => {
+  const { run, sync, paste, edit, db } = reset(t);
+  sync("suggest");
+  await paste(PASTED);
+  run(500);
+  edit(PASTED, EDITED);
+  run();
+  await paste(PASTED);
+  run(500);
+  edit(PASTED, EDITED);
+  run();
+  assert.deepEqual(db.suggested, [["Kiri"], ["Kiri"]]);
 });

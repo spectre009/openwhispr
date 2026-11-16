@@ -2996,7 +2996,12 @@
         "meetingDetection": "Rilevamento riunioni",
         "meetingDetectionDescription": "Avvisa quando viene rilevata una riunione per avviare la registrazione",
         "calendarReminders": "Promemoria calendario",
-        "calendarRemindersDescription": "Avvisa quando una riunione programmata sta per iniziare"
+        "calendarRemindersDescription": "Avvisa quando una riunione programmata sta per iniziare",
+        "duration": "Mantieni le notifiche sullo schermo",
+        "durationDescription": "Per quanto restano i pop-up, come i suggerimenti per il dizionario, prima di scomparire. Puntarne uno con il mouse lo trattiene. «Finché non le chiudo» mantiene quelli con pulsanti; gli altri restano il doppio. Le schede di errore dell’icona mobile non cambiano.",
+        "durationNormal": "Normale",
+        "durationLonger": "Il doppio del tempo",
+        "durationUntilClosed": "Finché non le chiudo"
       },
       "clipboard": {
         "title": "Appunti",

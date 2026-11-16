@@ -32,6 +32,11 @@ import type {
 import { normalizeRecordingQuality } from "../utils/recordingQuality.js";
 import { normalizeQuietEmptyDictationSeconds } from "../utils/emptyDictation.js";
 import {
+  NOTIFICATION_DURATION_KEY,
+  normalizeNotificationDuration,
+  type NotificationDuration,
+} from "../utils/notificationDuration";
+import {
   normalizeFloatingIconDisplay,
   normalizePanelPosition,
 } from "../helpers/floatingIconPlacement";
@@ -1358,6 +1363,8 @@ export interface SettingsState
   notificationsEnabled: boolean;
   notifyMeetingDetection: boolean;
   notifyCalendarReminders: boolean;
+  /** "Keep notifications on screen" (Settings › App & Controls › Notifications). */
+  notificationDuration: NotificationDuration;
   autoUpdatesEnabled: boolean;
   gcalPrimaryOnly: boolean;
   mcalPrimaryOnly: boolean;
@@ -1759,6 +1766,7 @@ export interface SettingsState
   setNotificationsEnabled: (value: boolean) => void;
   setNotifyMeetingDetection: (value: boolean) => void;
   setNotifyCalendarReminders: (value: boolean) => void;
+  setNotificationDuration: (value: NotificationDuration) => void;
   setAutoUpdatesEnabled: (enabled: boolean) => void;
   setGcalPrimaryOnly: (value: boolean) => void;
   setMcalPrimaryOnly: (value: boolean) => void;
@@ -2283,6 +2291,9 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   notificationsEnabled: readBoolean("notificationsEnabled", true),
   notifyMeetingDetection: readBoolean("notifyMeetingDetection", true),
   notifyCalendarReminders: readBoolean("notifyCalendarReminders", true),
+  notificationDuration: normalizeNotificationDuration(
+    readString(NOTIFICATION_DURATION_KEY, "normal")
+  ),
   autoUpdatesEnabled: readBoolean("autoUpdatesEnabled", true),
   ...(() => {
     let accounts: CalendarAccount[] = [];
@@ -3281,6 +3292,13 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   setNotificationsEnabled: createBooleanSetter("notificationsEnabled"),
   setNotifyMeetingDetection: createBooleanSetter("notifyMeetingDetection"),
   setNotifyCalendarReminders: createBooleanSetter("notifyCalendarReminders"),
+  // Read by every window's toasts when they show (Toast.tsx).
+  setNotificationDuration: (value: NotificationDuration) => {
+    const next = normalizeNotificationDuration(value);
+    if (get().notificationDuration === next) return;
+    if (isBrowser) localStorage.setItem(NOTIFICATION_DURATION_KEY, next);
+    set({ notificationDuration: next });
+  },
   setAutoUpdatesEnabled: (enabled: boolean) => {
     if (isBrowser) localStorage.setItem("autoUpdatesEnabled", String(enabled));
     set({ autoUpdatesEnabled: enabled });
@@ -5243,6 +5261,8 @@ export async function initializeSettings(): Promise<void> {
       value = normalizeDictionaryHintOrder(newValue);
     } else if (key === "quietEmptyDictationSeconds") {
       value = normalizeQuietEmptyDictationSeconds(newValue);
+    } else if (key === NOTIFICATION_DURATION_KEY) {
+      value = normalizeNotificationDuration(newValue);
     } else if (key === "customConnection") {
       value = parseCustomConnection(newValue);
     } else {

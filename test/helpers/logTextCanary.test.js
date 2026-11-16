@@ -142,6 +142,7 @@ const target = {
   _withoutGlossaryWords: (words) => words,
   _autoLearnArmed: Handlers.prototype._autoLearnArmed,
   _processCorrections: Handlers.prototype._processCorrections,
+  _suggestedFromPaste: Handlers.prototype._suggestedFromPaste,
   _suggestCorrections: Handlers.prototype._suggestCorrections,
   _recordCorrectionEvidence: Handlers.prototype._recordCorrectionEvidence,
 };

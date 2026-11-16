@@ -2996,7 +2996,12 @@
         "meetingDetection": "会議の検出",
         "meetingDetectionDescription": "会議が検出されたときに通知して録音を開始できるようにする",
         "calendarReminders": "カレンダーリマインダー",
-        "calendarRemindersDescription": "予定された会議がまもなく始まるときに通知する"
+        "calendarRemindersDescription": "予定された会議がまもなく始まるときに通知する",
+        "duration": "通知の表示時間",
+        "durationDescription": "辞書への追加候補などのポップアップが消えるまでの時間です。ポインターを重ねている間は消えません。「閉じるまで表示」では、ボタンのある通知は閉じるまで残り、それ以外は2倍の時間表示されます。フローティングアイコンのエラーカードには影響しません。",
+        "durationNormal": "標準",
+        "durationLonger": "2倍の長さ",
+        "durationUntilClosed": "閉じるまで表示"
       },
       "clipboard": {
         "title": "クリップボード",

@@ -3753,7 +3753,12 @@
         "meetingDetection": "Détection de réunion",
         "meetingDetectionDescription": "Prévenir quand une réunion est détectée pour lancer l'enregistrement",
         "calendarReminders": "Rappels de calendrier",
-        "calendarRemindersDescription": "Prévenir quand une réunion planifiée va commencer"
+        "calendarRemindersDescription": "Prévenir quand une réunion planifiée va commencer",
+        "duration": "Garder les notifications à l’écran",
+        "durationDescription": "Durée d’affichage des fenêtres contextuelles, comme les suggestions pour le dictionnaire, avant qu’elles ne s’effacent. Pointer l’une d’elles la retient. « Jusqu’à ce que je les ferme » garde celles qui ont des boutons ; les autres restent deux fois plus longtemps. Les cartes d’erreur de l’icône flottante ne changent pas.",
+        "durationNormal": "Normal",
+        "durationLonger": "Deux fois plus longtemps",
+        "durationUntilClosed": "Jusqu’à ce que je les ferme"
       },
       "clipboard": {
         "title": "Presse-papiers",

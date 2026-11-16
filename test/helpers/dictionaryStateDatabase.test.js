@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 
 // Loads DatabaseManager behind the shared electron stub first.
-const { createDb } = require("./harness/db.js");
+const { createDb, reopenDb } = require("./harness/db.js");
 const DatabaseManager = require("../../src/helpers/database.js");
 const { createStepHistory, createStepRunRegistry } = require("../../src/helpers/stepHistory.js");
 const {
@@ -218,12 +218,14 @@ test("evidence: tied to this owner's dictation of the pasted text, at most 5 per
   assert.equal(db.findEvidenceTranscription("account:a", "Ask CLAUDE web.", now), null);
   void failed;
 
+  const others = Array.from({ length: 6 }, (_, i) => dictate(`ask scout ${i}`, `Ask scout ${i}.`));
+  const dictations = [id, ...others];
   for (let i = 0; i < 7; i += 1) {
     assert.equal(
       db.addDictionaryWordEvidence({
         word: "Scout Web",
         owner: "account:a",
-        transcriptionId: id,
+        transcriptionId: dictations[i],
         replaced: `CLAUDE web ${i}`,
         app: "github.exe",
         now: `2026-10-30T10:00:0${i}.000Z`,
@@ -231,6 +233,19 @@ test("evidence: tied to this owner's dictation of the pasted text, at most 5 per
       true
     );
   }
+  // One dictation is one piece of evidence, however often it was corrected.
+  assert.equal(
+    db.addDictionaryWordEvidence({
+      word: "Scout Web",
+      owner: "account:a",
+      transcriptionId: dictations[6],
+      replaced: "CLAUDE web again",
+      app: "github.exe",
+      now: "2026-10-30T10:00:09.000Z",
+    }),
+    true,
+    "already on record"
+  );
   db.addDictionaryWordEvidence({
     word: "Scout Web",
     owner: "account:b",
@@ -242,6 +257,7 @@ test("evidence: tied to this owner's dictation of the pasted text, at most 5 per
   assert.equal(mine.length, 5, "the oldest go");
   assert.equal(mine[0].replaced, "CLAUDE web 6");
   assert.equal(mine[0].app, "github.exe");
+  assert.equal(mine.filter((row) => row.transcription_id === dictations[6]).length, 1);
   const theirs = db.getDictionaryWordEvidence("account:b");
   assert.equal(theirs.length, 1, "read only for its owner");
   assert.equal(theirs[0].replaced.length, 200, "capped");
@@ -328,6 +344,95 @@ test("evidence survives accepting the suggestion", (t) => {
   assert.equal(db.getDictionaryWordEvidence("account:a", ["scout web"]).length, 1);
 });
 
+// Before auto-learn remembered what each paste had suggested, every pause in
+// an edit suggested the same word again: an evidence row for the same
+// dictation and one more on the count each time. The next launch removes the
+// extra rows and lowers a waiting suggestion's count by the extras recorded
+// since it was (re)opened, once.
+test("a launch repairs suggestions repeated within one edit", (t) => {
+  const ctx = setup(t);
+  if (!ctx) return;
+  const { db, dictate } = ctx;
+  const first = dictate("one", "One.");
+  const second = dictate("two", "Two.");
+  const suggestion = db.db.prepare(
+    `INSERT INTO dictionary_suggestions (word, word_key, times, status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)`
+  );
+  const evidence = db.db.prepare(
+    `INSERT INTO dictionary_word_evidence (word_key, owner, transcription_id, replaced, app, created_at)
+     VALUES (?, ?, ?, 'x', 'ms-teams.exe', ?)`
+  );
+  const at = (s) => `2026-11-16T10:00:${String(s).padStart(2, "0")}.000Z`;
+  // Suggested once, then once more by a later pause.
+  suggestion.run("ESA", "esa", 2, "pending", at(0), at(3));
+  evidence.run("esa", "account:a", first, at(1));
+  evidence.run("esa", "account:a", first, at(3));
+  // Five times from one dictation.
+  suggestion.run("Kusto", "kusto", 5, "pending", at(0), at(9));
+  for (const s of [1, 3, 5, 7, 9]) evidence.run("kusto", "account:a", first, at(s));
+  // Two dictations, one of them repeated: two remain.
+  suggestion.run("Aria", "aria", 3, "pending", at(0), at(9));
+  evidence.run("aria", "account:a", first, at(1));
+  evidence.run("aria", "account:a", first, at(2));
+  evidence.run("aria", "account:a", second, at(9));
+  // Accepted, then learned again: its count started over after the repeats.
+  suggestion.run("Groq", "groq", 1, "pending", at(30), at(30));
+  evidence.run("groq", "account:a", first, at(1));
+  evidence.run("groq", "account:a", first, at(2));
+  // Dismissed: its evidence is tidied, its count left alone.
+  suggestion.run("Zed", "zed", 2, "dismissed", at(0), at(5));
+  evidence.run("zed", "account:a", first, at(1));
+  evidence.run("zed", "account:a", first, at(2));
+  // The same dictation for two owners isn't a repeat.
+  suggestion.run("Linear", "linear", 2, "pending", at(0), at(5));
+  evidence.run("linear", "account:a", first, at(1));
+  evidence.run("linear", "account:b", first, at(2));
+
+  const read = (manager) => ({
+    times: Object.fromEntries(
+      manager.db
+        .prepare("SELECT word_key, times FROM dictionary_suggestions ORDER BY word_key")
+        .all()
+        .map((row) => [row.word_key, row.times])
+    ),
+    evidence: manager.db
+      .prepare(
+        `SELECT word_key, owner, transcription_id, created_at FROM dictionary_word_evidence
+         ORDER BY word_key, owner, transcription_id`
+      )
+      .all()
+      .map(
+        (row) =>
+          `${row.word_key}:${row.owner}:${row.transcription_id === first ? 1 : 2}:${row.created_at.slice(17, 19)}`
+      ),
+  });
+
+  const repaired = read(reopenDb(t));
+  assert.deepEqual(repaired.times, {
+    aria: 2,
+    esa: 1,
+    groq: 1,
+    kusto: 1,
+    linear: 2,
+    zed: 2,
+  });
+  assert.deepEqual(
+    repaired.evidence,
+    [
+      "aria:account:a:1:01",
+      "aria:account:a:2:09",
+      "esa:account:a:1:01",
+      "groq:account:a:1:01",
+      "kusto:account:a:1:01",
+      "linear:account:a:1:01",
+      "linear:account:b:1:02",
+      "zed:account:a:1:01",
+    ],
+    "the first of each dictation stays"
+  );
+  assert.deepEqual(read(reopenDb(t)), repaired, "once: the next launch changes nothing");
+});
 test("every transcription write bumps the content revision", (t) => {
   const ctx = setup(t);
   if (!ctx) return;

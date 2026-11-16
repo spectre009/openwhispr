@@ -3746,7 +3746,12 @@
         "meetingDetection": "Meeting detection",
         "meetingDetectionDescription": "Notify when a meeting is detected so you can start recording",
         "calendarReminders": "Calendar reminders",
-        "calendarRemindersDescription": "Notify when a scheduled meeting is about to start"
+        "calendarRemindersDescription": "Notify when a scheduled meeting is about to start",
+        "duration": "Keep notifications on screen",
+        "durationDescription": "How long pop-ups such as dictionary suggestions stay before they fade. Pointing at one holds it. “Until I close them” keeps the ones with buttons; the rest stay twice as long. Error cards on the floating icon aren’t affected.",
+        "durationNormal": "Normal",
+        "durationLonger": "Twice as long",
+        "durationUntilClosed": "Until I close them"
       },
       "clipboard": {
         "title": "Clipboard",

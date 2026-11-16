@@ -3048,7 +3048,12 @@
         "meetingDetection": "Detección de reuniones",
         "meetingDetectionDescription": "Notificar cuando se detecta una reunión para iniciar la grabación",
         "calendarReminders": "Recordatorios del calendario",
-        "calendarRemindersDescription": "Notificar cuando una reunión programada está a punto de comenzar"
+        "calendarRemindersDescription": "Notificar cuando una reunión programada está a punto de comenzar",
+        "duration": "Mantener las notificaciones en pantalla",
+        "durationDescription": "Cuánto tiempo se quedan los avisos emergentes, como las sugerencias para el diccionario, antes de desaparecer. Señalar uno con el puntero lo detiene. «Hasta que las cierre» mantiene los que tienen botones; los demás duran el doble. Las tarjetas de error del icono flotante no cambian.",
+        "durationNormal": "Normal",
+        "durationLonger": "El doble de tiempo",
+        "durationUntilClosed": "Hasta que las cierre"
       },
       "clipboard": {
         "title": "Portapapeles",

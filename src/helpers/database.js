@@ -4607,7 +4607,61 @@ class DatabaseManager {
       );
     `);
     this._migrateDictionaryPinPositions();
+    try {
+      this._repairRepeatedSuggestionEvidence();
+    } catch (error) {
+      // A repair of counts: the suggestions work without it.
+      debugLogger.warn("Dictionary suggestion repair failed", { error: error.message }, "database");
+    }
     this.dictionaryStateReady = true;
+  }
+
+  // Before auto-learn remembered what each paste had suggested, every pause
+  // in an edit suggested the same word again: one more evidence row for the
+  // same dictation, and one more on its count. The extra rows go, and a
+  // waiting suggestion's count drops by the extras recorded since it was
+  // (re)opened (a word accepted and learned again starts over at 1).
+  // Idempotent: once the extra rows are gone there's nothing to do, and the
+  // evidence writer never adds one again.
+  _repairRepeatedSuggestionEvidence() {
+    const groups = this.db
+      .prepare(
+        `SELECT word_key, owner, transcription_id, MIN(id) AS keep_id
+         FROM dictionary_word_evidence
+         GROUP BY word_key, owner, transcription_id
+         HAVING COUNT(*) > 1`
+      )
+      .all();
+    if (groups.length === 0) return;
+    let removed = 0;
+    let lowered = 0;
+    this.db.transaction(() => {
+      const extrasSinceOpened = this.db.prepare(
+        `SELECT COUNT(*) AS n FROM dictionary_word_evidence e
+         JOIN dictionary_suggestions s ON s.word_key = e.word_key AND s.status = 'pending'
+         WHERE e.word_key = ? AND e.owner = ? AND e.transcription_id = ? AND e.id <> ?
+           AND e.created_at >= s.created_at`
+      );
+      const removeExtras = this.db.prepare(
+        `DELETE FROM dictionary_word_evidence
+         WHERE word_key = ? AND owner = ? AND transcription_id = ? AND id <> ?`
+      );
+      const lowerCount = this.db.prepare(
+        `UPDATE dictionary_suggestions SET times = MAX(1, times - ?)
+         WHERE word_key = ? AND status = 'pending'`
+      );
+      for (const group of groups) {
+        const args = [group.word_key, group.owner, group.transcription_id, group.keep_id];
+        const extras = extrasSinceOpened.get(...args).n;
+        removed += removeExtras.run(...args).changes;
+        if (extras > 0) lowered += lowerCount.run(extras, group.word_key).changes;
+      }
+    })();
+    debugLogger.info(
+      "Repeated dictionary suggestions repaired",
+      { evidenceRemoved: removed, countsLowered: lowered },
+      "database"
+    );
   }
 
   // Pins from before pin order have no position: the column is added, then
@@ -5268,6 +5322,18 @@ class DatabaseManager {
         )
         .get(transcriptionId, ...scope.params);
       if (!live) return;
+      // One dictation is one piece of evidence for a word, however often it
+      // was corrected in it.
+      const recorded = this.db
+        .prepare(
+          `SELECT 1 FROM dictionary_word_evidence
+           WHERE word_key = ? AND owner = ? AND transcription_id = ?`
+        )
+        .get(key, owner, transcriptionId);
+      if (recorded) {
+        saved = true;
+        return;
+      }
       this.db
         .prepare(
           `INSERT INTO dictionary_word_evidence

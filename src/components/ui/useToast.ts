@@ -28,6 +28,13 @@ export interface ToastActionConfig {
 
 export interface ToastProps {
   id?: string;
+  /** A stable name for the log ("dictionarySuggested"); the log never carries a toast's text. */
+  kind?: string;
+  /**
+   * With `kind`: a toast with the same kind and key while one is on screen shows
+   * once, and the one showing starts its time again.
+   */
+  dedupeKey?: string;
   title?: string;
   description?: string;
   descriptionHotkey?: string;

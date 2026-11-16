@@ -2975,7 +2975,12 @@
         "meetingDetection": "Detecção de reuniões",
         "meetingDetectionDescription": "Notificar quando uma reunião for detectada para iniciar a gravação",
         "calendarReminders": "Lembretes do calendário",
-        "calendarRemindersDescription": "Notificar quando uma reunião agendada está prestes a começar"
+        "calendarRemindersDescription": "Notificar quando uma reunião agendada está prestes a começar",
+        "duration": "Manter notificações na tela",
+        "durationDescription": "Quanto tempo os pop-ups, como as sugestões para o dicionário, ficam antes de sumir. Apontar para um com o ponteiro o mantém. “Até eu fechar” mantém os que têm botões; os demais ficam o dobro do tempo. Os cartões de erro do ícone flutuante não mudam.",
+        "durationNormal": "Normal",
+        "durationLonger": "O dobro do tempo",
+        "durationUntilClosed": "Até eu fechar"
       },
       "clipboard": {
         "title": "Área de transferência",

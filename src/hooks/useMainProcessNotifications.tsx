@@ -18,6 +18,7 @@ export function useMainProcessNotifications({
   useEffect(() => {
     const unsubscribeFallback = window.electronAPI?.onHotkeyFallbackUsed?.((data) => {
       toast({
+        kind: "hotkeyFallback",
         title: t("app.toasts.hotkeyChanged.title"),
         description: t("app.toasts.hotkeyChanged.description", {
           original: data.original,
@@ -31,6 +32,7 @@ export function useMainProcessNotifications({
     // restore at startup.
     const unsubscribeFailed = window.electronAPI?.onHotkeyRegistrationFailed?.((data) => {
       toast({
+        kind: "hotkeyUnavailable",
         title: t("app.toasts.hotkeyUnavailable.title"),
         description: data?.error || t("app.toasts.hotkeyUnavailable.description"),
         duration: 10000,
@@ -40,6 +42,7 @@ export function useMainProcessNotifications({
     const showGpuFallbackToast = () => {
       let toastId: string;
       toastId = toast({
+        kind: "gpuFallback",
         title: t("app.toasts.gpuFallback.title"),
         description: t("app.toasts.gpuFallback.description"),
         duration: 10000,
@@ -70,6 +73,7 @@ export function useMainProcessNotifications({
         const wordList = words.map((w) => `“${w}”`).join(", ");
         let toastId: string;
         toastId = toast({
+          kind: "dictionaryLearned",
           title: t("app.toasts.addedToDict", { words: wordList }),
           variant: "success",
           duration: 6000,
@@ -99,6 +103,9 @@ export function useMainProcessNotifications({
       const ids = suggestions.map((s) => s.id);
       let toastId: string;
       toastId = toast({
+        kind: "dictionarySuggested",
+        // The same suggestion again while its toast shows is one toast.
+        dedupeKey: [...ids].sort((a, b) => a - b).join(","),
         title: t("app.toasts.suggestedForDict", { words }),
         duration: 8000,
         actions: [

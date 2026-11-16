@@ -164,6 +164,7 @@ import CleanupDictionaryWordsSetting from "./settings/CleanupDictionaryWordsSett
 import CleanupDictionaryGroupingSetting from "./settings/CleanupDictionaryGroupingSetting";
 import DictionaryHintOrderSetting from "./settings/DictionaryHintOrderSetting";
 import QuietEmptyDictationSetting from "./settings/QuietEmptyDictationSetting";
+import NotificationDurationSetting from "./settings/NotificationDurationSetting";
 import { HotkeyFeatureLink, HotkeyKbd, HotkeyTable, HotkeyTableRow } from "./settings/HotkeyTable";
 import type { ElsewhereLocation } from "./settings/search/types";
 import {
@@ -2814,6 +2815,9 @@ export default function SettingsPage({
                         disabled={!notificationsEnabled}
                       />
                     </SettingsRow>
+                  </SettingsPanelRow>
+                  <SettingsPanelRow data-setting-id="preferences.notifications.duration">
+                    <NotificationDurationSetting />
                   </SettingsPanelRow>
                 </SettingsPanel>
               </div>

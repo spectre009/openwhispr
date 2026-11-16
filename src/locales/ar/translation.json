@@ -6901,7 +6901,12 @@
         "meetingDetection": "اكتشاف الاجتماع",
         "meetingDetectionDescription": "إعلام عند اكتشاف اجتماع حتى تتمكن من بدء التسجيل",
         "calendarReminders": "تذكيرات التقويم",
-        "calendarRemindersDescription": "إعلام عند اقتراب موعد بدء اجتماع مجدول"
+        "calendarRemindersDescription": "إعلام عند اقتراب موعد بدء اجتماع مجدول",
+        "duration": "إبقاء الإشعارات على الشاشة",
+        "durationDescription": "المدة التي تبقى فيها النوافذ المنبثقة، مثل اقتراحات القاموس، قبل أن تختفي. الإشارة إلى إحداها بالمؤشر تُبقيها. يُبقي خيار «حتى أغلقها» النوافذ التي فيها أزرار، ويبقى الباقي ضعف المدة. لا تتأثر بطاقات الأخطاء على الأيقونة العائمة.",
+        "durationNormal": "عادي",
+        "durationLonger": "ضعف المدة",
+        "durationUntilClosed": "حتى أغلقها"
       },
       "clipboard": {
         "title": "الحافظة",

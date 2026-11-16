@@ -3746,7 +3746,12 @@
         "meetingDetection": "Meeting-Erkennung",
         "meetingDetectionDescription": "Benachrichtigen, wenn ein Meeting erkannt wird, um die Aufnahme zu starten",
         "calendarReminders": "Kalendererinnerungen",
-        "calendarRemindersDescription": "Benachrichtigen, wenn ein geplantes Meeting bald beginnt"
+        "calendarRemindersDescription": "Benachrichtigen, wenn ein geplantes Meeting bald beginnt",
+        "duration": "Benachrichtigungen auf dem Bildschirm lassen",
+        "durationDescription": "Wie lange Pop-ups wie Wörterbuchvorschläge stehen bleiben, bevor sie verblassen. Zeigt der Mauszeiger auf eines, bleibt es stehen. „Bis ich sie schließe“ behält die mit Schaltflächen; die übrigen bleiben doppelt so lange. Fehlerkarten am schwebenden Symbol sind nicht betroffen.",
+        "durationNormal": "Normal",
+        "durationLonger": "Doppelt so lange",
+        "durationUntilClosed": "Bis ich sie schließe"
       },
       "clipboard": {
         "title": "Zwischenablage",

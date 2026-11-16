@@ -2996,7 +2996,12 @@
         "meetingDetection": "會議偵測",
         "meetingDetectionDescription": "偵測到會議時通知您以便開始錄音",
         "calendarReminders": "行事曆提醒",
-        "calendarRemindersDescription": "預定會議即將開始時通知您"
+        "calendarRemindersDescription": "預定會議即將開始時通知您",
+        "duration": "通知顯示時間",
+        "durationDescription": "字典建議等彈出通知在消失前停留的時間。指標停在通知上時它不會消失。選擇「直到我關閉」時，有按鈕的通知會一直保留，其餘通知停留兩倍時間。浮動圖示上的錯誤卡片不受影響。",
+        "durationNormal": "一般",
+        "durationLonger": "兩倍時間",
+        "durationUntilClosed": "直到我關閉"
       },
       "clipboard": {
         "title": "剪貼簿",

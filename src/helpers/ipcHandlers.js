@@ -1986,6 +1986,7 @@ class IPCHandlers {
     }
     this._autoLearnLatestData = null;
     this._autoLearnPasteContext = null;
+    this._autoLearnSuggested = null;
     try {
       this.textEditMonitor?.stopMonitoring?.();
     } catch (error) {
@@ -2133,7 +2134,19 @@ class IPCHandlers {
       if (learned.length === 0) return;
 
       if (mode === "suggest") {
-        this._suggestCorrections(learned, paste);
+        // Every pause in the same edit compares the whole field with the
+        // paste again, so it finds the words already suggested from it: they
+        // are not suggested, counted or recorded twice.
+        const already = this._suggestedFromPaste(originalText, paste);
+        const fresh = learned.filter((pair) => !already.has(dictionaryWordKey(pair.word)));
+        if (fresh.length < learned.length) {
+          debugLogger.debug("[AutoLearn] Already suggested from this paste", {
+            count: learned.length - fresh.length,
+          });
+        }
+        if (fresh.length === 0) return;
+        for (const pair of fresh) already.add(dictionaryWordKey(pair.word));
+        this._suggestCorrections(fresh, paste);
         return;
       }
 
@@ -2160,6 +2173,17 @@ class IPCHandlers {
     } catch (error) {
       debugLogger.debug("[AutoLearn] Error processing corrections", { error: error.message });
     }
+  }
+
+  // The word keys already suggested from the paste these edits belong to (its
+  // context object, or its text for an edit of another paste's text). A new
+  // paste starts over, even of the same text: that is another dictation.
+  _suggestedFromPaste(text, paste) {
+    const current = this._autoLearnSuggested;
+    if (current && current.paste === paste && current.text === text) return current.keys;
+    const next = { paste, text, keys: new Set() };
+    this._autoLearnSuggested = next;
+    return next.keys;
   }
 
   // Suggest mode: the words wait in the Dictionary's suggestions, each with

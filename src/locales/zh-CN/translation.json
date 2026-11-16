@@ -2996,7 +2996,12 @@
         "meetingDetection": "会议检测",
         "meetingDetectionDescription": "检测到会议时通知您以便开始录音",
         "calendarReminders": "日历提醒",
-        "calendarRemindersDescription": "预定会议即将开始时通知您"
+        "calendarRemindersDescription": "预定会议即将开始时通知您",
+        "duration": "通知显示时长",
+        "durationDescription": "词典建议等弹出通知在消失前停留的时间。指针停在通知上时它不会消失。选择“直到我关闭”时，带按钮的通知会一直保留，其余通知停留两倍时间。悬浮图标上的错误卡片不受影响。",
+        "durationNormal": "正常",
+        "durationLonger": "两倍时长",
+        "durationUntilClosed": "直到我关闭"
       },
       "clipboard": {
         "title": "剪贴板",
