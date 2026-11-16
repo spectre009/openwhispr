@@ -41,14 +41,16 @@ The short version:
 
 ### Local setup
 
-| Requirement | Notes                                                                             |
-| ----------- | --------------------------------------------------------------------------------- |
-| Node.js     | Version pinned in [`.nvmrc`](../.nvmrc) (currently `24`). Use `nvm use` to match. |
-| Install     | `npm install`                                                                     |
-| Run dev     | `npm run dev`                                                                     |
-| Lint        | `npm run lint`                                                                    |
-| Format      | `npm run format`                                                                  |
-| Build       | `npm run build` (or `build:mac` / `build:win` / `build:linux`)                    |
+| Requirement | Notes                                                                                  |
+| ----------- | -------------------------------------------------------------------------------------- |
+| Node.js     | Version pinned in [`.nvmrc`](../.nvmrc) (currently `24`). Use `nvm use` to match.      |
+| Install     | `npm install`                                                                          |
+| Run dev     | `npm run dev`                                                                          |
+| Lint        | `npm run lint`                                                                         |
+| Format      | `npm run format`                                                                       |
+| Test        | `npm test`: database tests skip locally, where better-sqlite3 is built for Electron    |
+| Test (all)  | `npm run test:electron`: the same suite under Electron's Node, database tests included |
+| Build       | `npm run build` (or `build:mac` / `build:win` / `build:linux`)                         |
 
 Platform-specific setup, local Whisper notes, and packaging details are
 in [`README.md`](../README.md) and

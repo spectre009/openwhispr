@@ -85,17 +85,23 @@ function anything() {
   });
 }
 
+const handlerTarget = {};
 test.before(() => {
   delete require.cache[handlersModulePath];
   const IPCHandlers = require(handlersModulePath);
   const Ctor = IPCHandlers.default || IPCHandlers;
   Ctor.prototype.setupHandlers.call(
-    new Proxy({}, { get: (value, property) => (property in value ? value[property] : anything()) })
+    new Proxy(handlerTarget, {
+      get: (value, property) => (property in value ? value[property] : anything()),
+    })
   );
   assert.ok(handlers.get("dragon-import-pick-file"), "dragon handler must be registered");
 });
 
 test.after(() => {
+  // setupHandlers opened the activation store in userData, and Windows can't
+  // remove a folder holding an open database.
+  handlerTarget.metaActivation?.dispose?.();
   Module._load = originalLoad;
   fs.rmSync(importDir, { recursive: true, force: true });
 });

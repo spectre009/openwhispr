@@ -76,7 +76,12 @@ Module._load = function loadWithMocks(request, parent, isMain) {
   }
   return originalLoad.call(this, request, parent, isMain);
 };
+// The handler contexts createHandlers made, so their activation stores close.
+const handlerTargets = [];
 test.after(() => {
+  // Each setupHandlers opened the activation store in userData, and Windows
+  // can't remove a folder holding an open database.
+  for (const target of handlerTargets) target.metaActivation?.dispose?.();
   Module._load = originalLoad;
   fs.rmSync(userDataDir, { recursive: true, force: true });
 });
@@ -166,6 +171,7 @@ function createHandlers({ downloadError = null } = {}) {
   const context = new Proxy(target, {
     get: (value, property) => (property in value ? value[property] : anything()),
   });
+  handlerTargets.push(target);
   IPCHandlers.prototype.setupHandlers.call(context);
   context._attachWhisperServerListeners(serverManager);
   const invoke = (channel) => handlers.get(channel)({ sender: { isDestroyed: () => true } });

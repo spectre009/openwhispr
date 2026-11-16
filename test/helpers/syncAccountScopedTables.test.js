@@ -11,7 +11,7 @@ const test = require("node:test");
 const fs = require("node:fs");
 const assert = require("node:assert/strict");
 
-const { createDb } = require("./harness/db.js");
+const { createDb, reopenDb } = require("./harness/db.js");
 const {
   installBrowserGlobals,
   resetBrowserGlobals,
@@ -377,7 +377,6 @@ test("an unattributed word whose cloud row 404s is never re-created, and its own
 test("a dictionary from before per-account words upgrades in place", async (t) => {
   const db = setup(t);
   if (!db) return;
-  const DatabaseManager = db.constructor;
   const dbPath = db.db.name;
   db.db.close();
   for (const suffix of ["", "-wal", "-shm"]) fs.rmSync(`${dbPath}${suffix}`, { force: true });
@@ -399,8 +398,7 @@ test("a dictionary from before per-account words upgrades in place", async (t) =
   `);
   legacy.close();
 
-  const upgraded = new DatabaseManager();
-  t.after(() => upgraded.db?.close());
+  const upgraded = reopenDb(t);
   assert.equal(
     upgraded.db
       .prepare(

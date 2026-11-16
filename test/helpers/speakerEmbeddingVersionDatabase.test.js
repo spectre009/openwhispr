@@ -1,8 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const { createDb } = require("./harness/db.js");
-const DatabaseManager = require("../../src/helpers/database.js");
+const { createDb, reopenDb } = require("./harness/db.js");
 const { EMBEDDING_DIM, EMBEDDING_VERSION } = require("../../src/constants/speakerDetection.json");
 
 // The embedding model before the zh-en CAM++ wrote 512 values.
@@ -43,8 +42,7 @@ test("a database from an earlier build gains the version column, its rows left s
     .run(note.id, "speaker_0", voice(LEGACY_DIM, 1));
   db.db.close();
 
-  const upgraded = new DatabaseManager();
-  t.after(() => upgraded.db.close());
+  const upgraded = reopenDb(t);
 
   assert.equal(profileRow(upgraded, 1).embedding_version, null);
   assert.deepEqual(upgraded.getSpeakerProfiles(true), []);

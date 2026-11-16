@@ -435,28 +435,36 @@ test("only the onboarding owner can open a guide, and unsupported platforms do n
   assert.equal(other.windows.length, 1);
 });
 
-test("actions reject stale steps and drag only the packaged application", async () => {
-  const setup = fixture();
-  assert.equal(await setup.manager.open(setup.event(setup.owner), state), true);
-  const helper = setup.windows[1];
-  setup.manager.handleAction(setup.event(helper), {
-    ...state,
-    permission: "microphone",
-    action: "settings",
-  });
-  assert.equal(setup.owner.webContents.sent.length, 0);
-  setup.manager.handleAction(setup.event(helper), {
-    ...state,
-    action: "settings",
-  });
-  assert.equal(setup.owner.webContents.sent[0][1].action, "settings");
-  setup.manager.startDrag(setup.event(helper), {
-    ...state,
-    path: "/private/secret",
-  });
-  assert.equal(helper.dragged.file, "/Applications/OpenWhispr.app");
-  assert.ok(helper.shown);
-});
+test(
+  "actions reject stale steps and drag only the packaged application",
+  {
+    skip:
+      process.platform === "win32" &&
+      "drags a macOS app bundle, whose POSIX path path.resolve turns into a drive path",
+  },
+  async () => {
+    const setup = fixture();
+    assert.equal(await setup.manager.open(setup.event(setup.owner), state), true);
+    const helper = setup.windows[1];
+    setup.manager.handleAction(setup.event(helper), {
+      ...state,
+      permission: "microphone",
+      action: "settings",
+    });
+    assert.equal(setup.owner.webContents.sent.length, 0);
+    setup.manager.handleAction(setup.event(helper), {
+      ...state,
+      action: "settings",
+    });
+    assert.equal(setup.owner.webContents.sent[0][1].action, "settings");
+    setup.manager.startDrag(setup.event(helper), {
+      ...state,
+      path: "/private/secret",
+    });
+    assert.equal(helper.dragged.file, "/Applications/OpenWhispr.app");
+    assert.ok(helper.shown);
+  }
+);
 
 test("development guides disable dragging and owner teardown closes the helper", async () => {
   const setup = fixture({ packaged: false });

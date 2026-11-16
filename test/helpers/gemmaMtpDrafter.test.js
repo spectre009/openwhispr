@@ -46,9 +46,15 @@ function loadModelManager() {
 async function withHome(prefix, fn) {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
   electronHome = home;
+  // The cache root too: on Windows it follows USERPROFILE, not the home above,
+  // and would be the user's real ~/.cache/openwhispr.
+  const savedCacheRoot = process.env.OPENWHISPR_CACHE_ROOT;
+  process.env.OPENWHISPR_CACHE_ROOT = path.join(home, ".cache", "openwhispr");
   try {
     return await fn(home);
   } finally {
+    if (savedCacheRoot === undefined) delete process.env.OPENWHISPR_CACHE_ROOT;
+    else process.env.OPENWHISPR_CACHE_ROOT = savedCacheRoot;
     await fs.rm(home, { recursive: true, force: true });
   }
 }

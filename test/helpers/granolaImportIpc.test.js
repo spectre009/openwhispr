@@ -98,6 +98,9 @@ test.before(() => {
 });
 
 test.after(() => {
+  // setupHandlers opened the activation store in userData, and Windows can't
+  // remove a folder holding an open database.
+  target.metaActivation?.dispose?.();
   Module._load = originalLoad;
   fs.rmSync(importDir, { recursive: true, force: true });
 });

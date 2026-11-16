@@ -17,7 +17,9 @@ const NOW = new Date("2026-10-25T07:45:12.345Z");
 
 function tempDir(t, prefix) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // Async: Electron's Node (npm run test:electron) has an rmSync that can't
+  // delete read-only files on Windows, and git writes its objects read-only.
+  t.after(() => fs.promises.rm(dir, { recursive: true, force: true }));
   return dir;
 }
 

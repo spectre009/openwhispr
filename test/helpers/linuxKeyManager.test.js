@@ -213,6 +213,12 @@ function stubInputDir(
   });
 }
 
+// The probe joins each node onto /dev/input and /sys/class/input with the host's
+// path module; evdev is Linux only, so on Windows those joins are \dev\input\….
+const linuxDevicePaths = {
+  skip: process.platform === "win32" && "evdev node and sysfs paths exist only on Linux",
+};
+
 test("checkAvailability reports a missing listener binary", (t) => {
   const LinuxKeyManager = loadManagerWithRealFs();
   stubBinaryFound(t, false);
@@ -223,24 +229,32 @@ test("checkAvailability reports a missing listener binary", (t) => {
   });
 });
 
-test("checkAvailability reports denied access when no event node is readable", (t) => {
-  const LinuxKeyManager = loadManagerWithRealFs();
-  stubBinaryFound(t, true);
-  stubInputDir(t, { entries: ["event0", "event1", "mice"] });
+test(
+  "checkAvailability reports denied access when no event node is readable",
+  linuxDevicePaths,
+  (t) => {
+    const LinuxKeyManager = loadManagerWithRealFs();
+    stubBinaryFound(t, true);
+    stubInputDir(t, { entries: ["event0", "event1", "mice"] });
 
-  assert.deepEqual(new LinuxKeyManager().checkAvailability(), {
-    available: false,
-    reason: "input_access_denied",
-  });
-});
+    assert.deepEqual(new LinuxKeyManager().checkAvailability(), {
+      available: false,
+      reason: "input_access_denied",
+    });
+  }
+);
 
-test("checkAvailability is available when a single event node is readable", (t) => {
-  const LinuxKeyManager = loadManagerWithRealFs();
-  stubBinaryFound(t, true);
-  stubInputDir(t, { entries: ["event0", "event1"], readable: ["/dev/input/event1"] });
+test(
+  "checkAvailability is available when a single event node is readable",
+  linuxDevicePaths,
+  (t) => {
+    const LinuxKeyManager = loadManagerWithRealFs();
+    stubBinaryFound(t, true);
+    stubInputDir(t, { entries: ["event0", "event1"], readable: ["/dev/input/event1"] });
 
-  assert.deepEqual(new LinuxKeyManager().checkAvailability(), { available: true });
-});
+    assert.deepEqual(new LinuxKeyManager().checkAvailability(), { available: true });
+  }
+);
 
 // The C listener watches /dev/input for hotplug, so an empty directory is a wait,
 // not a failure.
@@ -280,44 +294,56 @@ test("checkAvailability denies access when /dev/input itself is unreadable", (t)
 // every joystick node, so a gamepad is readable where keyboards are not. The C
 // listener skips it as a non-keyboard and prints NO_PERMISSION; the probe must
 // reach the same verdict.
-test("checkAvailability denies access when only a gamepad node is readable", (t) => {
-  const LinuxKeyManager = loadManagerWithRealFs();
-  stubBinaryFound(t, true);
-  stubInputDir(t, {
-    entries: ["event0", "event1"],
-    readable: ["/dev/input/event1"],
-    keyboards: [],
-  });
+test(
+  "checkAvailability denies access when only a gamepad node is readable",
+  linuxDevicePaths,
+  (t) => {
+    const LinuxKeyManager = loadManagerWithRealFs();
+    stubBinaryFound(t, true);
+    stubInputDir(t, {
+      entries: ["event0", "event1"],
+      readable: ["/dev/input/event1"],
+      keyboards: [],
+    });
 
-  assert.deepEqual(new LinuxKeyManager().checkAvailability(), {
-    available: false,
-    reason: "input_access_denied",
-  });
-});
+    assert.deepEqual(new LinuxKeyManager().checkAvailability(), {
+      available: false,
+      reason: "input_access_denied",
+    });
+  }
+);
 
-test("checkAvailability finds a readable keyboard past a readable gamepad", (t) => {
-  const LinuxKeyManager = loadManagerWithRealFs();
-  stubBinaryFound(t, true);
-  stubInputDir(t, {
-    entries: ["event0", "event1", "event2"],
-    readable: ["/dev/input/event0", "/dev/input/event2"],
-    keyboards: ["/dev/input/event2"],
-  });
+test(
+  "checkAvailability finds a readable keyboard past a readable gamepad",
+  linuxDevicePaths,
+  (t) => {
+    const LinuxKeyManager = loadManagerWithRealFs();
+    stubBinaryFound(t, true);
+    stubInputDir(t, {
+      entries: ["event0", "event1", "event2"],
+      readable: ["/dev/input/event0", "/dev/input/event2"],
+      keyboards: ["/dev/input/event2"],
+    });
 
-  assert.deepEqual(new LinuxKeyManager().checkAvailability(), { available: true });
-});
+    assert.deepEqual(new LinuxKeyManager().checkAvailability(), { available: true });
+  }
+);
 
 // Without /sys (some sandboxes) a readable node might be a keyboard, and a false
 // "denied" would refuse a hotkey the listener can serve.
-test("checkAvailability trusts a readable node when sysfs cannot describe it", (t) => {
-  const LinuxKeyManager = loadManagerWithRealFs();
-  stubBinaryFound(t, true);
-  stubInputDir(t, {
-    entries: ["event0", "event1"],
-    readable: ["/dev/input/event1"],
-    keyboards: [],
-    sysfs: false,
-  });
+test(
+  "checkAvailability trusts a readable node when sysfs cannot describe it",
+  linuxDevicePaths,
+  (t) => {
+    const LinuxKeyManager = loadManagerWithRealFs();
+    stubBinaryFound(t, true);
+    stubInputDir(t, {
+      entries: ["event0", "event1"],
+      readable: ["/dev/input/event1"],
+      keyboards: [],
+      sysfs: false,
+    });
 
-  assert.deepEqual(new LinuxKeyManager().checkAvailability(), { available: true });
-});
+    assert.deepEqual(new LinuxKeyManager().checkAvailability(), { available: true });
+  }
+);

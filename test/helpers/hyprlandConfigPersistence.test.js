@@ -38,15 +38,19 @@ function fixture(fn) {
   }
 }
 
+// A single-quoted Lua string literal, so a Windows temp path's backslashes stay
+// the path's (a Linux path has none to escape).
+const luaQuoted = (p) => `'${p.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
+
 for (const [name, loader] of [
   ["pcall whitespace", (p) => `  pcall ( require , ${JSON.stringify(p)} ) -- managed load`],
   ["pcall without space", (p) => `pcall(require,${JSON.stringify(p)})`],
-  ["require", (p) => `require ( '${p}' )`],
+  ["require", (p) => `require ( ${luaQuoted(p)} )`],
   ["dofile", (p) => `dofile ( ${JSON.stringify(p)} );`],
-  ["pcall dofile", (p) => `pcall ( dofile, '${p}' )`],
-  ["require without parentheses", (p) => `require '${p}'`],
+  ["pcall dofile", (p) => `pcall ( dofile, ${luaQuoted(p)} )`],
+  ["require without parentheses", (p) => `require ${luaQuoted(p)}`],
   ["multiline pcall", (p) => `pcall(\n  require, -- loader\n  ${JSON.stringify(p)}\n)`],
-  ["multiline dofile", (p) => `dofile(\n  '${p}'\n)`],
+  ["multiline dofile", (p) => `dofile(\n  ${luaQuoted(p)}\n)`],
 ]) {
   test(`keeps an existing ${name} loader byte- and inode-identical`, () =>
     fixture((manager, config) => {
@@ -60,34 +64,43 @@ for (const [name, loader] of [
     }));
 }
 
-test("replaces the main config atomically through a symlink, preserving its target mode", () =>
-  fixture((manager, config, dir) => {
-    const target = path.join(dir, "chezmoi-source.lua");
-    const original = "-- keep user settings\nreturn {}\n";
-    fs.writeFileSync(target, original, { mode: 0o640 });
-    const realTarget = fs.realpathSync(target);
-    fs.symlinkSync(target, config.path);
-    let replacements = 0;
-    const rename = fs.renameSync;
-    fs.renameSync = (from, to) => {
-      if (to === realTarget) {
-        replacements++;
-        assert.equal(fs.readFileSync(target, "utf8"), original);
-        assert.match(fs.readFileSync(from, "utf8"), /pcall\(require,/);
+// Hyprland runs only on Linux, and Windows has no POSIX permission bits to keep.
+const posixModes = {
+  skip: process.platform === "win32" && "checks POSIX file modes, which Windows doesn't have",
+};
+
+test(
+  "replaces the main config atomically through a symlink, preserving its target mode",
+  posixModes,
+  () =>
+    fixture((manager, config, dir) => {
+      const target = path.join(dir, "chezmoi-source.lua");
+      const original = "-- keep user settings\nreturn {}\n";
+      fs.writeFileSync(target, original, { mode: 0o640 });
+      const realTarget = fs.realpathSync(target);
+      fs.symlinkSync(target, config.path);
+      let replacements = 0;
+      const rename = fs.renameSync;
+      fs.renameSync = (from, to) => {
+        if (to === realTarget) {
+          replacements++;
+          assert.equal(fs.readFileSync(target, "utf8"), original);
+          assert.match(fs.readFileSync(from, "utf8"), /pcall\(require,/);
+        }
+        return rename(from, to);
+      };
+      try {
+        assert.equal(manager._ensureSourceInMainConfig(config), true);
+      } finally {
+        fs.renameSync = rename;
       }
-      return rename(from, to);
-    };
-    try {
-      assert.equal(manager._ensureSourceInMainConfig(config), true);
-    } finally {
-      fs.renameSync = rename;
-    }
-    assert.equal(replacements, 1);
-    assert.equal(fs.lstatSync(config.path).isSymbolicLink(), true);
-    assert.equal(fs.statSync(target).mode & 0o777, 0o640);
-    assert.equal(fs.readFileSync(target, "utf8").includes(original.split("\n")[0]), true);
-    assert.deepEqual(fs.readdirSync(dir).sort(), ["chezmoi-source.lua", "hyprland.lua"]);
-  }));
+      assert.equal(replacements, 1);
+      assert.equal(fs.lstatSync(config.path).isSymbolicLink(), true);
+      assert.equal(fs.statSync(target).mode & 0o777, 0o640);
+      assert.equal(fs.readFileSync(target, "utf8").includes(original.split("\n")[0]), true);
+      assert.deepEqual(fs.readdirSync(dir).sort(), ["chezmoi-source.lua", "hyprland.lua"]);
+    })
+);
 
 for (const [name, content] of [
   ["line comment", (p) => `-- require("${p}")\n`],
@@ -159,20 +172,24 @@ test("does not break a hard-linked config when a load directive is missing", () 
     assert.equal(fs.readFileSync(config.path, "utf8"), "-- shared inode\n");
   }));
 
-test("repeating persistence leaves both an existing loader and unchanged managed binds untouched", () =>
-  fixture((manager, config, dir) => {
-    fs.writeFileSync(config.path, `pcall(require,${JSON.stringify(config.bindsPath)})\n`);
-    const target = path.join(dir, "managed.lua");
-    fs.writeFileSync(target, "-- user bind comment\n", { mode: 0o640 });
-    fs.symlinkSync(target, config.bindsPath);
-    manager._persistBinds(config, {});
-    const main = fs.statSync(config.path);
-    const binds = fs.statSync(target);
-    manager._persistBinds(config, {});
-    assert.equal(fs.statSync(config.path).ino, main.ino);
-    assert.equal(fs.statSync(config.path).mtimeMs, main.mtimeMs);
-    assert.equal(fs.statSync(target).ino, binds.ino);
-    assert.equal(fs.statSync(target).mtimeMs, binds.mtimeMs);
-    assert.equal(fs.statSync(target).mode & 0o777, 0o640);
-    assert.equal(fs.lstatSync(config.bindsPath).isSymbolicLink(), true);
-  }));
+test(
+  "repeating persistence leaves both an existing loader and unchanged managed binds untouched",
+  posixModes,
+  () =>
+    fixture((manager, config, dir) => {
+      fs.writeFileSync(config.path, `pcall(require,${JSON.stringify(config.bindsPath)})\n`);
+      const target = path.join(dir, "managed.lua");
+      fs.writeFileSync(target, "-- user bind comment\n", { mode: 0o640 });
+      fs.symlinkSync(target, config.bindsPath);
+      manager._persistBinds(config, {});
+      const main = fs.statSync(config.path);
+      const binds = fs.statSync(target);
+      manager._persistBinds(config, {});
+      assert.equal(fs.statSync(config.path).ino, main.ino);
+      assert.equal(fs.statSync(config.path).mtimeMs, main.mtimeMs);
+      assert.equal(fs.statSync(target).ino, binds.ino);
+      assert.equal(fs.statSync(target).mtimeMs, binds.mtimeMs);
+      assert.equal(fs.statSync(target).mode & 0o777, 0o640);
+      assert.equal(fs.lstatSync(config.bindsPath).isSymbolicLink(), true);
+    })
+);

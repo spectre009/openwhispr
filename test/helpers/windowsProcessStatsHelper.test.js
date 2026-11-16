@@ -30,7 +30,8 @@ test("--once reports this process with memory, CPU, handles and objects", { skip
   assert.ok(!sample.processes.some((row) => row.pid === sample.self), "it excludes itself");
   const self = sample.processes.find((row) => row.pid === process.pid);
   assert.ok(self, "the root is listed");
-  assert.match(self.exe, /^node(\.exe)?$/i);
+  // node.exe, or electron.exe under npm run test:electron.
+  assert.equal(self.exe.toLowerCase(), path.basename(process.execPath).toLowerCase());
   assert.ok(self.ws > 1024 * 1024 && self.priv > 0 && self.peak >= self.ws);
   assert.ok(self.handles > 0 && self.threads > 0);
   assert.ok(self.gdi !== null && self.user !== null);

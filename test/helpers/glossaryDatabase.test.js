@@ -91,6 +91,9 @@ function ipcFor(db) {
     const IPCHandlers = require(handlersModulePath);
     IPCHandlersCtor = IPCHandlers.default || IPCHandlers;
     IPCHandlersCtor.prototype.setupHandlers.call(fakeThis);
+    // Setup opens the activation store in the first test's userData, which none
+    // of these tests use; closed, so the harness can remove that folder.
+    fakeTarget.metaActivation?.dispose?.();
   }
   fakeTarget.databaseManager = db;
   broadcasts.length = 0;

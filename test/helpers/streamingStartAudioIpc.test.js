@@ -140,6 +140,9 @@ test.before(async () => {
 test.after(async () => {
   for (const client of server.clients) client.terminate();
   await new Promise((resolve) => server.close(resolve));
+  // setupHandlers opened the activation store in userData, and Windows can't
+  // remove a folder holding an open database.
+  target.metaActivation?.dispose?.();
   Module._load = originalLoad;
   fs.rmSync(userDataDirectory, { recursive: true, force: true });
 });

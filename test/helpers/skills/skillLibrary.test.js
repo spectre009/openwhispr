@@ -675,7 +675,10 @@ test("folders starting with a dot, like an interrupted write's, are never listed
 test("a folder whose name the app can't address is left out, not listed unmanageable", (t) => {
   const { library, database, skillsDir } = setup(t);
   writeFolder(skillsDir, "con", { "SKILL.md": skillText("con") });
-  writeFolder(skillsDir, "what?", { "SKILL.md": skillText("what") });
+  // Windows can't name a folder what?, so there only the reserved name is tried.
+  if (process.platform !== "win32") {
+    writeFolder(skillsDir, "what?", { "SKILL.md": skillText("what") });
+  }
   writeFolder(skillsDir, "real", { "SKILL.md": skillText("real") });
 
   assert.deepEqual(

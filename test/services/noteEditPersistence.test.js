@@ -5,6 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const Module = require("node:module");
 const { createRendererServer, installBrowserGlobals } = require("../lib/rendererTestHarness");
+const { skipOrFail } = require("../helpers/harness/nativeBinding");
 
 const SUMMARY =
   "## Overview\nWorkshop planning.\n\n## Decisions Made\nUse the small room.\n\n## Next steps\n- [ ] Alex sends the poll by Sunday.\n";
@@ -27,6 +28,10 @@ test("note edits preserve separate stored fields, reopen correctly, and report f
   try {
     const DatabaseManager = require("../../src/helpers/database.js");
     database = new DatabaseManager();
+  } catch (error) {
+    fs.rmSync(directory, { recursive: true, force: true });
+    skipOrFail(t, error);
+    return;
   } finally {
     Module._load = originalLoad;
   }

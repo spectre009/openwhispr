@@ -7,6 +7,7 @@ const { execFile } = require("child_process");
 const { pipeline } = require("stream");
 const debugLogger = require("./debugLogger");
 const { runSystemTar } = require("./systemTar");
+const { windowsPowerShellEnv } = require("./windowsPowerShell");
 
 const USER_AGENT = "OpenWhispr/1.0";
 const PROGRESS_THROTTLE_MS = 100;
@@ -470,12 +471,17 @@ async function extractZipWindows(zipPath, destDir) {
     debugLogger.info("tar extraction failed, trying PowerShell", { error: error.message });
   }
 
+  // Expand-Archive reports a corrupt archive as a non-terminating error, after
+  // which Windows PowerShell exits 0 having extracted nothing; Stop fails it.
   const command =
+    "$ErrorActionPreference = 'Stop'; " +
     `Expand-Archive -Force -LiteralPath '${escapePowerShellSingleQuoted(zipPath)}' ` +
     `-DestinationPath '${escapePowerShellSingleQuoted(destDir)}'`;
 
   return new Promise((resolve, reject) => {
-    execFile("powershell", ["-NoProfile", "-Command", command], (psError) => {
+    // Without PowerShell 7's module folders, which a pwsh parent passes on.
+    const options = { env: windowsPowerShellEnv() };
+    execFile("powershell", ["-NoProfile", "-Command", command], options, (psError) => {
       if (psError) reject(new Error(`Zip extraction failed: ${psError.message}`));
       else resolve();
     });

@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const path = require("node:path");
 
 const sherpaDownloader = require("../../scripts/download-sherpa-onnx");
 
@@ -62,20 +63,23 @@ test("rejects a packaged ONNX Runtime library missing a universal architecture s
 
 test("validates the ONNX Runtime library the sherpa binaries load", () => {
   const appPath = "/tmp/OpenWhispr.app";
+  // Joined with the host's separator, as the verifier joins them.
+  const binDirectory = path.join(appPath, "Contents", "Resources", "bin");
+  const libraryPath = path.join(binDirectory, "libonnxruntime.dylib");
   const result = sherpaDownloader.verifyPackagedMacosParakeet?.(appPath, {
     readDirectory(directory) {
-      assert.equal(directory, `${appPath}/Contents/Resources/bin`);
+      assert.equal(directory, binDirectory);
       return ["libonnxruntime.dylib"];
     },
-    runVtool(libraryPath) {
-      assert.equal(libraryPath, `${appPath}/Contents/Resources/bin/libonnxruntime.dylib`);
+    runVtool(library) {
+      assert.equal(library, libraryPath);
       return UNIVERSAL_VTOOL_OUTPUT;
     },
   });
 
   assert.deepEqual(result, {
     architectures: ["x86_64", "arm64"],
-    libraryPath: `${appPath}/Contents/Resources/bin/libonnxruntime.dylib`,
+    libraryPath,
     minimumVersion: "15.5",
   });
 });

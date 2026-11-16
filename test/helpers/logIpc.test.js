@@ -69,7 +69,14 @@ function setup(t, { argv = [], inherited } = {}) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
-    fs.rmSync(userData, { recursive: true, force: true });
+    // Turning logging off closes the file without waiting, so its handle may
+    // still be open here, and Windows can't remove its folder until it closes.
+    await fs.promises.rm(userData, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 50,
+    });
   });
   const envFile = () => {
     try {

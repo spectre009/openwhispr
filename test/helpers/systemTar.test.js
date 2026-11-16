@@ -118,31 +118,45 @@ test("derives tar flags from the archive extension", async () => {
   }
 });
 
-test("kills and rejects a tar process that does not exit before the timeout", async () => {
-  const child = makeChild();
+// killProcess follows the real platform, not runSystemTar's: on Windows it runs
+// taskkill against the child's pid, which this fake child doesn't have.
+const unixKill = {
+  skip: process.platform === "win32" && "Windows kills tar with taskkill on a real pid",
+};
 
-  await assert.rejects(
-    runSystemTar("/cache/model.tar.bz2", "/cache/extract", {
-      platform: "linux",
-      timeoutMs: 10,
-      spawnImpl: () => child,
-    }),
-    /tar extraction timed out after 10ms/
-  );
-  assert.equal(child.killed, true);
-});
+test(
+  "kills and rejects a tar process that does not exit before the timeout",
+  unixKill,
+  async () => {
+    const child = makeChild();
 
-test("rejects after the kill grace period when the killed process never closes", async () => {
-  const child = makeChild({ closeOnKill: false });
+    await assert.rejects(
+      runSystemTar("/cache/model.tar.bz2", "/cache/extract", {
+        platform: "linux",
+        timeoutMs: 10,
+        spawnImpl: () => child,
+      }),
+      /tar extraction timed out after 10ms/
+    );
+    assert.equal(child.killed, true);
+  }
+);
 
-  await assert.rejects(
-    runSystemTar("/cache/model.tar.bz2", "/cache/extract", {
-      platform: "linux",
-      timeoutMs: 10,
-      killGraceMs: 20,
-      spawnImpl: () => child,
-    }),
-    /tar extraction timed out after 10ms/
-  );
-  assert.equal(child.killed, true);
-});
+test(
+  "rejects after the kill grace period when the killed process never closes",
+  unixKill,
+  async () => {
+    const child = makeChild({ closeOnKill: false });
+
+    await assert.rejects(
+      runSystemTar("/cache/model.tar.bz2", "/cache/extract", {
+        platform: "linux",
+        timeoutMs: 10,
+        killGraceMs: 20,
+        spawnImpl: () => child,
+      }),
+      /tar extraction timed out after 10ms/
+    );
+    assert.equal(child.killed, true);
+  }
+);

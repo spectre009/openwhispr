@@ -57,6 +57,15 @@ async function setup(
   const home = await fs.mkdtemp(path.join(os.tmpdir(), "openwhispr-ctx-sizing-"));
   electronHome = home;
   t.after(() => fs.rm(home, { recursive: true, force: true }));
+  // The model cache under this home: otherwise Windows (USERPROFILE) or
+  // XDG_CACHE_HOME puts it in the user's real cache, where this fake model
+  // would replace a downloaded one and race other test files writing it.
+  const savedCacheRoot = process.env.OPENWHISPR_CACHE_ROOT;
+  process.env.OPENWHISPR_CACHE_ROOT = path.join(home, ".cache", "openwhispr");
+  t.after(() => {
+    if (savedCacheRoot === undefined) delete process.env.OPENWHISPR_CACHE_ROOT;
+    else process.env.OPENWHISPR_CACHE_ROOT = savedCacheRoot;
+  });
 
   const calls = { tokenize: 0, props: 0, completions: 0, template: 0 };
   // The completion body is where the output allowance actually lands, so tests

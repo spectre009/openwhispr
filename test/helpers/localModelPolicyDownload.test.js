@@ -60,6 +60,7 @@ Module._load = function loadWithElectronStub(request, parent, isMain) {
 
 const WhisperManager = require("../../src/helpers/whisper");
 const ParakeetManager = require("../../src/helpers/parakeet");
+const debugLogger = require("../../src/helpers/debugLogger");
 const modelManager = require("../../src/helpers/modelManagerBridge").default;
 const { createLocalModelPolicyGate } = require("../../src/helpers/localModelPolicyGate");
 const { getRequiredModelFiles } = require("../../src/helpers/parakeetModelInfo");
@@ -259,6 +260,10 @@ test.after(async () => {
   server.closeAllConnections();
   await new Promise((done) => server.close(done));
   Module._load = originalLoad;
+  // The real debug logger writes its file under the stubbed userData (this
+  // folder), and Windows can't remove a folder holding an open file.
+  debugLogger.stopMaintenance();
+  await debugLogger.closeSession();
   fs.rmSync(scratchDirectory, { recursive: true, force: true });
 });
 
@@ -371,32 +376,40 @@ test("gguf: a revocation before the transfer starts takes no download slot", asy
   assert.equal(fs.existsSync(engine.transferPath), false);
 });
 
-test("parakeet: a revocation during extraction kills tar and keeps the finished archive", async (t) => {
-  const fakeBin = directory("fake-tar");
-  const started = path.join(fakeBin, "started");
-  fs.writeFileSync(path.join(fakeBin, "tar"), `#!/bin/sh\ntouch "${started}"\nexec sleep 30\n`, {
-    mode: 0o755,
-  });
-  const originalPath = process.env.PATH;
-  process.env.PATH = `${fakeBin}${path.delimiter}${originalPath}`;
-  t.after(() => {
-    process.env.PATH = originalPath;
-  });
+test(
+  "parakeet: a revocation during extraction kills tar and keeps the finished archive",
+  {
+    skip:
+      process.platform === "win32" &&
+      "Windows extracts .tar.bz2 in JavaScript, never with tar, and the fake tar is a shell script",
+  },
+  async (t) => {
+    const fakeBin = directory("fake-tar");
+    const started = path.join(fakeBin, "started");
+    fs.writeFileSync(path.join(fakeBin, "tar"), `#!/bin/sh\ntouch "${started}"\nexec sleep 30\n`, {
+      mode: 0o755,
+    });
+    const originalPath = process.env.PATH;
+    process.env.PATH = `${fakeBin}${path.delimiter}${originalPath}`;
+    t.after(() => {
+      process.env.PATH = originalPath;
+    });
 
-  const engine = parakeetEngine();
-  routes.set(engine.route, serve(engine.body));
+    const engine = parakeetEngine();
+    routes.set(engine.route, serve(engine.body));
 
-  const startedAt = Date.now();
-  const download = engine.download();
-  await until(() => fs.existsSync(started));
-  engine.policy.revoke();
+    const startedAt = Date.now();
+    const download = engine.download();
+    await until(() => fs.existsSync(started));
+    engine.policy.revoke();
 
-  await assert.rejects(download, { code: "POLICY_MODEL_BLOCKED" });
-  assert.ok(Date.now() - startedAt < 10_000, "tar must not run to its timeout");
-  assert.equal(fs.existsSync(engine.transferPath), true);
-  assert.equal(
-    fs.existsSync(path.join(engine.manager.getModelsDir(), `temp-extract-${PARAKEET_MODEL}`)),
-    false
-  );
-  assert.equal(engine.isIdle(), true);
-});
+    await assert.rejects(download, { code: "POLICY_MODEL_BLOCKED" });
+    assert.ok(Date.now() - startedAt < 10_000, "tar must not run to its timeout");
+    assert.equal(fs.existsSync(engine.transferPath), true);
+    assert.equal(
+      fs.existsSync(path.join(engine.manager.getModelsDir(), `temp-extract-${PARAKEET_MODEL}`)),
+      false
+    );
+    assert.equal(engine.isIdle(), true);
+  }
+);

@@ -575,11 +575,10 @@ test(
   withTempHyprConfig(async (configDir) => {
     const luaPath = path.join(configDir, "hyprland.lua");
     const bindsPath = path.join(configDir, "openwhispr-binds.lua");
+    // A Lua string literal of the path: a Windows temp path's backslashes escaped.
+    const existingLoader = `dofile(${JSON.stringify(bindsPath)})`;
     fs.mkdirSync(configDir, { recursive: true });
-    fs.writeFileSync(
-      luaPath,
-      `-- lua config\ndofile("${bindsPath}")\nreturn {}\n-- trailing comment\n`
-    );
+    fs.writeFileSync(luaPath, `-- lua config\n${existingLoader}\nreturn {}\n-- trailing comment\n`);
     const hyprctl = successfulHyprctl("lua");
     const HyprlandShortcutManager = loadManager(hyprctl.execFileSync);
 
@@ -589,7 +588,6 @@ test(
     );
 
     const content = fs.readFileSync(luaPath, "utf8");
-    const existingLoader = `dofile("${bindsPath}")`;
     assert.match(content, /dofile\(/);
     assert.equal((content.match(/openwhispr-binds\.lua/g) || []).length, 1);
     assert.ok(content.indexOf(existingLoader) < content.indexOf("return {}"));

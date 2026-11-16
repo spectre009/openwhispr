@@ -102,26 +102,29 @@ function sender() {
   return emitter;
 }
 
+const handlerTarget = {
+  sessionId: "test-session",
+  environmentManager: { getAnthropicKey: () => "sk-ant-test" },
+  _agentStreamRequests: new AgentStreamRequestRegistry(),
+  _cloudReasonRequests: new AgentStreamRequestRegistry(),
+  _cloudTranscriptionRequests: new AgentStreamRequestRegistry(),
+};
 test.before(() => {
   process.env.OPENWHISPR_API_URL = "https://api.openwhispr.test";
   delete require.cache[handlersModulePath];
   const IPCHandlers = require(handlersModulePath);
   const Ctor = IPCHandlers.default || IPCHandlers;
-  const target = {
-    sessionId: "test-session",
-    environmentManager: { getAnthropicKey: () => "sk-ant-test" },
-    _agentStreamRequests: new AgentStreamRequestRegistry(),
-    _cloudReasonRequests: new AgentStreamRequestRegistry(),
-    _cloudTranscriptionRequests: new AgentStreamRequestRegistry(),
-  };
   Ctor.prototype.setupHandlers.call(
-    new Proxy(target, {
+    new Proxy(handlerTarget, {
       get: (value, property) => (property in value ? value[property] : anything()),
     })
   );
 });
 
 test.after(() => {
+  // setupHandlers opened the activation store in userData, and Windows can't
+  // remove a folder holding an open database.
+  handlerTarget.metaActivation?.dispose?.();
   Module._load = originalLoad;
   fs.rmSync(userData, { recursive: true, force: true });
 });

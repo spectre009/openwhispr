@@ -159,6 +159,9 @@ test.before(() => {
 test.after(async () => {
   debugLogger.stopMaintenance();
   await debugLogger.closeSession();
+  // setupHandlers opened the activation store in userData, and Windows can't
+  // remove a folder holding an open database.
+  target.metaActivation?.dispose?.();
   Module._load = originalLoad;
   for (const [key, value] of Object.entries(savedEnv)) {
     if (value === undefined) delete process.env[key];

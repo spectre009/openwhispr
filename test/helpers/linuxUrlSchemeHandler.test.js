@@ -162,6 +162,13 @@ test(
 
 test(
   "a tar.gz points its handler at the launcher wrapper beside the binary",
+  {
+    // The wrapper sits in the real temp folder; a Windows path's backslashes
+    // are characters the Desktop Entry spec quotes, and XDG is Linux only.
+    skip:
+      process.platform === "win32" &&
+      "a Windows temp path is quoted in the Exec line, and XDG handlers are Linux only",
+  },
   withInstall(async ({ root, applicationsDir }) => {
     const { registerLinuxUrlSchemeHandler } = loadHelper(createXdg());
     fs.writeFileSync(path.join(root, "install", "open-whispr"), "#!/bin/bash\n");

@@ -5,6 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const Module = require("node:module");
 const { createRendererServer, installBrowserGlobals } = require("../lib/rendererTestHarness");
+const { skipOrFail } = require("../helpers/harness/nativeBinding");
 const { UNDO_TTL_MS, initializeNoteUndo } = require("../../src/helpers/noteUndo");
 
 // Real SQLite and the real tool/registry, with only Electron/provider transport stubbed.
@@ -22,6 +23,10 @@ test("safe assistant edits and atomic Undo", async (t) => {
     };
     const DatabaseManager = require("../../src/helpers/database.js");
     database = new DatabaseManager();
+  } catch (error) {
+    fs.rmSync(directory, { recursive: true, force: true });
+    skipOrFail(t, error);
+    return;
   } finally {
     Module._load = originalLoad;
   }

@@ -11,6 +11,7 @@ const vm = require("node:vm");
 const modelData = require("../../src/models/modelRegistryData.json");
 const ParakeetServerManager = require("../../src/helpers/parakeetServer");
 const { getSafeTempDir } = require("../../src/helpers/safeTempDir");
+const { windowsPowerShellEnv } = require("../../src/helpers/windowsPowerShell");
 
 function loadHelper(name, mocks, appProcess = process) {
   const filename = require.resolve(`../../src/helpers/${name}`);
@@ -534,24 +535,37 @@ foreach ($entry in @($file, [System.IO.Path]::GetDirectoryName($file))) {
       $rules[0].AccessControlType -ne 'Allow') { exit 1 }
 }
 `;
+    // The server falls back to no hotwords when anything in the spawn throws, so a
+    // failed check is kept to explain the fallback it causes.
+    let inspectError = null;
     const { spawns, start, tempDir } = hotwordsServer({
       testContext: t,
       onSpawn({ hotwordsFile }) {
-        assert.ok(hotwordsFile, "expected protected hotwords rather than an unbiased fallback");
-        execFileSync(
-          "powershell.exe",
-          [
-            "-NoProfile",
-            "-NonInteractive",
-            "-EncodedCommand",
-            Buffer.from(inspectAcl, "utf16le").toString("base64"),
-          ],
-          {
-            windowsHide: true,
-            timeout: 10000,
-            env: { ...process.env, OW_TEST_HOTWORDS_FILE: hotwordsFile },
-          }
+        assert.ok(
+          hotwordsFile,
+          inspectError
+            ? `the ACL check failed, so the server fell back: ${inspectError.message}`
+            : "expected protected hotwords rather than an unbiased fallback"
         );
+        try {
+          execFileSync(
+            "powershell.exe",
+            [
+              "-NoProfile",
+              "-NonInteractive",
+              "-EncodedCommand",
+              Buffer.from(inspectAcl, "utf16le").toString("base64"),
+            ],
+            {
+              windowsHide: true,
+              timeout: 10000,
+              env: windowsPowerShellEnv({ OW_TEST_HOTWORDS_FILE: hotwordsFile }),
+            }
+          );
+        } catch (error) {
+          inspectError = error;
+          throw error;
+        }
       },
     });
     await start({ score: 2, words: ["Ämber Königs"] });

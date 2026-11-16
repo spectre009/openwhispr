@@ -605,119 +605,140 @@ function useTimeZone(t, zone) {
   });
 }
 
+// Windows' C runtime reads TZ once, at SQLite's first 'localtime', and only in
+// its own form (PST8PDT, not America/Los_Angeles), so SQLite there can't take
+// the zone a test sets.
+const sqliteTakesTimeZone = {
+  skip:
+    process.platform === "win32" &&
+    "SQLite's localtime on Windows can't follow a TZ set at runtime",
+};
+
 // The Apple helper writes an all-day start as local midnight in UTC form.
 const appleAllDayInstant = (year, month, day) =>
   new Date(year, month, day).toISOString().replace(".000Z", "Z");
 
-test("an all-day event and its Calendar.app copy collapse outside UTC", (t) => {
-  useTimeZone(t, "America/Los_Angeles");
-  const db = createDb(t);
-  if (!db) return;
-  insertCalendar(db, "google", "google-calendar");
-  insertAppleCalendar(db, "apple-calendar");
-  db.upsertCalendarEvents([
-    restEvent("google", "google-calendar", "google-offsite", {
-      summary: "Offsite",
-      start_time: "2026-10-20",
-      end_time: "2026-10-21",
-      is_all_day: true,
-    }),
-    appleEvent("apple-offsite", {
-      summary: "Offsite",
-      start_time: appleAllDayInstant(2026, 9, 20),
-      end_time: appleAllDayInstant(2026, 9, 21),
-      is_all_day: true,
-    }),
-    appleEvent("apple-holiday", {
-      summary: "Holiday",
-      start_time: appleAllDayInstant(2026, 9, 20),
-      end_time: appleAllDayInstant(2026, 9, 21),
-      is_all_day: true,
-    }),
-  ]);
+test(
+  "an all-day event and its Calendar.app copy collapse outside UTC",
+  sqliteTakesTimeZone,
+  (t) => {
+    useTimeZone(t, "America/Los_Angeles");
+    const db = createDb(t);
+    if (!db) return;
+    insertCalendar(db, "google", "google-calendar");
+    insertAppleCalendar(db, "apple-calendar");
+    db.upsertCalendarEvents([
+      restEvent("google", "google-calendar", "google-offsite", {
+        summary: "Offsite",
+        start_time: "2026-10-20",
+        end_time: "2026-10-21",
+        is_all_day: true,
+      }),
+      appleEvent("apple-offsite", {
+        summary: "Offsite",
+        start_time: appleAllDayInstant(2026, 9, 20),
+        end_time: appleAllDayInstant(2026, 9, 21),
+        is_all_day: true,
+      }),
+      appleEvent("apple-holiday", {
+        summary: "Holiday",
+        start_time: appleAllDayInstant(2026, 9, 20),
+        end_time: appleAllDayInstant(2026, 9, 21),
+        is_all_day: true,
+      }),
+    ]);
 
-  assert.deepEqual(
-    db
-      .getLinkableCalendarEvents()
-      .map((event) => event.id)
-      .sort(),
-    ["apple-holiday", "google-offsite"]
-  );
-  db.db.close();
-});
+    assert.deepEqual(
+      db
+        .getLinkableCalendarEvents()
+        .map((event) => event.id)
+        .sort(),
+      ["apple-holiday", "google-offsite"]
+    );
+    db.db.close();
+  }
+);
 
-test("a declined all-day event keeps its Calendar.app copy out outside UTC", (t) => {
-  useTimeZone(t, "Asia/Kolkata");
-  const db = createDb(t);
-  if (!db) return;
-  insertCalendar(db, "google", "google-calendar");
-  insertAppleCalendar(db, "apple-calendar");
-  db.upsertCalendarEvents([
-    restEvent("google", "google-calendar", "google-offsite", {
-      summary: "Offsite",
-      start_time: "2026-10-20",
-      end_time: "2026-10-21",
-      is_all_day: true,
-      self_response_status: "declined",
-    }),
-    appleEvent("apple-offsite", {
-      summary: "Offsite",
-      start_time: appleAllDayInstant(2026, 9, 20),
-      end_time: appleAllDayInstant(2026, 9, 21),
-      is_all_day: true,
-    }),
-  ]);
+test(
+  "a declined all-day event keeps its Calendar.app copy out outside UTC",
+  sqliteTakesTimeZone,
+  (t) => {
+    useTimeZone(t, "Asia/Kolkata");
+    const db = createDb(t);
+    if (!db) return;
+    insertCalendar(db, "google", "google-calendar");
+    insertAppleCalendar(db, "apple-calendar");
+    db.upsertCalendarEvents([
+      restEvent("google", "google-calendar", "google-offsite", {
+        summary: "Offsite",
+        start_time: "2026-10-20",
+        end_time: "2026-10-21",
+        is_all_day: true,
+        self_response_status: "declined",
+      }),
+      appleEvent("apple-offsite", {
+        summary: "Offsite",
+        start_time: appleAllDayInstant(2026, 9, 20),
+        end_time: appleAllDayInstant(2026, 9, 21),
+        is_all_day: true,
+      }),
+    ]);
 
-  assert.deepEqual(db.getLinkableCalendarEvents(), []);
-  db.db.close();
-});
+    assert.deepEqual(db.getLinkableCalendarEvents(), []);
+    db.db.close();
+  }
+);
 
-test("all-day mirrors pair whichever end EventKit reports, and a longer namesake stays", (t) => {
-  useTimeZone(t, "America/Los_Angeles");
-  const db = createDb(t);
-  if (!db) return;
-  insertCalendar(db, "google", "google-calendar");
-  insertAppleCalendar(db, "apple-calendar");
-  const lastSecond = (year, month, day) =>
-    new Date(year, month, day, 23, 59, 59).toISOString().replace(".000Z", "Z");
-  db.upsertCalendarEvents([
-    restEvent("google", "google-calendar", "google-offsite", {
-      summary: "Offsite",
-      start_time: "2026-10-20",
-      end_time: "2026-10-21",
-      is_all_day: true,
-    }),
-    // The mirror ends on the event's last second rather than the next midnight.
-    appleEvent("apple-offsite", {
-      summary: "Offsite",
-      start_time: appleAllDayInstant(2026, 9, 20),
-      end_time: lastSecond(2026, 9, 20),
-      is_all_day: true,
-    }),
-    restEvent("google", "google-calendar", "google-vacation", {
-      summary: "Vacation",
-      start_time: "2026-10-20",
-      end_time: "2026-10-21",
-      is_all_day: true,
-    }),
-    // A separate, longer event on the user's own calendar, not a mirror.
-    appleEvent("apple-vacation-4d", {
-      summary: "Vacation",
-      start_time: appleAllDayInstant(2026, 9, 20),
-      end_time: appleAllDayInstant(2026, 9, 24),
-      is_all_day: true,
-    }),
-  ]);
+test(
+  "all-day mirrors pair whichever end EventKit reports, and a longer namesake stays",
+  sqliteTakesTimeZone,
+  (t) => {
+    useTimeZone(t, "America/Los_Angeles");
+    const db = createDb(t);
+    if (!db) return;
+    insertCalendar(db, "google", "google-calendar");
+    insertAppleCalendar(db, "apple-calendar");
+    const lastSecond = (year, month, day) =>
+      new Date(year, month, day, 23, 59, 59).toISOString().replace(".000Z", "Z");
+    db.upsertCalendarEvents([
+      restEvent("google", "google-calendar", "google-offsite", {
+        summary: "Offsite",
+        start_time: "2026-10-20",
+        end_time: "2026-10-21",
+        is_all_day: true,
+      }),
+      // The mirror ends on the event's last second rather than the next midnight.
+      appleEvent("apple-offsite", {
+        summary: "Offsite",
+        start_time: appleAllDayInstant(2026, 9, 20),
+        end_time: lastSecond(2026, 9, 20),
+        is_all_day: true,
+      }),
+      restEvent("google", "google-calendar", "google-vacation", {
+        summary: "Vacation",
+        start_time: "2026-10-20",
+        end_time: "2026-10-21",
+        is_all_day: true,
+      }),
+      // A separate, longer event on the user's own calendar, not a mirror.
+      appleEvent("apple-vacation-4d", {
+        summary: "Vacation",
+        start_time: appleAllDayInstant(2026, 9, 20),
+        end_time: appleAllDayInstant(2026, 9, 24),
+        is_all_day: true,
+      }),
+    ]);
 
-  assert.deepEqual(
-    db
-      .getLinkableCalendarEvents()
-      .map((event) => event.id)
-      .sort(),
-    ["apple-vacation-4d", "google-offsite", "google-vacation"]
-  );
-  db.db.close();
-});
+    assert.deepEqual(
+      db
+        .getLinkableCalendarEvents()
+        .map((event) => event.id)
+        .sort(),
+      ["apple-vacation-4d", "google-offsite", "google-vacation"]
+    );
+    db.db.close();
+  }
+);
 
 test("the assistant's upcoming events add all-day ones on the local days its window touches", (t) => {
   const db = createDb(t);

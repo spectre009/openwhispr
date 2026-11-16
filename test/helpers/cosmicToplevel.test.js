@@ -88,7 +88,12 @@ function startCompositor(t, { globals, toplevels }) {
   );
 }
 
-test("returns the activated toplevel's app id from a version 1 bind", async (t) => {
+// The compositor listens on a Unix domain socket in XDG_RUNTIME_DIR; COSMIC is Linux only.
+const unixSocket = {
+  skip: process.platform === "win32" && "a Wayland compositor's socket is a Unix domain socket",
+};
+
+test("returns the activated toplevel's app id from a version 1 bind", unixSocket, async (t) => {
   const { env, binds } = await startCompositor(t, {
     globals: ["wl_seat", "zcosmic_toplevel_info_v1"],
     toplevels: [
@@ -101,7 +106,7 @@ test("returns the activated toplevel's app id from a version 1 bind", async (t) 
   assert.deepEqual(binds, [{ interfaceName: "zcosmic_toplevel_info_v1", version: 1 }]);
 });
 
-test("returns null when the compositor has no COSMIC toplevel info", async (t) => {
+test("returns null when the compositor has no COSMIC toplevel info", unixSocket, async (t) => {
   const { env, binds } = await startCompositor(t, {
     globals: ["wl_seat"],
     toplevels: [{ appId: "dev.warp.Warp", states: [2] }],

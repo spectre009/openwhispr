@@ -3,9 +3,17 @@ const assert = require("node:assert/strict");
 const Database = require("better-sqlite3");
 const { MetaActivation } = require("../../src/helpers/metaActivation");
 const { loadAudioManager } = require("./harness/audioManager");
+const { skipOrFail } = require("./harness/nativeBinding");
 
+// null when the better-sqlite3 binding doesn't load here and the test was skipped.
 function rig(t) {
-  const db = new Database(":memory:");
+  let db;
+  try {
+    db = new Database(":memory:");
+  } catch (error) {
+    skipOrFail(t, error);
+    return null;
+  }
   db.pragma("foreign_keys = ON");
   t.after(() => {
     if (db.open) db.close();
@@ -116,6 +124,7 @@ async function capture(r, words) {
 }
 test("durable queue sends 199 then 1, caps expansion, and retires at the server milestone", async (t) => {
   const r = rig(t);
+  if (!r) return;
   await r.manager.flush();
   await capture(r, 199);
   await capture(r, 999);
@@ -131,6 +140,7 @@ test("durable queue sends 199 then 1, caps expansion, and retires at the server 
 });
 test("offline retry/restart retains original event id and occurrence time", async (t) => {
   const r = rig(t);
+  if (!r) return;
   await r.manager.flush();
   r.offline(true);
   await capture(r, 199);
@@ -142,6 +152,7 @@ test("offline retry/restart retains original event id and occurrence time", asyn
 });
 test("unresolved recognition fences watermarks and cancelled work adds no words", async (t) => {
   const r = rig(t);
+  if (!r) return;
   await r.manager.flush();
   r.tick();
   const id = r.manager.begin();
@@ -156,6 +167,7 @@ test("unresolved recognition fences watermarks and cancelled work adds no words"
 });
 test("account replacement cannot adopt a capture or acknowledge its old queue", async (t) => {
   const r = rig(t);
+  if (!r) return;
   await r.manager.flush();
   r.tick();
   const id = r.manager.begin();
@@ -173,6 +185,7 @@ test("account replacement cannot adopt a capture or acknowledge its old queue", 
 });
 test("offline process restart cannot fabricate a source time from a stale monotonic clock", async (t) => {
   const r = rig(t);
+  if (!r) return;
   await r.manager.flush();
   const restarted = r.create();
   r.offline(true);
@@ -181,6 +194,7 @@ test("offline process restart cannot fabricate a source time from a stale monoto
 });
 test("close proves stream complete; account erasure removes all dedicated local state", async (t) => {
   const r = rig(t);
+  if (!r) return;
   await r.manager.flush();
   await capture(r, 3);
   await r.manager.close();
@@ -226,6 +240,7 @@ test("live capture counts original speech with history off, excluding assistant/
 
 test("dictation before registration stays outside the prospective tracked count", async (t) => {
   const r = rig(t);
+  if (!r) return;
   assert.equal(r.manager.begin(), null);
   await r.manager.flush();
   assert.equal(r.calls.at(-1).body.gap, false);
@@ -236,6 +251,7 @@ test("dictation before registration stays outside the prospective tracked count"
 test("an unenrolled device registers on dictation, not on the 30 s timer", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const r = rig(t);
+  if (!r) return;
   r.permitted(false);
   r.manager.start();
   await r.manager.flush();
@@ -251,6 +267,7 @@ test("an unenrolled device registers on dictation, not on the 30 s timer", async
 test("the timer retries a registration whose answer was lost", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const r = rig(t);
+  if (!r) return;
   r.offline(true);
   r.manager.start();
   await r.manager.flush();
@@ -262,6 +279,7 @@ test("the timer retries a registration whose answer was lost", async (t) => {
 test("a 403 quiets the timer only for an unregistered stream", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const r = rig(t);
+  if (!r) return;
   const tick = async () => {
     t.mock.timers.tick(30_000);
     await r.manager.running;
@@ -284,6 +302,7 @@ test("a 403 quiets the timer only for an unregistered stream", async (t) => {
 });
 test("storage failure cannot be erased by finalizer cancellation or clean shutdown", async (t) => {
   const r = rig(t);
+  if (!r) return;
   await r.manager.flush();
   r.tick();
   const id = r.manager.begin();
@@ -301,6 +320,7 @@ test("storage failure cannot be erased by finalizer cancellation or clean shutdo
 
 test("clean quit with unfinished recognition reports a coverage gap", async (t) => {
   const r = rig(t);
+  if (!r) return;
   await r.manager.flush();
   r.tick();
   const id = r.manager.begin();
@@ -311,6 +331,7 @@ test("clean quit with unfinished recognition reports a coverage gap", async (t) 
 });
 test("device erasure closes queue database and disables future sync", async (t) => {
   const r = rig(t);
+  if (!r) return;
   await r.manager.flush();
   r.manager.dispose();
   assert.equal(r.db.open, false);
@@ -352,6 +373,7 @@ test("cancellation during activation IPC cannot restart streaming or retain its 
 
 test("close waits for a closing acknowledgement, not an earlier open batch", async (t) => {
   const r = rig(t);
+  if (!r) return;
   await r.manager.flush();
   const original = r.manager.request;
   let release;
@@ -376,6 +398,7 @@ test("close waits for a closing acknowledgement, not an earlier open batch", asy
 });
 test("erasing an account's failed capture cannot suppress another account", async (t) => {
   const r = rig(t);
+  if (!r) return;
   await r.manager.flush();
   r.tick();
   const id = r.manager.begin();
@@ -427,6 +450,7 @@ const registrations = (r) => r.calls.filter((c) => c.path.endsWith("/device")).l
 
 test("an hourly re-sync preserves future captures until server time catches up", async (t) => {
   const r = rig(t);
+  if (!r) return;
   await r.manager.flush();
   // 40 s ahead after an hour: one batch from this clock is past the 30 s window.
   r.drift(60 * 60_000, 40_000);
@@ -448,6 +472,7 @@ test("an hourly re-sync preserves future captures until server time catches up",
 });
 test("a clock past its hourly re-sync still stamps dictation and sends it once refreshed", async (t) => {
   const r = rig(t);
+  if (!r) return;
   await r.manager.flush();
   r.drift(2 * 60 * 60_000, 50_000);
   r.offline(true);
@@ -464,6 +489,7 @@ test("a clock past its hourly re-sync still stamps dictation and sends it once r
 });
 test("waking from sleep re-syncs the clock before the next batch", async (t) => {
   const r = rig(t);
+  if (!r) return;
   await r.manager.flush();
   r.drift(10 * 60_000, 40_000);
   await r.manager.resync();
@@ -475,6 +501,7 @@ test("waking from sleep re-syncs the clock before the next batch", async (t) => 
 });
 test("a rejected batch re-syncs once instead of resending the same watermark", async (t) => {
   const r = rig(t);
+  if (!r) return;
   await r.manager.flush();
   r.drift(10 * 60_000, 40_000);
   await r.manager.flush();
@@ -498,6 +525,7 @@ test("a rejected batch re-syncs once instead of resending the same watermark", a
 });
 test("a re-sync that moves the clock back never stamps at or before the acknowledged watermark", async (t) => {
   const r = rig(t);
+  if (!r) return;
   await r.manager.flush();
   // Accepted while 25 s ahead, so the server's watermark is ahead of server time.
   r.drift(10 * 60_000, 25_000);
@@ -517,6 +545,7 @@ test("a re-sync that moves the clock back never stamps at or before the acknowle
 });
 test("a 409 a fresh clock does not fix re-syncs once, not on every pass", async (t) => {
   const r = rig(t);
+  if (!r) return;
   await r.manager.flush();
   r.conflict(true);
   await capture(r, 2);
@@ -541,6 +570,7 @@ test("a 409 a fresh clock does not fix re-syncs once, not on every pass", async 
 });
 test("waking an unenrolled device posts nothing", async (t) => {
   const r = rig(t);
+  if (!r) return;
   r.permitted(false);
   await r.manager.flush();
   await r.manager.resync();
@@ -548,6 +578,7 @@ test("waking an unenrolled device posts nothing", async (t) => {
 });
 test("contribution replays preserve their event id, words and timestamp", async (t) => {
   const r = rig(t);
+  if (!r) return;
   await r.manager.flush();
   await capture(r, 2);
   const { path, body } = batches(r).at(-1);
@@ -564,6 +595,7 @@ test("contribution replays preserve their event id, words and timestamp", async 
 });
 test("a timed-out batch committed after a registration snapshot replays unchanged after restart", async (t) => {
   const r = rig(t);
+  if (!r) return;
   await r.manager.flush();
   r.drift(10 * 60_000, 25_000);
   const request = r.manager.request;
@@ -604,6 +636,7 @@ test("a timed-out batch committed after a registration snapshot replays unchange
 });
 test("a lost acknowledgement followed by a backward re-sync never lands behind the server", async (t) => {
   const r = rig(t);
+  if (!r) return;
   await r.manager.flush();
   r.drift(10 * 60_000, 25_000);
   r.loseAnswer(true);
@@ -629,6 +662,7 @@ test("a lost acknowledgement followed by a backward re-sync never lands behind t
 });
 test("closing after an hour sends only the closing batch", async (t) => {
   const r = rig(t);
+  if (!r) return;
   await r.manager.flush();
   r.tick(61 * 60_000);
   const before = r.calls.length;
@@ -642,6 +676,7 @@ test("closing after an hour sends only the closing batch", async (t) => {
 });
 test("an unsent capture stamped behind the server's watermark is restamped past it", async (t) => {
   const r = rig(t);
+  if (!r) return;
   await r.manager.flush();
   r.drift(10 * 60_000, 25_000);
   r.loseAnswer(true);

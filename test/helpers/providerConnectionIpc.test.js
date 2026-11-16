@@ -65,7 +65,12 @@ function anything() {
 Module._load = function loadWithMocks(request, parent, isMain) {
   if (request === "electron") return electronStub;
   if (parent?.filename === handlersModulePath) {
-    if (request === "./connectionCheckCache" || request === "./paidKeyCheck") {
+    // The real activation store, so the file can close it before removing userData.
+    if (
+      request === "./connectionCheckCache" ||
+      request === "./paidKeyCheck" ||
+      request === "./metaActivation"
+    ) {
       return originalLoad.call(this, request, parent, isMain);
     }
     if (request === "./providerConnectionTest") {
@@ -91,17 +96,23 @@ Module._load = function loadWithMocks(request, parent, isMain) {
   return originalLoad.call(this, request, parent, isMain);
 };
 
+const handlerTarget = {};
 test.before(() => {
   delete require.cache[handlersModulePath];
   const IPCHandlers = require(handlersModulePath);
   const Ctor = IPCHandlers.default || IPCHandlers;
   Ctor.prototype.setupHandlers.call(
-    new Proxy({}, { get: (value, property) => (property in value ? value[property] : anything()) })
+    new Proxy(handlerTarget, {
+      get: (value, property) => (property in value ? value[property] : anything()),
+    })
   );
   assert.ok(handlers.get("test-provider-connection"));
 });
 
 test.after(() => {
+  // setupHandlers opened the activation store in userData, and Windows can't
+  // remove a folder holding an open database.
+  handlerTarget.metaActivation?.dispose?.();
   Module._load = originalLoad;
   fs.rmSync(userData, { recursive: true, force: true });
 });

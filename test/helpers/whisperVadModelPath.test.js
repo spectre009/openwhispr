@@ -11,7 +11,7 @@ const { describe, it, beforeEach, afterEach, mock } = require("node:test");
 describe("WhisperManager.getVadModelPath (#1208)", () => {
   const VAD_FILE = "ggml-silero-v5.1.2.bin";
   const originalPlatform = Object.getOwnPropertyDescriptor(process, "platform");
-  const originalResourcesPath = process.resourcesPath;
+  const originalResourcesPath = Object.getOwnPropertyDescriptor(process, "resourcesPath");
   const originalEnv = { ...process.env };
   const originalLoad = Module._load;
   const modelDirUtilsPath = require.resolve("../../src/helpers/modelDirUtils");
@@ -44,7 +44,12 @@ describe("WhisperManager.getVadModelPath (#1208)", () => {
     const dir = path.join(installDir, "resources", "bin", "whisper-vad");
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, VAD_FILE), "silero-weights");
-    process.resourcesPath = path.join(installDir, "resources");
+    // Electron's Node defines it read-only, where a plain assignment is ignored.
+    Object.defineProperty(process, "resourcesPath", {
+      value: path.join(installDir, "resources"),
+      configurable: true,
+      writable: true,
+    });
     return path.join(dir, VAD_FILE);
   }
 
@@ -59,7 +64,7 @@ describe("WhisperManager.getVadModelPath (#1208)", () => {
     Module._load = originalLoad;
     Object.defineProperty(process, "platform", originalPlatform);
     if (originalResourcesPath === undefined) delete process.resourcesPath;
-    else process.resourcesPath = originalResourcesPath;
+    else Object.defineProperty(process, "resourcesPath", originalResourcesPath);
     process.env = { ...originalEnv };
     delete require.cache[modelDirUtilsPath];
     delete require.cache[whisperPath];

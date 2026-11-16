@@ -107,6 +107,9 @@ test.before(() => {
 });
 
 test.after(() => {
+  // setupHandlers opened the activation store in userData, and Windows can't
+  // remove a folder holding an open database.
+  target.metaActivation?.dispose?.();
   Module._load = originalLoad;
   fs.rmSync(userData, { recursive: true, force: true });
 });
@@ -204,6 +207,9 @@ function setupOrukeet(t, accountId = "first-account") {
     parakeetManager,
     windowManager: { retireMeetingNotificationScope() {}, showDictationPanel() {} },
   });
+  // Its setupHandlers opened the activation store in userData, which the file
+  // removes at the end: Windows can't while the database is open.
+  t.after(() => ipc.metaActivation?.dispose?.());
   return {
     ipc,
     databaseManager,
