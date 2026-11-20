@@ -59,12 +59,92 @@ function parseFastPasteFocus(output) {
   };
 }
 
+// windows-fast-paste's wait for a free clipboard before Ctrl+V: how long, whether it
+// gave up and pasted anyway, and the executables it saw holding the clipboard ("?" for
+// one that opened it without a window). An older binary prints none.
+const FAST_PASTE_CLIPBOARD_WAIT = /^CLIPBOARD_WAIT (\d+) busy=([01]) holders=(.*)$/m;
+
+function parseHolders(list) {
+  const value = (list || "").trim();
+  return value && value !== "-" ? value.split(",") : [];
+}
+
+function parseClipboardWait(output) {
+  const match = FAST_PASTE_CLIPBOARD_WAIT.exec(output || "");
+  if (!match) return {};
+  return {
+    clipboardWaitMs: Number(match[1]),
+    clipboardBusy: match[2] === "1",
+    clipboardHolders: parseHolders(match[3]),
+  };
+}
+
+// windows-fast-paste --await-read reports one line at a time; the format is described in
+// resources/windows-fast-paste.c. Lines it doesn't know are ignored.
+function parseWindowsPasteLine(rawLine) {
+  const line = rawLine.replace(/\r$/, "");
+  let match;
+  if (line.startsWith("FOCUS ")) return { type: "focus", focus: parseFastPasteFocus(line) };
+  if (line.startsWith("CLIPBOARD_WAIT ")) return { type: "wait", wait: parseClipboardWait(line) };
+  if ((match = /^CLIPBOARD_MARKERS ([01])$/.exec(line))) {
+    return { type: "markers", historyExcluded: match[1] === "1" };
+  }
+  if (line === "PASTE_INJECTING") return { type: "injecting" };
+  // A window class may hold spaces ("Tauri Window"); the keys are the last word.
+  if ((match = /^PASTE_(POSTED|OK) (.+) (\S+)$/.exec(line))) {
+    return { type: match[1] === "OK" ? "ok" : "posted", windowClass: match[2], keys: match[3] };
+  }
+  if ((match = /^PASTE_READ (\d+) reader=(.*?) is=(\S+) holders=(.*)$/.exec(line))) {
+    return {
+      type: "verdict",
+      verdict: {
+        verdict: "read",
+        readMs: Number(match[1]),
+        readerExe: match[2] === "?" ? null : match[2],
+        readerIs: match[3],
+        holders: parseHolders(match[4]),
+      },
+    };
+  }
+  if ((match = /^PASTE_NOT_READ (unrendered )?holders=(.*)$/.exec(line))) {
+    return {
+      type: "verdict",
+      verdict: { verdict: "not-read", rendered: !match[1], holders: parseHolders(match[2]) },
+    };
+  }
+  if ((match = /^PASTE_REPLACED holders=(.*)$/.exec(line))) {
+    return { type: "verdict", verdict: { verdict: "replaced", holders: parseHolders(match[1]) } };
+  }
+  return null;
+}
+
+// How long windows-fast-paste --await-read keeps the transcript waiting for the target
+// to read it, counted from Ctrl+V, and the helper's own work around that budget:
+// putting the transcript on a busy clipboard and waiting for a free one (up to 1 s
+// each), focus restore, and rendering the transcript when nothing read it.
+const WINDOWS_PASTE_READ_BUDGET_MS = 3000;
+const WINDOWS_AWAIT_READ_MARGIN_MS = 3000;
+// After the watchdog's kill, how long to wait for the helper's exit before deciding
+// without its last lines.
+const WINDOWS_PASTE_KILL_GRACE_MS = 1000;
+// A plain paste: covers the helper's wait of up to 1 s for a free clipboard. An older
+// helper, which neither waits nor says when it sends the keystroke, keeps 2 s.
+const WINDOWS_PLAIN_PASTE_TIMEOUT_MS = 3500;
+const WINDOWS_LEGACY_PASTE_TIMEOUT_MS = 2000;
+const WINDOWS_CAPABILITIES_TIMEOUT_MS = 1000;
+// Tags the transcript windows-fast-paste owns on the clipboard; keep in sync with
+// PublishTranscript in resources/windows-fast-paste.c.
+const WINDOWS_PASTE_SESSION_FORMAT = "OpenWhispr Paste Session";
+
 const RESTORE_DELAYS = {
   // macOS restores just after the target reads the transcript, but never sooner
   // than `darwin` after ⌘V, so an early reader (a clipboard manager ignoring the
   // transient marker) can't trigger a restore before the target pastes.
   darwin_after_read: 50,
   darwin: 450,
+  // Windows with --await-read: the same, never sooner than `win32_fast` after Ctrl+V.
+  win32_after_read: 50,
+  win32_fast: 500,
   win32_nircmd: 500,
   win32_pwsh: 500,
   linux: 800,
@@ -171,6 +251,7 @@ class ClipboardManager {
     this.fastPasteChecked = false;
     this.winFastPastePath = null;
     this.winFastPasteChecked = false;
+    this._winFastPasteCapabilities = null;
     this.linuxFastPastePath = null;
     this.linuxFastPasteChecked = false;
     this.portalDenied = false;
@@ -938,13 +1019,14 @@ class ClipboardManager {
 
   async _restoreClipboardAfterDelay(
     original,
-    { delayMs, expectedText, expectedSession, restore } = {}
+    { delayMs, expectedText, expectedSession, sessionFormat, restore } = {}
   ) {
     if (!original) return;
     await new Promise((resolve) => setTimeout(resolve, delayMs));
 
     const holdsSession =
-      typeof expectedSession === "string" && this._holdsPasteSession(expectedSession);
+      typeof expectedSession === "string" &&
+      this._holdsPasteSession(expectedSession, sessionFormat);
     // An app that rewrote the transcript (a format stripper) drops the session tag,
     // so the text check still applies.
     if (!holdsSession && typeof expectedText === "string") {
@@ -992,10 +1074,12 @@ class ClipboardManager {
   }
 
   // Reading the tag never requests the transcript itself, which would count as the
-  // target's read, and it still holds when the binary died before handing it over.
-  _holdsPasteSession(session) {
+  // target's read (measured on Windows: Electron's readBuffer of the tag leaves the
+  // helper's promise unrendered), and it still holds when the binary died before
+  // handing it over. A Windows memory block may run past the tag in NULs.
+  _holdsPasteSession(session, format = PASTE_SESSION_TYPE) {
     try {
-      return clipboard.readBuffer(PASTE_SESSION_TYPE).toString("utf8") === session;
+      return clipboard.readBuffer(format).toString("utf8").replace(/\0+$/, "") === session;
     } catch {
       return false;
     }
@@ -1092,6 +1176,12 @@ class ClipboardManager {
       // here would let clipboard managers and Universal Clipboard pick it up.
       const fastPasteHoldsTranscript =
         platform === "darwin" && shouldRestore && !!this.resolveFastPasteBinary();
+      // On Windows a helper with --await-read owns it the same way, kept out of
+      // clipboard history; an older helper pastes what Electron wrote. A helper with
+      // clipboard-wait-v1 says when its keystroke goes out (PASTE_INJECTING).
+      const windowsCapabilities =
+        platform === "win32" ? await this._windowsFastPasteCapabilities() : null;
+      const windowsAwaitRead = shouldRestore && !!windowsCapabilities?.has("await-read-v1");
 
       // Apps paste the clipboard; terminals given Shift+Insert (niri always sends it)
       // paste the primary selection.
@@ -1103,7 +1193,7 @@ class ClipboardManager {
           clipboard.writeText(text);
         }
         waylandWrites.primary = this._writePrimarySelection(text);
-      } else if (!fastPasteHoldsTranscript) {
+      } else if (!fastPasteHoldsTranscript && !windowsAwaitRead) {
         clipboard.writeText(text);
       }
       this.safeLog("📋 Text copied to clipboard:", logText(text));
@@ -1165,6 +1255,8 @@ class ClipboardManager {
         pasteResult = await this.pasteWindows(originalClipboard, {
           expectedClipboardText: text,
           targetWindow: options.targetWindow,
+          awaitRead: windowsAwaitRead,
+          announcesInjecting: !!windowsCapabilities?.has("clipboard-wait-v1"),
         });
       } else if (
         getLinuxSessionInfo().requiresWlCopy &&
@@ -1446,17 +1538,351 @@ class ClipboardManager {
   async pasteWindows(originalClipboard, options = {}) {
     const fastPastePath = this.resolveWindowsFastPasteBinary();
 
+    if (fastPastePath && options.awaitRead) {
+      return this.pasteWithFastPasteAwaitRead(fastPastePath, originalClipboard, options);
+    }
     if (fastPastePath) {
       return this.pasteWithFastPaste(fastPastePath, originalClipboard, options);
     }
 
+    // Await-read left the transcript to the helper, which isn't there after all.
+    if (options.awaitRead) clipboard.writeText(options.expectedClipboardText);
     return this.pasteWithNircmdOrPowerShell(originalClipboard, options);
   }
 
-  async pasteWithFastPaste(fastPastePath, originalClipboard, options = {}) {
+  // The helper's `--capabilities` as a set, or null without a helper or when the probe
+  // failed. Asked once; a failed probe is asked again at the next paste.
+  async _windowsFastPasteCapabilities() {
+    const binary = this.resolveWindowsFastPasteBinary();
+    if (!binary) return null;
+    if (!this._winFastPasteCapabilities) {
+      const probe = this._probeWindowsFastPasteCapabilities(binary);
+      this._winFastPasteCapabilities = probe;
+      probe.then((capabilities) => {
+        if (!capabilities && this._winFastPasteCapabilities === probe) {
+          this._winFastPasteCapabilities = null;
+        }
+      });
+    }
+    return this._winFastPasteCapabilities;
+  }
+
+  _probeWindowsFastPasteCapabilities(binary) {
+    return new Promise((resolve) => {
+      let output = "";
+      let done = false;
+      const finish = (capabilities) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timeoutId);
+        resolve(capabilities);
+      };
+      const probe = spawn(binary, ["--capabilities"], {
+        stdio: ["ignore", "pipe", "ignore"],
+        windowsHide: true,
+      });
+      const timeoutId = setTimeout(() => {
+        killProcess(probe, "SIGKILL");
+        finish(null);
+      }, WINDOWS_CAPABILITIES_TIMEOUT_MS);
+      probe.stdout?.on("data", (data) => {
+        output += data.toString();
+      });
+      probe.on("error", () => finish(null));
+      probe.on("close", (code) => finish(code === 0 ? new Set(output.trim().split(/\s+/)) : null));
+    });
+  }
+
+  // The helper waited its whole cap for a free clipboard and pasted anyway, so the
+  // target may still have found it held and missed the paste.
+  _warnClipboardBusy(wait, focus, awaitRead) {
+    if (!wait?.clipboardBusy) return;
+    debugLogger.warn(
+      "Clipboard stayed busy, pasted anyway",
+      {
+        clipboardWaitMs: wait.clipboardWaitMs,
+        clipboardHolders: wait.clipboardHolders,
+        targetExe: focus?.foregroundExe ?? null,
+        awaitRead,
+      },
+      "clipboard"
+    );
+  }
+
+  // `--await-read`: the helper takes the transcript on stdin and owns it on the
+  // clipboard, kept out of clipboard history, until the target reads it. The paste
+  // settles at PASTE_POSTED. A helper that stops before PASTE_INJECTING sent nothing,
+  // so Electron writes the transcript and pastes another way; from PASTE_INJECTING on
+  // the keystroke may have gone out and is never sent again. `restoreComplete` covers
+  // the helper's exit and the restore (or its skip), so the next paste waits for both.
+  async pasteWithFastPasteAwaitRead(fastPastePath, originalClipboard, options = {}) {
+    const text = options.expectedClipboardText;
+    const session = randomUUID();
+
     return new Promise((resolve, reject) => {
       setTimeout(() => {
-        let hasTimedOut = false;
+        const startTime = Date.now();
+        const args = [
+          ...(options.targetWindow != null
+            ? ["--restore-window", String(options.targetWindow)]
+            : []),
+          "--await-read",
+          String(WINDOWS_PASTE_READ_BUDGET_MS),
+          "--session",
+          session,
+        ];
+
+        this.safeLog("⚡ Windows fast-paste starting", {
+          targetWindow: options.targetWindow,
+          awaitRead: true,
+        });
+
+        const pasteProcess = spawn(fastPastePath, args, {
+          stdio: ["pipe", "pipe", "pipe"],
+          windowsHide: true,
+        });
+
+        const report = {
+          focus: {},
+          wait: {},
+          historyExcluded: null,
+          injecting: false,
+          posted: null,
+          verdict: null,
+        };
+        let pending = "";
+        let stderrData = "";
+        let settled = false;
+        let ended = false;
+        let timedOut = false;
+        let graceId = null;
+        let markEnded;
+        const lifecycle = new Promise((resolveLifecycle) => {
+          markEnded = resolveLifecycle;
+        });
+        // Before the keystroke the transcript is Electron's to put back, for the fallback
+        // or the user; a clipboard error must not leave the paste unsettled.
+        const keepTranscript = () => {
+          try {
+            clipboard.writeText(text);
+          } catch {}
+        };
+
+        const settlePasted = () => {
+          if (settled) return;
+          settled = true;
+          resolve({
+            method: "sendinput",
+            restoreComplete: lifecycle
+              .then((end) =>
+                this._restoreAfterWindowsPasteRead(
+                  originalClipboard,
+                  { session, text, targetExe: report.focus.foregroundExe ?? null, ...end },
+                  report.verdict
+                )
+              )
+              .catch(() => {}),
+          });
+        };
+
+        const logSent = () => {
+          // Window classes and executable names only: never a title or the text.
+          debugLogger.info(
+            "Paste sent",
+            {
+              method: "sendinput",
+              targetWindow: options.targetWindow ?? null,
+              ...report.focus,
+              windowClass: report.posted.windowClass,
+              keys: report.posted.keys,
+              restoreClipboard: true,
+              awaitRead: true,
+              historyExcluded: report.historyExcluded,
+              ...report.wait,
+              elapsedMs: Date.now() - startTime,
+            },
+            "clipboard"
+          );
+          this._warnClipboardBusy(report.wait, report.focus, true);
+        };
+
+        const handleLine = (line) => {
+          const event = parseWindowsPasteLine(line);
+          if (event?.type === "focus") report.focus = event.focus;
+          else if (event?.type === "wait") report.wait = event.wait;
+          else if (event?.type === "markers") report.historyExcluded = event.historyExcluded;
+          else if (event?.type === "injecting") report.injecting = true;
+          else if (event?.type === "posted" && !report.posted) {
+            report.injecting = true;
+            report.posted = event;
+            logSent();
+            settlePasted();
+          } else if (event?.type === "verdict" && !report.verdict) {
+            report.verdict = event.verdict;
+          }
+        };
+
+        // Decides once, with every line the helper printed: `exited` is false only when
+        // a killed helper never reported its exit.
+        const end = (code, exited) => {
+          if (ended) return;
+          ended = true;
+          clearTimeout(timeoutId);
+          clearTimeout(graceId);
+          if (pending) handleLine(pending);
+          pending = "";
+          const details = {
+            code,
+            timedOut,
+            elapsedMs: Date.now() - startTime,
+            ...report.focus,
+            ...report.wait,
+          };
+
+          if (!report.injecting && exited) {
+            settled = true;
+            this.safeLog("❌ Windows fast-paste failed before pasting, falling back", {
+              ...details,
+              stderr: stderrData.trim(),
+            });
+            debugLogger.warn(
+              "Windows fast-paste failed before pasting, falling back",
+              details,
+              "clipboard"
+            );
+            keepTranscript();
+            this.pasteWithNircmdOrPowerShell(originalClipboard, options).then(resolve, reject);
+            return;
+          }
+          if (!report.injecting) {
+            // Its PASTE_INJECTING may never have reached the pipe: a retry could paste twice.
+            settled = true;
+            debugLogger.warn(
+              "Windows fast-paste did not exit after its timeout",
+              details,
+              "clipboard"
+            );
+            keepTranscript();
+            reject(
+              Object.assign(
+                new Error(
+                  "Paste operation timed out. Text is copied to clipboard - please paste manually with Ctrl+V."
+                ),
+                { pasteMayHavePosted: true }
+              )
+            );
+            return;
+          }
+          if (!report.posted) {
+            debugLogger.warn("Windows fast-paste stopped while pasting", details, "clipboard");
+          }
+          settlePasted();
+          markEnded({ exited });
+        };
+
+        pasteProcess.stdout.setEncoding?.("utf8");
+        pasteProcess.stdout.on("data", (data) => {
+          pending += data;
+          const lines = pending.split("\n");
+          pending = lines.pop();
+          for (const line of lines) handleLine(line);
+        });
+
+        pasteProcess.stderr.on("data", (data) => {
+          stderrData += data.toString();
+        });
+
+        pasteProcess.on("close", (code) => end(code, true));
+
+        // Once the helper runs, its exit decides; a failed start never gets one that counts.
+        pasteProcess.on("error", (error) => {
+          if (pasteProcess.pid !== undefined) return;
+          stderrData += error.code || error.message;
+          end(null, true);
+        });
+
+        const timeoutId = setTimeout(() => {
+          timedOut = true;
+          killProcess(pasteProcess, "SIGKILL");
+          graceId = setTimeout(() => end(null, false), WINDOWS_PASTE_KILL_GRACE_MS);
+        }, WINDOWS_PASTE_READ_BUDGET_MS + WINDOWS_AWAIT_READ_MARGIN_MS);
+
+        // A helper that failed before reading its input closes the pipe.
+        pasteProcess.stdin?.on("error", () => {});
+        pasteProcess.stdin?.end(text);
+      }, PASTE_DELAYS.win32_fast);
+    });
+  }
+
+  // After the helper is done. `PASTE_READ <ms>`: shortly after the first read, never
+  // sooner than the plain delay after Ctrl+V. Nothing read: the helper rendered the
+  // transcript (Electron writes it when the helper couldn't) and the user's clipboard
+  // comes back at once. Replaced: the new copy stays. No verdict: the plain delay, with
+  // the transcript written again if the clipboard still holds the session, since a
+  // helper that died may have left an empty promise. The text check runs only once the
+  // helper has exited, when reading the text can no longer count as the read.
+  _restoreAfterWindowsPasteRead(originalClipboard, { session, text, targetExe, exited }, verdict) {
+    if (verdict?.verdict === "replaced") {
+      debugLogger.debug("Paste replaced", { targetExe, holders: verdict.holders }, "clipboard");
+      return Promise.resolve();
+    }
+
+    const holdsSession = () => this._holdsPasteSession(session, WINDOWS_PASTE_SESSION_FORMAT);
+    let delayMs = RESTORE_DELAYS.win32_fast;
+    if (verdict?.verdict === "read") {
+      debugLogger.debug(
+        "Paste read",
+        {
+          readMs: verdict.readMs,
+          readerExe: verdict.readerExe,
+          readerIs: verdict.readerIs,
+          holders: verdict.holders,
+          targetExe,
+        },
+        "clipboard"
+      );
+      delayMs = Math.max(
+        RESTORE_DELAYS.win32_after_read,
+        RESTORE_DELAYS.win32_fast - verdict.readMs
+      );
+    } else if (verdict?.verdict === "not-read") {
+      debugLogger.warn(
+        "Paste not read",
+        {
+          targetExe,
+          holders: verdict.holders,
+          budgetMs: WINDOWS_PASTE_READ_BUDGET_MS,
+          rendered: verdict.rendered,
+        },
+        "clipboard"
+      );
+      if (!verdict.rendered && holdsSession()) clipboard.writeText(text);
+      delayMs = 0;
+    } else if (exited && holdsSession()) {
+      clipboard.writeText(text);
+    }
+
+    debugLogger.debug("Clipboard restore scheduled", { restoreDelayMs: delayMs }, "clipboard");
+    return this._restoreClipboardAfterDelay(originalClipboard, {
+      delayMs,
+      expectedSession: session,
+      sessionFormat: WINDOWS_PASTE_SESSION_FORMAT,
+      ...(exited ? { expectedText: text } : {}),
+    });
+  }
+
+  // Plain paste: Electron already wrote the transcript. A helper that announces
+  // PASTE_INJECTING (`announcesInjecting`: its --capabilities has clipboard-wait-v1) is
+  // replaced by nircmd/PowerShell only when it stopped before that line; after it the
+  // keystroke may have gone out, so a failure or timeout rejects with
+  // `pasteMayHavePosted` rather than pasting twice. Its watchdog covers the helper's
+  // wait for a free clipboard, and a killed helper's exit is awaited so every line it
+  // printed counts. An older helper still falls back on any failure. Close, error and
+  // timeout all end in one decision, made once.
+  async pasteWithFastPaste(fastPastePath, originalClipboard, options = {}) {
+    const announcesInjecting = options.announcesInjecting === true;
+    return new Promise((resolve, reject) => {
+      setTimeout(() => {
         const startTime = Date.now();
 
         // Restore the window captured at record start (#859) so the paste lands
@@ -1476,42 +1902,61 @@ class ClipboardManager {
 
         let stdoutData = "";
         let stderrData = "";
+        let ended = false;
+        let timedOut = false;
+        let graceId = null;
 
+        pasteProcess.stdout.setEncoding?.("utf8");
         pasteProcess.stdout.on("data", (data) => {
-          stdoutData += data.toString();
+          stdoutData += data;
         });
 
         pasteProcess.stderr.on("data", (data) => {
           stderrData += data.toString();
         });
 
-        pasteProcess.on("close", (code) => {
-          if (hasTimedOut) return;
+        const fallBack = () =>
+          this.pasteWithNircmdOrPowerShell(originalClipboard, options).then(resolve).catch(reject);
+
+        // `exited` is false when the helper was given up on without its exit (a killed
+        // one that never exited, or an older one at its timeout).
+        const end = (code, { error = null, exited = true } = {}) => {
+          if (ended) return;
+          ended = true;
           clearTimeout(timeoutId);
+          clearTimeout(graceId);
 
           const elapsed = Date.now() - startTime;
           const output = stdoutData.trim();
+          const events = output.split("\n").map(parseWindowsPasteLine);
+          const injecting = events.some((event) => event?.type === "injecting");
+          const ok = events.find((event) => event?.type === "ok");
+          const focus = parseFastPasteFocus(output);
+          const clipboardWait = parseClipboardWait(output);
 
-          if (code === 0) {
+          if (code === 0 && exited) {
             this.safeLog("✅ Windows fast-paste success", {
               elapsedMs: elapsed,
               output,
             });
             // Window classes and executable names only: never a title or the text.
-            const focus = parseFastPasteFocus(output);
             debugLogger.info(
               "Paste sent",
               {
                 method: "sendinput",
                 targetWindow: options.targetWindow ?? null,
                 ...focus,
-                windowClass: output.match(/^PASTE_OK (\S+)/m)?.[1] ?? null,
-                keys: output.match(/^PASTE_OK \S+ (\S+)/m)?.[1] ?? null,
+                windowClass: ok?.windowClass ?? null,
+                keys: ok?.keys ?? null,
                 restoreClipboard: originalClipboard != null,
+                awaitRead: false,
+                historyExcluded: false,
+                ...clipboardWait,
                 elapsedMs: elapsed,
               },
               "clipboard"
             );
+            this._warnClipboardBusy(clipboardWait, focus, false);
             if (originalClipboard != null) {
               resolve({
                 restoreComplete: this._restoreClipboardAfterDelay(originalClipboard, {
@@ -1522,6 +1967,44 @@ class ClipboardManager {
             } else {
               resolve({ restoreComplete: Promise.resolve() });
             }
+            return;
+          }
+
+          const details = { code, timedOut, elapsedMs: elapsed, ...focus, ...clipboardWait };
+          // The keystroke may have gone out, or its PASTE_INJECTING may never have
+          // reached the pipe: either way, pasting again could paste twice.
+          if (announcesInjecting && (injecting || !exited)) {
+            debugLogger.warn(
+              injecting
+                ? "Windows fast-paste stopped after sending the keystroke, not pasting again"
+                : "Windows fast-paste did not exit after its timeout, not pasting again",
+              details,
+              "clipboard"
+            );
+            reject(
+              Object.assign(
+                new Error(
+                  "Paste may already have gone out, so it was not sent again. Text is copied to clipboard - please paste manually with Ctrl+V."
+                ),
+                { pasteMayHavePosted: true }
+              )
+            );
+            return;
+          }
+
+          if (error) {
+            this.safeLog("❌ Windows fast-paste error, falling back to nircmd/PowerShell", {
+              elapsedMs: elapsed,
+              error: error.message,
+            });
+            debugLogger.warn(
+              "Windows fast-paste could not start, falling back",
+              { error: error.code || error.message },
+              "clipboard"
+            );
+          } else if (timedOut) {
+            this.safeLog("⏱️ Windows fast-paste timeout, falling back to nircmd/PowerShell");
+            debugLogger.warn("Windows fast-paste timed out, falling back", details, "clipboard");
           } else {
             this.safeLog(
               `❌ Windows fast-paste failed (code ${code}), falling back to nircmd/PowerShell`,
@@ -1529,38 +2012,33 @@ class ClipboardManager {
             );
             debugLogger.warn(
               "Windows fast-paste failed, falling back",
-              { code, elapsedMs: elapsed, ...parseFastPasteFocus(output) },
+              { code, elapsedMs: elapsed, ...focus },
               "clipboard"
             );
-            this.pasteWithNircmdOrPowerShell(originalClipboard, options)
-              .then(resolve)
-              .catch(reject);
           }
-        });
+          fallBack();
+        };
 
+        pasteProcess.on("close", (code) => end(code));
+
+        // A failed start emits error, then close; once the helper runs, its exit decides.
         pasteProcess.on("error", (error) => {
-          if (hasTimedOut) return;
-          clearTimeout(timeoutId);
-          this.safeLog("❌ Windows fast-paste error, falling back to nircmd/PowerShell", {
-            elapsedMs: Date.now() - startTime,
-            error: error.message,
-          });
-          debugLogger.warn(
-            "Windows fast-paste could not start, falling back",
-            { error: error.code || error.message },
-            "clipboard"
-          );
-          this.pasteWithNircmdOrPowerShell(originalClipboard, options).then(resolve).catch(reject);
+          if (pasteProcess.pid !== undefined) return;
+          end(null, { error });
         });
 
-        const timeoutId = setTimeout(() => {
-          hasTimedOut = true;
-          this.safeLog("⏱️ Windows fast-paste timeout, falling back to nircmd/PowerShell");
-          debugLogger.warn("Windows fast-paste timed out, falling back", {}, "clipboard");
-          killProcess(pasteProcess, "SIGKILL");
-          pasteProcess.removeAllListeners();
-          this.pasteWithNircmdOrPowerShell(originalClipboard, options).then(resolve).catch(reject);
-        }, 2000);
+        const timeoutId = setTimeout(
+          () => {
+            timedOut = true;
+            killProcess(pasteProcess, "SIGKILL");
+            if (announcesInjecting) {
+              graceId = setTimeout(() => end(null, { exited: false }), WINDOWS_PASTE_KILL_GRACE_MS);
+            } else {
+              end(null, { exited: false });
+            }
+          },
+          announcesInjecting ? WINDOWS_PLAIN_PASTE_TIMEOUT_MS : WINDOWS_LEGACY_PASTE_TIMEOUT_MS
+        );
       }, PASTE_DELAYS.win32_fast);
     });
   }
@@ -2782,3 +3260,4 @@ Would you like to open System Settings now?`;
 
 module.exports = ClipboardManager;
 module.exports.parseFastPasteFocus = parseFastPasteFocus;
+module.exports.parseWindowsPasteLine = parseWindowsPasteLine;

@@ -2536,6 +2536,13 @@ test("clipboard write failure is never classified as an Accessibility denial", a
     fakeClipboard.writeText = write;
   });
   const manager = new ClipboardManager();
+  // Never the host's real paste helpers: on Windows one would take the transcript
+  // itself (--await-read) and send a real Ctrl+V.
+  manager.resolveFastPasteBinary = () => null;
+  manager.resolveWindowsFastPasteBinary = () => null;
+  manager.getNircmdPath = () => null;
+  manager.pasteWithPowerShell = async () => assert.fail("unexpected paste");
+  manager.pasteLinux = async () => assert.fail("unexpected paste");
   await assert.rejects(manager._pasteText("final text"), (error) => {
     assert.equal(error.message, "clipboard unavailable");
     assert.equal(error.code, undefined);
@@ -2668,5 +2675,7 @@ test("a Windows paste logs where the keystroke went, from the helper's FOCUS lin
     windowClass: "Zed::Window",
     keys: "ctrl+v",
     restoreClipboard: false,
+    awaitRead: false,
+    historyExcluded: false,
   });
 });
