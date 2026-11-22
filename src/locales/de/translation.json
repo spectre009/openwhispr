@@ -911,6 +911,22 @@
       "dictionaryFixesHint_one": "{{count}} Wörterbuchwort nach der Erkennung korrigiert",
       "dictionaryFixesHint_other": "{{count}} Wörterbuchwörter nach der Erkennung korrigiert"
     },
+    "reference": {
+      "copy": "Referenz {{reference}} kopieren",
+      "copied": "{{reference}} kopiert",
+      "copyFailed": "{{reference}} konnte nicht kopiert werden",
+      "copyFailedShort": "Kopieren fehlgeschlagen",
+      "local": "Gilt nur für den Verlauf auf diesem Computer.",
+      "diagnostic": "Diagnose-ID: {{clientId}}"
+    },
+    "actions": {
+      "menuLabel": "Aktionen für {{reference}}",
+      "copyId": "ID kopieren",
+      "markBad": "Als schlecht markieren…",
+      "removeGood": "Gute Bewertung entfernen",
+      "editReview": "Bewertung bearbeiten…",
+      "gone": "Dieses Diktat ist nicht mehr im Verlauf."
+    },
     "marks": {
       "changed": "{{step}}: Text geändert",
       "same": "{{step}}: keine Änderung",
@@ -1515,6 +1531,7 @@
         "changed": "Der ausgewählte Text oder die Ziel-App wurde während der Verarbeitung geändert. Es wurde nichts ersetzt.",
         "expired": "Die Auswahlbearbeitung ist abgelaufen. Wähle den Text erneut aus und versuche es noch einmal.",
         "pasteFailed": "OpenWhispr hat die Bearbeitung erstellt, konnte den ausgewählten Text aber nicht ersetzen.",
+        "pasteUnconfirmed": "Die App hat die Bearbeitung nicht gelesen, die Auswahl wurde also möglicherweise nicht ersetzt. Kopiere stattdessen die Bearbeitung.",
         "modifiersHeld": "OpenWhispr hat die Bearbeitung erstellt, aber eine Sondertaste (z. B. Strg oder Umschalt) war noch gedrückt, daher wurde sie nicht angewendet. Die Bearbeitung befindet sich in der Zwischenablage.",
         "modifiersHeldClipboardFailed": "OpenWhispr hat die Bearbeitung erstellt, aber eine Sondertaste (z. B. Strg oder Umschalt) war noch gedrückt, daher wurde sie nicht angewendet und konnte auch nicht in die Zwischenablage kopiert werden.",
         "unavailable": "OpenWhispr konnte den ausgewählten Text nicht sicher lesen. Prüfe die Bedienungshilfen oder Eingabeautomatisierung.",
@@ -1540,6 +1557,20 @@
       },
       "pasteFailed": {
         "title": "Automatisches Einfügen fehlgeschlagen"
+      },
+      "pasteUnconfirmed": {
+        "title": "Einfügen nicht bestätigt",
+        "retryTitle": "Wiederholung nicht bestätigt",
+        "notSentTitle": "Wiederholung hat nichts eingefügt",
+        "cantRetryTitle": "Einfügen kann nicht wiederholt werden",
+        "unconfirmed": "Die App hat deinen Text nicht gelesen, er wurde also möglicherweise nicht eingefügt. Prüfe es zuerst: „Erneut versuchen“ fügt ihn nur in dasselbe Fenster ein und könnte ihn doppelt einfügen.",
+        "targetUnavailable": "Die App hat deinen Text nicht gelesen, er wurde also möglicherweise nicht eingefügt. In ihr Fenster kann nicht erneut eingefügt werden. Kopiere stattdessen den Text.",
+        "stillUnconfirmed": "Die App hat deinen Text immer noch nicht gelesen. Prüfe es, bevor du es erneut versuchst: Falls er doch angekommen ist, würde „Erneut versuchen“ ihn doppelt einfügen.",
+        "retryUnconfirmed": "Die Wiederholung hat den Text möglicherweise eingefügt, aber die App hat es nicht bestätigt. Kopiere stattdessen den Text.",
+        "notSent": "Es wurde nichts eingefügt. Versuche es erneut oder kopiere den Text.",
+        "retryTargetUnavailable": "Das Fenster, für das dieses Diktat gedacht war, ist geschlossen oder hat sich geändert, daher fügt „Erneut versuchen“ nirgendwo anders ein. Kopiere stattdessen den Text.",
+        "retryExpired": "Dieses Einfügen kann nicht mehr wiederholt werden. Kopiere stattdessen den Text.",
+        "copyText": "Text kopieren"
       },
       "interruptedRecordingRecovered": "Wiederhergestellt, nachdem OpenWhispr vor dem Ende dieses Diktats beendet wurde.",
       "styleFallback": {

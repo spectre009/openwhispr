@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const { execFile, spawn } = require("child_process");
 const debugLogger = require("./debugLogger");
 const { parseWindowHandle } = require("./windowsPasteTarget");
+const { PASTE_UNCONFIRMED, settlePasteDelivery } = require("./pasteRecovery");
 
 const SESSION_TTL_MS = 5 * 60 * 1000;
 const MAX_SELECTION_EDIT_CODE_POINTS = 6000;
@@ -166,6 +167,10 @@ class SelectionManager {
         exeName: result.stdout.match(/^EXE_NAME (.+)$/m)?.[1]?.trim() || null,
         isTerminal: /^IS_TERMINAL true$/m.test(result.stdout),
       };
+      // The window's process (a helper with strict-target-v1): a paste Retry goes only
+      // to this window while that process still owns it.
+      const pid = Number(result.stdout.match(/^TARGET_PID (\d+)\s*$/m)?.[1]);
+      if (Number.isInteger(pid) && pid > 0) target.pid = pid;
       const title = result.stdout.match(/^WINDOW_TITLE (.+)$/m)?.[1]?.trim();
       if (title) this._targetTitles.set(target, title);
       return target;
@@ -348,8 +353,15 @@ class SelectionManager {
           ...options,
           restoreClipboard: options.restoreClipboard !== false,
         });
+        // The same terminal outcome a dictation's paste reports: on Windows' await-read
+        // path the replacement counts only once the target read it, and a paste whose
+        // keystroke may have gone out is never sent again.
+        const delivery = await settlePasteDelivery(pasteResult);
         await pasteResult?.restoreComplete;
-        if (pasteResult?.pasted === false) {
+        if (delivery.reason === PASTE_UNCONFIRMED) {
+          return { success: false, code: "paste_unconfirmed" };
+        }
+        if (!delivery.pasted) {
           return { success: false, code: heldBackCode("paste_failed", pasteResult) };
         }
         return { success: true };

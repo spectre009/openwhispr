@@ -9,6 +9,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { stepKindLabel } from "../ui/transcriptionStepLabels";
+import { canReviewHistoryItem } from "../ui/historyActions";
 import type {
   HistoryFeedback,
   HistoryFeedbackSaveRequest,
@@ -25,6 +26,7 @@ import {
   reviewDraftKey,
   sameStage,
   startReviewDraft,
+  takeHistoryRowReview,
   updateReviewDraft,
   useHistoryViewStore,
   type ReviewDraft,
@@ -154,8 +156,7 @@ export function useHistoryReview({
   const [error, setError] = useState<ReviewError | null>(null);
   const [notice, setNotice] = useState<ReviewNotice | null>(null);
   const chipsRef = useRef<HTMLDivElement>(null);
-  const canReview =
-    !!owner && !!revision && (item.status === "completed" || item.status === "failed");
+  const canReview = canReviewHistoryItem(result);
   const finalText = item.status === "completed" ? item.text : "";
   const chips = useMemo(
     () => reviewStageChips(result.status === "captured" ? result.steps : [], t),
@@ -368,7 +369,48 @@ export function useHistoryReview({
   };
 
   useReviewShortcuts(controller);
+  useRowMenuReview(controller, { id, owner, revision, setNotice });
   return controller;
+}
+
+/**
+ * 👍 or 👎 from a list row's menu (requestHistoryRowReview), applied once this
+ * detail shows that row, exactly as its own buttons would: 👍 asks first over
+ * a saved step, correction or note and takes back a 👍, 👎 opens the form.
+ * Only for the owner and revision the menu read; a row that changed meanwhile
+ * gets the "changed" notice and nothing is saved.
+ */
+function useRowMenuReview(
+  controller: HistoryReviewController,
+  {
+    id,
+    owner,
+    revision,
+    setNotice,
+  }: {
+    id: number;
+    owner: string | null;
+    revision: string | null;
+    setNotice: (notice: ReviewNotice | null) => void;
+  }
+) {
+  const latest = useRef(controller);
+  useLayoutEffect(() => {
+    latest.current = controller;
+  });
+  const request = useHistoryViewStore((state) =>
+    state.rowReview?.id === id ? state.rowReview : null
+  );
+  useEffect(() => {
+    if (!request) return;
+    takeHistoryRowReview(request.requestId);
+    if (request.owner !== owner || request.revision !== revision) {
+      setNotice("stale");
+      return;
+    }
+    if (request.verdict === "good") latest.current.rateGood();
+    else latest.current.openBad();
+  }, [request, owner, revision, setNotice]);
 }
 
 /**

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { KeyboardEvent, ReactNode } from "react";
+import type { KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { cn } from "../lib/utils";
@@ -12,12 +12,25 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../ui/context-menu";
 import { BIDI_VALUE_TOKEN, BidiInterpolatedText } from "../ui/BidiInterpolatedText";
 import { stepFailureBadgeLabel, stepKindLabel } from "../ui/transcriptionStepLabels";
-import { ChevronDown, Loader2, PanelLeftClose, Search, ThumbsDown, ThumbsUp, X } from "../icons";
+import type { HistoryActionHandlers } from "../ui/historyActions";
+import {
+  ChevronDown,
+  Loader2,
+  MoreHorizontal,
+  PanelLeftClose,
+  Search,
+  ThumbsDown,
+  ThumbsUp,
+  X,
+} from "../icons";
 import { formatDateGroup, normalizeDbDate } from "../../utils/dateFormatting";
+import { formatHistoryReference } from "../../utils/historyReference";
 import { useUiLocale } from "../../hooks/useUiLocale";
 import type { HistoryListRow, HistoryStepChange, HistoryStepMark } from "../../types/electron";
+import { HistoryReferenceChip, HistoryRowMenuBody } from "./HistoryActionMenu";
 import {
   setHistoryApp,
   setHistoryDictionaryWord,
@@ -31,6 +44,11 @@ import type { HistoryListState } from "./useHistoryList";
 // The History list: search, filters, then every dictation by day, newest
 // first, a page at a time. Only the rows in view are rendered. ↑/↓ move the
 // selection while the list has focus; Enter opens the detail on a narrow layout.
+// A row shows its reference (OW-<id>, a click copies it) and an overflow button
+// on hover, and on the active row while the list has keyboard focus. Its menu
+// (HistoryActionMenu: the detail's actions, by the shared action model) opens
+// from a right-click, that button, Shift+F10 or the Menu key, bound to the row
+// it was opened on; closing it gives focus back to the list.
 
 const DAY_HEIGHT = 30;
 const ROW_HEIGHT = 60;
@@ -115,25 +133,39 @@ function Rating({ rating }: { rating: HistoryListRow["rating"] }) {
 function Row({
   row,
   selected,
+  menuOpen,
   time,
   onPick,
+  onOpenMenu,
 }: {
   row: HistoryListRow;
   selected: boolean;
+  /** This row's menu is open. */
+  menuOpen: boolean;
   time: string;
   onPick: () => void;
+  /** Opens this row's menu at a point (the overflow button's corner). */
+  onOpenMenu: (at: { x: number; y: number }) => void;
 }) {
   const { t } = useTranslation();
   const failed = row.status === "failed";
   const failedLabel = t("controlPanel.history.transcriptionFailed");
+  // Shown on hover, on the active row while the list has keyboard focus, and
+  // while this row's menu is open.
+  const reveal = cn(
+    "opacity-0 transition-opacity duration-100 group-hover/row:opacity-100 motion-reduce:transition-none",
+    selected && "group-focus-visible/list:opacity-100",
+    menuOpen && "opacity-100"
+  );
   return (
     <div
       id={`history-row-${row.id}`}
       role="option"
       aria-selected={selected}
+      data-history-row-id={row.id}
       onClick={onPick}
       className={cn(
-        "flex h-full cursor-pointer flex-col justify-center gap-1 border-s-[3px] px-3.5 transition-colors duration-100",
+        "group/row flex h-full cursor-pointer flex-col justify-center gap-1 border-s-[3px] px-3.5 transition-colors duration-100",
         selected
           ? "border-s-primary bg-muted/80 dark:bg-white/8"
           : "border-s-transparent hover:bg-muted/40 dark:hover:bg-white/4"
@@ -141,6 +173,7 @@ function Row({
     >
       <div className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-muted-foreground">
         <span className="shrink-0 tabular-nums">{time}</span>
+        <HistoryReferenceChip id={row.id} variant="row" className={cn("shrink-0", reveal)} />
         {row.app && (
           <span
             dir="ltr"
@@ -180,6 +213,29 @@ function Row({
           ) : (
             visibleMarks(row.marks).map((mark, index) => <Mark key={index} mark={mark} />)
           )}
+          <button
+            type="button"
+            tabIndex={-1}
+            data-history-row-menu
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            aria-label={t("historyView.actions.menuLabel", {
+              reference: formatHistoryReference(row.id),
+            })}
+            // The list keeps focus and the row its selection; the menu opens at the button.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={(event) => {
+              event.stopPropagation();
+              const box = event.currentTarget.getBoundingClientRect();
+              onOpenMenu({ x: box.left, y: box.bottom });
+            }}
+            className={cn(
+              "ms-0.5 grid size-5 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground dark:hover:bg-white/8",
+              reveal
+            )}
+          >
+            <MoreHorizontal size={13} />
+          </button>
         </span>
       </div>
       <p
@@ -380,6 +436,10 @@ interface HistoryListProps {
   onOpenPrivacy: () => void;
   /** Beside the detail: folds the list to a rail. */
   onCollapse?: () => void;
+  /** What a row's menu runs its actions through (the detail's own callbacks). */
+  actionHandlers: HistoryActionHandlers;
+  /** A re-run of this row is going. */
+  isBusy?: (id: number) => boolean;
 }
 
 export default function HistoryList({
@@ -394,11 +454,17 @@ export default function HistoryList({
   historyOn,
   onOpenPrivacy,
   onCollapse,
+  actionHandlers,
+  isBusy,
 }: HistoryListProps) {
   const { t } = useTranslation();
   const locale = useUiLocale();
   const scrollRef = useRef<HTMLDivElement>(null);
   const { rows, nextCursor, status, loadingMore, moreFailed, loadMore, reload } = list;
+  // The row whose menu is open, pinned when it opened.
+  const [menuRow, setMenuRow] = useState<HistoryListRow | null>(null);
+  const menuContentRef = useRef<HTMLDivElement>(null);
+  const menuByKeyboard = useRef(false);
 
   const flat = useMemo(() => {
     const items: FlatItem[] = [];
@@ -499,11 +565,64 @@ export default function HistoryList({
     if (flatIndex >= 0) virtualizer.scrollToIndex(flatIndex, { align: "auto" });
   };
 
+  // A row's menu opens as a right-click on it would: a contextmenu event at a
+  // point, which the list's context menu takes (below). The row must be in the
+  // DOM; one scrolled out of the virtualized window is brought in first.
+  const openRowMenu = (id: number, at?: { x: number; y: number }, attempt = 0) => {
+    const element = scrollRef.current?.querySelector<HTMLElement>(`[data-history-row-id="${id}"]`);
+    if (!element) {
+      const index = flat.findIndex((item) => item.key === rowKey(id));
+      if (attempt > 0 || index < 0) return;
+      virtualizer.scrollToIndex(index, { align: "auto" });
+      requestAnimationFrame(() => openRowMenu(id, at, attempt + 1));
+      return;
+    }
+    const box = element.getBoundingClientRect();
+    const View = element.ownerDocument.defaultView ?? window;
+    element.dispatchEvent(
+      new View.MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        button: 2,
+        clientX: at?.x ?? box.left + 24,
+        clientY: at?.y ?? box.top + box.height / 2,
+      })
+    );
+  };
+
+  // Right-click on a row: that row's menu. Anything else in the list opens none,
+  // except the keyboard's context menu (the Menu key) on the list itself, which
+  // opens the active row's.
+  const onListContextMenu = (event: ReactMouseEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    const rowElement = target.closest("[data-history-row-id]") as HTMLElement | null;
+    const id = rowElement ? Number(rowElement.dataset.historyRowId) : Number.NaN;
+    const row = Number.isInteger(id) ? rows.find((candidate) => candidate.id === id) : undefined;
+    if (row && scrollRef.current?.contains(rowElement)) {
+      setMenuRow(row);
+      return;
+    }
+    event.preventDefault();
+    if (target === event.currentTarget && selectedId !== null) {
+      menuByKeyboard.current = true;
+      openRowMenu(selectedId);
+    }
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // Only the list itself: never while typing in a field or composing text.
     if (event.target !== event.currentTarget || event.nativeEvent.isComposing) return;
     if (event.altKey || event.ctrlKey || event.metaKey || rowIds.length === 0) return;
     const index = selectedId === null ? -1 : rowIds.indexOf(selectedId);
+    // Shift+F10 and the Menu key: the active row's menu, its first action focused.
+    if ((event.key === "F10" && event.shiftKey) || event.key === "ContextMenu") {
+      event.preventDefault();
+      if (index >= 0) {
+        menuByKeyboard.current = true;
+        openRowMenu(rowIds[index]);
+      }
+      return;
+    }
     if (event.key === "ArrowDown") {
       event.preventDefault();
       move(index < 0 ? 0 : Math.min(rowIds.length - 1, index + 1));
@@ -570,81 +689,134 @@ export default function HistoryList({
     );
   } else {
     content = (
-      <div
-        ref={scrollRef}
-        role="listbox"
-        tabIndex={0}
-        aria-label={t("historyView.list.label")}
-        aria-busy={status === "loading" || undefined}
-        aria-activedescendant={selectedShown ? `history-row-${selectedId}` : undefined}
-        onKeyDown={onKeyDown}
-        className={cn(
-          "h-full overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/30",
-          status === "loading" && "opacity-60"
-        )}
+      <ContextMenu
+        onOpenChange={(open) => {
+          if (open) {
+            // Opened from the keyboard: its first action, as a menu button's would.
+            if (menuByKeyboard.current) {
+              requestAnimationFrame(() =>
+                menuContentRef.current
+                  ?.querySelector<HTMLElement>('[role="menuitem"]:not([data-disabled])')
+                  ?.focus()
+              );
+            }
+            return;
+          }
+          setMenuRow(null);
+          menuByKeyboard.current = false;
+        }}
       >
-        <div
-          aria-hidden="true"
-          className="pointer-events-none sticky top-0 z-10 -mb-[30px] flex h-[30px] items-end bg-background px-3.5 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground/80"
-        >
-          {stickyLabel}
-        </div>
-        <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
-          {virtualItems.map((virtualItem) => {
-            const item = flat[virtualItem.index];
-            if (!item) return null;
-            return (
-              <div
-                key={virtualItem.key}
-                className="absolute inset-x-0 top-0"
-                style={{
-                  height: virtualItem.size,
-                  transform: `translateY(${virtualItem.start}px)`,
-                }}
-              >
-                {item.type === "day" ? (
+        <ContextMenuTrigger asChild>
+          <div
+            ref={scrollRef}
+            role="listbox"
+            tabIndex={0}
+            aria-label={t("historyView.list.label")}
+            aria-busy={status === "loading" || undefined}
+            aria-activedescendant={selectedShown ? `history-row-${selectedId}` : undefined}
+            onKeyDown={onKeyDown}
+            onContextMenu={onListContextMenu}
+            className={cn(
+              "group/list h-full overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/30",
+              status === "loading" && "opacity-60"
+            )}
+          >
+            <div
+              aria-hidden="true"
+              className="pointer-events-none sticky top-0 z-10 -mb-[30px] flex h-[30px] items-end bg-background px-3.5 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground/80"
+            >
+              {stickyLabel}
+            </div>
+            <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
+              {virtualItems.map((virtualItem) => {
+                const item = flat[virtualItem.index];
+                if (!item) return null;
+                return (
                   <div
-                    role="presentation"
-                    className="flex h-full items-end px-3.5 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground/80"
+                    key={virtualItem.key}
+                    className="absolute inset-x-0 top-0"
+                    style={{
+                      height: virtualItem.size,
+                      transform: `translateY(${virtualItem.start}px)`,
+                    }}
                   >
-                    {item.label}
-                  </div>
-                ) : item.type === "row" ? (
-                  <Row
-                    row={item.row}
-                    selected={item.row.id === selectedId}
-                    time={formatTime(item.row.timestamp)}
-                    onPick={() => pick(item.row.id)}
-                  />
-                ) : (
-                  <div
-                    role="presentation"
-                    className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground"
-                  >
-                    {moreFailed ? (
-                      <>
-                        <span>{t("historyView.list.moreFailed")}</span>
-                        <button
-                          type="button"
-                          onClick={() => loadMore(true)}
-                          className="text-primary hover:underline"
-                        >
-                          {t("common.retry")}
-                        </button>
-                      </>
+                    {item.type === "day" ? (
+                      <div
+                        role="presentation"
+                        className="flex h-full items-end px-3.5 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground/80"
+                      >
+                        {item.label}
+                      </div>
+                    ) : item.type === "row" ? (
+                      <Row
+                        row={item.row}
+                        selected={item.row.id === selectedId}
+                        menuOpen={menuRow?.id === item.row.id}
+                        time={formatTime(item.row.timestamp)}
+                        onPick={() => pick(item.row.id)}
+                        onOpenMenu={(at) => {
+                          menuByKeyboard.current = false;
+                          openRowMenu(item.row.id, at);
+                        }}
+                      />
                     ) : (
-                      <>
-                        <Loader2 size={12} className="animate-spin" />
-                        {t("historyView.list.loadingMore")}
-                      </>
+                      <div
+                        role="presentation"
+                        className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground"
+                      >
+                        {moreFailed ? (
+                          <>
+                            <span>{t("historyView.list.moreFailed")}</span>
+                            <button
+                              type="button"
+                              onClick={() => loadMore(true)}
+                              className="text-primary hover:underline"
+                            >
+                              {t("common.retry")}
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <Loader2 size={12} className="animate-spin" />
+                            {t("historyView.list.loadingMore")}
+                          </>
+                        )}
+                      </div>
                     )}
                   </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
+                );
+              })}
+            </div>
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent
+          ref={menuContentRef}
+          data-history-row-menu-for={menuRow?.id}
+          aria-label={
+            menuRow
+              ? t("historyView.actions.menuLabel", {
+                  reference: formatHistoryReference(menuRow.id),
+                })
+              : undefined
+          }
+          className="min-w-52"
+          // Back to the list, which is always there: the row may have scrolled
+          // out of the virtualized window, or been deleted, meanwhile.
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            scrollRef.current?.focus({ preventScroll: true });
+          }}
+        >
+          {menuRow && (
+            <HistoryRowMenuBody
+              key={menuRow.id}
+              row={menuRow}
+              handlers={actionHandlers}
+              busy={isBusy?.(menuRow.id) ?? false}
+            />
+          )}
+        </ContextMenuContent>
+      </ContextMenu>
     );
   }
 

@@ -81,6 +81,16 @@ export interface ReviewDraft {
 
 export type ReviewDraftFields = Pick<ReviewDraft, "stage" | "expectedText" | "note">;
 
+export interface HistoryRowReviewRequest {
+  id: number;
+  owner: string;
+  revision: string;
+  verdict: "good" | "bad";
+  requestId: number;
+}
+
+let rowReviewRequests = 0;
+
 interface HistoryViewState {
   /** The search field's text; the list searches it after a short pause. */
   query: string;
@@ -102,6 +112,12 @@ interface HistoryViewState {
   pendingReview: HistoryReviewRequest | null;
   /** The dictation the review hotkey opened, while its review is open. */
   hotkeyReview: { id: number; requestId: number; focused: boolean } | null;
+  /**
+   * 👍 or 👎 chosen from a list row's menu, for the detail to apply under the
+   * review's own rules once it shows that row: only to the owner and revision
+   * the menu read, otherwise the detail says the dictation changed.
+   */
+  rowReview: HistoryRowReviewRequest | null;
   /** A notice over the view: the review hotkey found no dictation to open. */
   notice: "lastNotFound" | null;
   /** The view shows no dictation until one is picked (the hotkey found none). */
@@ -130,6 +146,7 @@ export const useHistoryViewStore = create<HistoryViewState>()(() => ({
   drafts: {},
   pendingReview: null,
   hotkeyReview: null,
+  rowReview: null,
   notice: null,
   holdSelection: false,
   referenceTab: "heard",
@@ -220,6 +237,8 @@ export function selectHistoryItem(id: number | null, { open = false } = {}) {
     selectedId: id,
     detailOpen: id === null ? false : open || state.detailOpen,
     ...(id === null ? {} : { holdSelection: false, notice: null }),
+    // A row menu's review waits only for its own row.
+    ...(state.rowReview && state.rowReview.id !== id ? { rowReview: null } : {}),
   }));
 }
 
@@ -332,4 +351,27 @@ export function markHotkeyReviewFocused(requestId: number) {
 /** The hotkey-opened review was saved or cancelled. */
 export function endHotkeyReview() {
   useHistoryViewStore.setState({ hotkeyReview: null });
+}
+
+/**
+ * 👍 or 👎 from a list row's menu: shows that dictation (over the list on a
+ * narrow layout) and leaves the request for its detail, which applies it with
+ * the review's own confirmations, or drops it when the row changed meanwhile.
+ */
+export function requestHistoryRowReview(request: Omit<HistoryRowReviewRequest, "requestId">) {
+  rowReviewRequests += 1;
+  useHistoryViewStore.setState({
+    rowReview: { ...request, requestId: rowReviewRequests },
+    selectedId: request.id,
+    detailOpen: true,
+    holdSelection: false,
+    notice: null,
+  });
+}
+
+/** The detail took the request (applied or refused): it never runs twice. */
+export function takeHistoryRowReview(requestId: number) {
+  useHistoryViewStore.setState((state) =>
+    state.rowReview?.requestId === requestId ? { rowReview: null } : {}
+  );
 }

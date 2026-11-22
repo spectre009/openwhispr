@@ -5787,6 +5787,11 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
       return {
         pasted: result?.pasted === true,
         ...(result?.reason ? { reason: result.reason } : {}),
+        // A paste nobody read (`paste-unconfirmed`): main's Retry token for it, or
+        // why there is none, and the attempt's id in the logs.
+        ...(result?.recoveryToken ? { recoveryToken: result.recoveryToken } : {}),
+        ...(result?.retryUnavailable ? { retryUnavailable: result.retryUnavailable } : {}),
+        ...(result?.pasteAttemptId ? { pasteAttemptId: result.pasteAttemptId } : {}),
       };
     } catch (error) {
       const message =

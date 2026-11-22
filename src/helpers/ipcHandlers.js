@@ -227,6 +227,16 @@ const { deriveDetectorPreferences } = require("./meetingDetectionPreferencePolic
 const { resolveDiarizationInput } = require("./meetingDiarizationInput");
 const { applySmartSpacing } = require("./smartSpacing");
 const { applyAutoLearnSetting, DEFAULT_AUTO_LEARN_MODE } = require("./autoLearnSetting");
+const {
+  PASTE_TARGET_UNAVAILABLE,
+  PASTE_UNCONFIRMED,
+  correlationLogFields,
+  createPasteRecoveryStore,
+  newPasteAttemptId,
+  retryTargetFrom,
+  sanitizeCorrelation,
+  settlePasteDelivery,
+} = require("./pasteRecovery");
 // ESM, through require(esm): the Dictionary's heard/written counts.
 const { createDictionaryUsageService, usageAvailability } = require("./dictionaryUsage.js");
 const { createDictionaryOccurrencesService } = require("./dictionaryOccurrences.js");
@@ -5544,12 +5554,101 @@ class IPCHandlers {
       if (!this.selectionManager) {
         return { success: false, code: "selection_manager_unavailable" };
       }
+      const correlation = sanitizeCorrelation(options.correlation);
       return this.selectionManager.replaceSelectedText(sessionId, text, {
         restoreClipboard: options.restoreClipboard !== false,
         allowClipboardFallback: options.allowClipboardFallback === true,
         webContents: event.sender,
+        ...(correlation ? { correlation } : {}),
       });
     });
+
+    // Paste recovery (pasteRecovery.js): the Retry tokens of pastes nobody read,
+    // kept here, never in the renderer.
+    const pasteRecoveries = createPasteRecoveryStore();
+    const currentHistoryOwner = () => {
+      try {
+        return this.stepHistory?.currentOwner?.() ?? null;
+      } catch {
+        return null;
+      }
+    };
+    // The local History row of a dictation, once it is known: logs only. A paste
+    // never waits on the row being saved.
+    const historyIdFor = (correlation) => {
+      if (Number.isInteger(correlation?.historyId)) return correlation.historyId;
+      const clientId = correlation?.clientTranscriptionId;
+      if (!clientId) return null;
+      try {
+        const id = this.databaseManager?.getTranscriptionByClientId?.(clientId)?.id;
+        return Number.isInteger(id) ? id : null;
+      } catch {
+        return null;
+      }
+    };
+    const logPasteDelivery = (correlation, delivery, extra = {}) => {
+      const historyId = historyIdFor(correlation);
+      const fields = {
+        ...correlationLogFields({ ...correlation, historyId }),
+        pasted: delivery.pasted,
+        outcome: delivery.outcome,
+        ...(delivery.reason ? { reason: delivery.reason } : {}),
+        ...(delivery.detail ? { detail: delivery.detail } : {}),
+        ...extra,
+      };
+      if (delivery.reason === PASTE_UNCONFIRMED) {
+        debugLogger.warn("Paste unconfirmed", fields, "clipboard");
+      } else {
+        debugLogger.debug("Paste delivery", fields, "clipboard");
+      }
+    };
+
+    // Watches the field a paste landed in for the user's corrections, when the
+    // paste was confirmed and its text was dictated as is (not styled or raw).
+    const armAutoLearnAfterPaste = ({ pasted, text, styledPaste, rawPaste, app, targetPid }) => {
+      // Each paste supersedes the monitoring an earlier one was about to arm.
+      const pasteSeq = (this._autoLearnPasteSeq = (this._autoLearnPasteSeq || 0) + 1);
+      if (this._autoLearnStartTimer) {
+        clearTimeout(this._autoLearnStartTimer);
+        this._autoLearnStartTimer = null;
+      }
+      debugLogger.debug("[AutoLearn] Paste completed", {
+        autoLearnMode: this._autoLearnMode,
+        autoLearnSynced: this._autoLearnSynced === true,
+        hasMonitor: !!this.textEditMonitor,
+        targetPid,
+        pasted,
+        styledPaste,
+        rawPaste,
+      });
+      if (pasted && (styledPaste || rawPaste)) {
+        // Nor may a plain paste's monitoring still running see the styled or
+        // raw text land in the field as the user's edit. The next plain paste
+        // arms it again.
+        this._autoLearnPasteContext = null;
+        try {
+          this.textEditMonitor?.stopMonitoring?.();
+        } catch (err) {
+          debugLogger.debug("[AutoLearn] Failed to stop monitoring", { error: err.message });
+        }
+      } else if (pasted && this.textEditMonitor && this._autoLearnArmed()) {
+        // This paste, as a suggested word's evidence will name it: whose
+        // History it belongs to, the app it went to, its text and its time.
+        const paste = { owner: currentHistoryOwner(), app, text, pastedAt: Date.now() };
+        this._autoLearnStartTimer = setTimeout(() => {
+          this._autoLearnStartTimer = null;
+          // A newer paste, or auto-learn switched off meanwhile.
+          if (pasteSeq !== this._autoLearnPasteSeq || !this._autoLearnArmed()) return;
+          this._autoLearnPasteContext = paste;
+          try {
+            debugLogger.debug("[AutoLearn] Starting monitoring", { text: logText(text) });
+            this.textEditMonitor.startMonitoring(text, 30000, { targetPid });
+          } catch (err) {
+            debugLogger.debug("[AutoLearn] Failed to start monitoring", { error: err.message });
+          }
+        }, 500);
+      }
+    };
 
     ipcMain.handle("paste-text", async (event, text, options) => {
       // Decided per paste: a styled dictation's text isn't what was said, so
@@ -5557,7 +5656,12 @@ class IPCHandlers {
       // option stays here; the clipboard never sees it. A raw paste (a command
       // from a code block) lands exactly as given: no smart space, and no
       // AutoLearn watching the user edit it either.
-      const { suppressAutoLearn = false, raw, ...pasteOptions } = options ?? {};
+      const {
+        suppressAutoLearn = false,
+        raw,
+        correlation: requestedCorrelation,
+        ...pasteOptions
+      } = options ?? {};
       // An onboarding demo already puts the transcript in its own textarea from
       // the demo event, and that textarea is what has focus — pasting on top of
       // it appends the same sentence a second time. This is a successful no-op,
@@ -5566,6 +5670,14 @@ class IPCHandlers {
       if (this.windowManager?.isOnboardingDemoActive()) {
         return { success: true, pasted: false };
       }
+      // This attempt's id and what the dictation correlates it with (never text).
+      const correlation = {
+        ...sanitizeCorrelation(requestedCorrelation),
+        pasteAttemptId: newPasteAttemptId(),
+      };
+      // A newer paste from this window ends its older recoveries: a Retry must
+      // never land an older dictation after this one.
+      pasteRecoveries.dropForSender(event.sender?.id);
 
       const mainWindow = this.windowManager?.mainWindow;
       const targetPid = this.textEditMonitor?.lastTargetPid || null;
@@ -5621,6 +5733,7 @@ class IPCHandlers {
       try {
         pasteResult = await this.clipboardManager.pasteText(textToPaste, {
           ...pasteOptions,
+          correlation,
           webContents: event.sender,
           targetWindow,
           silentAccessibilityCheck: true,
@@ -5636,74 +5749,140 @@ class IPCHandlers {
           clipboardCopied: true,
         };
       }
-      const pasted = pasteResult?.pasted !== false;
-      // Each paste supersedes the monitoring an earlier one was about to arm.
-      const pasteSeq = (this._autoLearnPasteSeq = (this._autoLearnPasteSeq || 0) + 1);
-      if (this._autoLearnStartTimer) {
-        clearTimeout(this._autoLearnStartTimer);
-        this._autoLearnStartTimer = null;
-      }
+      // ClipboardManager settles once the keystroke went out, with `restoreComplete`
+      // (the clipboard queue waits on it) and, on Windows' await-read path,
+      // `deliveryComplete`: the helper's verdict. This waits for the verdict only,
+      // never the restore's delay. A paste nobody read is `paste-unconfirmed`, never
+      // pasted again by itself: the card's Retry goes through a token (paste-retry).
+      const delivery = await settlePasteDelivery(pasteResult);
+      const pasted = delivery.pasted;
+      logPasteDelivery(correlation, delivery);
       const styledPaste = suppressAutoLearn === true;
       const rawPaste = raw === true;
-      debugLogger.debug("[AutoLearn] Paste completed", {
-        autoLearnMode: this._autoLearnMode,
-        autoLearnSynced: this._autoLearnSynced === true,
-        hasMonitor: !!this.textEditMonitor,
-        targetPid,
-        pasted,
-        styledPaste,
-        rawPaste,
-      });
-      if (pasted && (styledPaste || rawPaste)) {
-        // Nor may a plain paste's monitoring still running see the styled or
-        // raw text land in the field as the user's edit. The next plain paste
-        // arms it again.
-        this._autoLearnPasteContext = null;
+      const app = typeof winTarget?.exeName === "string" ? winTarget.exeName : null;
+      armAutoLearnAfterPaste({ pasted, text, styledPaste, rawPaste, app, targetPid });
+
+      let recovery = {};
+      if (delivery.reason === PASTE_UNCONFIRMED) {
+        // A Retry needs the paste's own window and process, and a helper that pastes
+        // into that window only; without them the card offers Copy text alone.
+        const retryTarget = retryTargetFrom({ targetWindow, winTarget, focus: pasteResult?.focus });
+        let strictRetry = false;
         try {
-          this.textEditMonitor?.stopMonitoring?.();
-        } catch (err) {
-          debugLogger.debug("[AutoLearn] Failed to stop monitoring", { error: err.message });
-        }
-      } else if (pasted && this.textEditMonitor && this._autoLearnArmed()) {
-        // This paste, as a suggested word's evidence will name it: whose
-        // History it belongs to, the app it went to, its text and its time.
-        let owner = null;
-        try {
-          owner = this.stepHistory?.currentOwner?.() ?? null;
+          strictRetry = (await this.clipboardManager.supportsStrictPasteRetry?.()) === true;
         } catch {
-          owner = null;
+          strictRetry = false;
         }
-        const paste = {
-          owner,
-          app: typeof winTarget?.exeName === "string" ? winTarget.exeName : null,
-          text,
-          pastedAt: Date.now(),
-        };
-        this._autoLearnStartTimer = setTimeout(() => {
-          this._autoLearnStartTimer = null;
-          // A newer paste, or auto-learn switched off meanwhile.
-          if (pasteSeq !== this._autoLearnPasteSeq || !this._autoLearnArmed()) return;
-          this._autoLearnPasteContext = paste;
-          try {
-            debugLogger.debug("[AutoLearn] Starting monitoring", { text: logText(text) });
-            this.textEditMonitor.startMonitoring(text, 30000, { targetPid });
-          } catch (err) {
-            debugLogger.debug("[AutoLearn] Failed to start monitoring", { error: err.message });
-          }
-        }, 500);
+        if (retryTarget && strictRetry) {
+          const { token, expiresAt } = pasteRecoveries.create({
+            senderId: event.sender?.id,
+            text: textToPaste,
+            options: { autoLearnText: text, styledPaste, rawPaste, app, targetPid },
+            target: retryTarget,
+            correlation,
+            owner: currentHistoryOwner(),
+          });
+          recovery = { recoveryToken: token, recoveryExpiresAt: expiresAt };
+        } else {
+          recovery = { retryUnavailable: PASTE_TARGET_UNAVAILABLE };
+        }
       }
-      // ClipboardManager returns `restoreComplete` so main-process callers can
-      // serialize subsequent clipboard work behind its delayed restore. A
-      // Promise cannot cross Electron's IPC boundary, though, and renderer
-      // callers need to know whether text was pasted, but not the delayed
-      // clipboard restoration promise. Successful platform paths predate the
-      // explicit `pasted` outcome; only the clipboard-only fallback and a held-back paste
-      // (held modifiers or a missing or failed wl-copy) set false, each with a `reason`.
+      // A Promise cannot cross Electron's IPC boundary, and renderer callers need
+      // to know whether text was pasted, not the delayed clipboard restoration.
+      // Successful platform paths predate the explicit `pasted` outcome; the
+      // clipboard-only fallback, a held-back paste (held modifiers or a missing or
+      // failed wl-copy) and a Windows paste nobody read set false, each with a `reason`.
       return {
         success: true,
         pasted,
-        ...(pasteResult?.reason ? { reason: pasteResult.reason } : {}),
+        ...(delivery.reason ? { reason: delivery.reason } : {}),
+        ...(requestedCorrelation ? { pasteAttemptId: correlation.pasteAttemptId } : {}),
+        ...recovery,
       };
+    });
+
+    // The dictation card's Retry of a paste nobody read: the token's own text,
+    // into the token's own window (strict), from the window it was issued to.
+    // Never records again, never the window in front, never nircmd or PowerShell.
+    ipcMain.handle("paste-retry", async (event, token) => {
+      const taken = pasteRecoveries.take(token, {
+        senderId: event.sender?.id,
+        owner: currentHistoryOwner(),
+      });
+      if (taken.error) {
+        debugLogger.info("Paste retry refused", { reason: taken.error }, "clipboard");
+        return taken.error === "busy"
+          ? { success: false, pasted: false, reason: "paste-retry-busy", retryAvailable: true }
+          : { success: false, pasted: false, reason: "paste-retry-expired", retryAvailable: false };
+      }
+      const { entry } = taken;
+      const correlation = {
+        ...entry.correlation,
+        retryOf: entry.correlation.pasteAttemptId ?? null,
+        pasteAttemptId: newPasteAttemptId(),
+      };
+      let result;
+      try {
+        // The card's click may have focused the pill: let go of it, as a paste does,
+        // before the helper brings the paste's own window back.
+        const mainWindow = this.windowManager?.mainWindow;
+        if (
+          process.platform === "win32" &&
+          mainWindow &&
+          !mainWindow.isDestroyed() &&
+          mainWindow.isFocused()
+        ) {
+          mainWindow.blur();
+          await new Promise((resolve) => setTimeout(resolve, 80));
+        }
+        result = await this.clipboardManager.retryPasteStrict(entry.text, {
+          targetWindow: entry.target.window,
+          targetPid: entry.target.pid,
+          correlation,
+        });
+      } catch (error) {
+        // The keystroke may have gone out: never offered again.
+        pasteRecoveries.release(token, { keep: false });
+        debugLogger.warn(
+          "Paste retry failed",
+          { error: error?.message, ...correlationLogFields(correlation) },
+          "clipboard"
+        );
+        return { success: true, pasted: false, reason: PASTE_UNCONFIRMED, retryAvailable: false };
+      }
+      const delivery = await settlePasteDelivery(result);
+      logPasteDelivery(correlation, delivery, { retry: true });
+      const retryAvailable = !delivery.pasted && delivery.reason !== PASTE_TARGET_UNAVAILABLE;
+      pasteRecoveries.release(token, { keep: retryAvailable });
+      if (delivery.pasted) {
+        const { autoLearnText, styledPaste, rawPaste, app, targetPid } = entry.options;
+        armAutoLearnAfterPaste({
+          pasted: true,
+          text: autoLearnText,
+          styledPaste,
+          rawPaste,
+          app,
+          targetPid,
+        });
+      }
+      return {
+        success: true,
+        pasted: delivery.pasted,
+        ...(delivery.reason ? { reason: delivery.reason } : {}),
+        retryAvailable,
+      };
+    });
+
+    // The card's Copy text: behind any paste and clipboard restore still in flight,
+    // so a restore can't put the user's old clipboard back over the copy.
+    ipcMain.handle("paste-recovery-copy", async (event, text) => {
+      if (typeof text !== "string" || !text) return { success: false };
+      try {
+        return await this.clipboardManager.writeClipboardAfterPastes(text, event.sender);
+      } catch (error) {
+        debugLogger.warn("Paste recovery copy failed", { error: error?.message }, "clipboard");
+        return { success: false };
+      }
     });
 
     ipcMain.handle("check-accessibility-permission", async (_event, silent = false) => {

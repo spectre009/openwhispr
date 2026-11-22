@@ -911,6 +911,22 @@
       "dictionaryFixesHint_one": "{{count}} palabra del diccionario corregida tras el reconocimiento",
       "dictionaryFixesHint_other": "{{count}} palabras del diccionario corregidas tras el reconocimiento"
     },
+    "reference": {
+      "copy": "Copiar referencia {{reference}}",
+      "copied": "{{reference}} copiado",
+      "copyFailed": "No se pudo copiar {{reference}}",
+      "copyFailedShort": "Error al copiar",
+      "local": "Propio del historial de este equipo.",
+      "diagnostic": "ID de diagnóstico: {{clientId}}"
+    },
+    "actions": {
+      "menuLabel": "Acciones de {{reference}}",
+      "copyId": "Copiar ID",
+      "markBad": "Marcar como malo…",
+      "removeGood": "Quitar valoración buena",
+      "editReview": "Editar revisión…",
+      "gone": "Este dictado ya no está en el historial."
+    },
     "marks": {
       "changed": "{{step}} cambió el texto",
       "same": "{{step}} no hizo cambios",
@@ -1515,6 +1531,7 @@
         "changed": "El texto seleccionado o la aplicación de destino cambió durante el procesamiento. No se reemplazó nada.",
         "expired": "La edición caducó. Selecciona el texto e inténtalo de nuevo.",
         "pasteFailed": "OpenWhispr generó la edición, pero no pudo reemplazar el texto seleccionado.",
+        "pasteUnconfirmed": "La aplicación no leyó la edición, así que es posible que la selección no se haya reemplazado. Copia la edición en su lugar.",
         "modifiersHeld": "OpenWhispr generó la edición, pero una tecla modificadora (como Ctrl o Mayús) seguía pulsada, así que no se aplicó. La edición está en el portapapeles.",
         "modifiersHeldClipboardFailed": "OpenWhispr generó la edición, pero una tecla modificadora (como Ctrl o Mayús) seguía pulsada, así que no se aplicó, y tampoco se pudo copiar al portapapeles.",
         "unavailable": "OpenWhispr no pudo leer de forma segura el texto seleccionado. Revisa los permisos de accesibilidad o automatización.",
@@ -1540,6 +1557,20 @@
       },
       "pasteFailed": {
         "title": "No se pudo pegar automáticamente"
+      },
+      "pasteUnconfirmed": {
+        "title": "Pegado no confirmado",
+        "retryTitle": "Reintento no confirmado",
+        "notSentTitle": "El reintento no pegó nada",
+        "cantRetryTitle": "No se puede reintentar este pegado",
+        "unconfirmed": "La aplicación no leyó tu texto, así que es posible que no se haya pegado. Compruébalo primero: Reintentar lo pega solo en la misma ventana y podría pegarlo dos veces.",
+        "targetUnavailable": "La aplicación no leyó tu texto, así que es posible que no se haya pegado. No se puede volver a pegar en su ventana. Copia el texto en su lugar.",
+        "stillUnconfirmed": "La aplicación sigue sin leer tu texto. Compruébalo antes de volver a intentarlo: si llegó, Reintentar lo pegaría dos veces.",
+        "retryUnconfirmed": "Es posible que el reintento lo haya pegado, pero la aplicación no lo confirmó. Copia el texto en su lugar.",
+        "notSent": "No se pegó nada. Vuelve a intentarlo o copia el texto.",
+        "retryTargetUnavailable": "La ventana a la que iba este dictado ya no está o ha cambiado, así que Reintentar no pegará en ningún otro sitio. Copia el texto en su lugar.",
+        "retryExpired": "Este pegado ya no se puede reintentar. Copia el texto en su lugar.",
+        "copyText": "Copiar texto"
       },
       "interruptedRecordingRecovered": "Recuperado después de que OpenWhispr se cerrara antes de terminar este dictado.",
       "styleFallback": {

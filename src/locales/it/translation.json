@@ -911,6 +911,22 @@
       "dictionaryFixesHint_one": "{{count}} parola del dizionario corretta dopo il riconoscimento",
       "dictionaryFixesHint_other": "{{count}} parole del dizionario corrette dopo il riconoscimento"
     },
+    "reference": {
+      "copy": "Copia riferimento {{reference}}",
+      "copied": "{{reference}} copiato",
+      "copyFailed": "Impossibile copiare {{reference}}",
+      "copyFailedShort": "Copia non riuscita",
+      "local": "Valido solo per la cronologia di questo computer.",
+      "diagnostic": "ID diagnostico: {{clientId}}"
+    },
+    "actions": {
+      "menuLabel": "Azioni per {{reference}}",
+      "copyId": "Copia ID",
+      "markBad": "Segna come sbagliata…",
+      "removeGood": "Rimuovi valutazione positiva",
+      "editReview": "Modifica revisione…",
+      "gone": "Questa dettatura non è più nella cronologia."
+    },
     "marks": {
       "changed": "{{step}}: testo modificato",
       "same": "{{step}}: nessuna modifica",
@@ -1515,6 +1531,7 @@
         "changed": "Il testo selezionato o l’app di destinazione è cambiato durante l’elaborazione. Non è stato sostituito nulla.",
         "expired": "La modifica è scaduta. Seleziona di nuovo il testo e riprova.",
         "pasteFailed": "OpenWhispr ha generato la modifica, ma non ha potuto sostituire il testo selezionato.",
+        "pasteUnconfirmed": "L'app non ha letto la modifica, quindi la selezione potrebbe non essere stata sostituita. Copia invece la modifica.",
         "modifiersHeld": "OpenWhispr ha generato la modifica, ma un tasto modificatore (come Ctrl o Maiusc) era ancora premuto, quindi non è stata applicata. La modifica è negli appunti.",
         "modifiersHeldClipboardFailed": "OpenWhispr ha generato la modifica, ma un tasto modificatore (come Ctrl o Maiusc) era ancora premuto, quindi non è stata applicata e non è stato possibile copiarla negli appunti.",
         "unavailable": "OpenWhispr non ha potuto leggere in sicurezza il testo selezionato. Controlla i permessi di accessibilità o automazione.",
@@ -1540,6 +1557,20 @@
       },
       "pasteFailed": {
         "title": "Impossibile incollare automaticamente"
+      },
+      "pasteUnconfirmed": {
+        "title": "Incolla non confermato",
+        "retryTitle": "Nuovo tentativo non confermato",
+        "notSentTitle": "Il nuovo tentativo non ha incollato nulla",
+        "cantRetryTitle": "Impossibile ritentare questo incolla",
+        "unconfirmed": "L'app non ha letto il tuo testo, quindi potrebbe non essere stato incollato. Controlla prima: Riprova lo incolla solo nella stessa finestra e potrebbe incollarlo due volte.",
+        "targetUnavailable": "L'app non ha letto il tuo testo, quindi potrebbe non essere stato incollato. Non è possibile incollare di nuovo nella sua finestra. Copia invece il testo.",
+        "stillUnconfirmed": "L'app non ha ancora letto il tuo testo. Controlla prima di riprovare: se è arrivato, Riprova lo incollerebbe due volte.",
+        "retryUnconfirmed": "Il nuovo tentativo potrebbe averlo incollato, ma l'app non l'ha confermato. Copia invece il testo.",
+        "notSent": "Non è stato incollato nulla. Riprova o copia il testo.",
+        "retryTargetUnavailable": "La finestra a cui era destinata questa dettatura non c'è più o è cambiata, quindi Riprova non incollerà altrove. Copia invece il testo.",
+        "retryExpired": "Questo incolla non può più essere ritentato. Copia invece il testo.",
+        "copyText": "Copia testo"
       },
       "interruptedRecordingRecovered": "Recuperata dopo la chiusura di OpenWhispr prima della fine di questa dettatura.",
       "styleFallback": {

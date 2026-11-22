@@ -9,6 +9,12 @@ const debugLogger = require("./debugLogger");
 const { logText } = require("../utils/logText.js");
 const { getLinuxSessionInfo } = require("./linuxSession");
 const { getCosmicActiveAppId } = require("./cosmicToplevel");
+const {
+  PASTE_NOT_SENT,
+  PASTE_TARGET_UNAVAILABLE,
+  correlationLogFields,
+  newPasteAttemptId,
+} = require("./pasteRecovery");
 
 const CACHE_TTL_MS = 30000;
 
@@ -90,6 +96,9 @@ function parseWindowsPasteLine(rawLine) {
     return { type: "markers", historyExcluded: match[1] === "1" };
   }
   if (line === "PASTE_INJECTING") return { type: "injecting" };
+  if ((match = /^STRICT_TARGET_REFUSED (\S+)$/.exec(line))) {
+    return { type: "refused", reason: match[1] };
+  }
   // A window class may hold spaces ("Tauri Window"); the keys are the last word.
   if ((match = /^PASTE_(POSTED|OK) (.+) (\S+)$/.exec(line))) {
     return { type: match[1] === "OK" ? "ok" : "posted", windowClass: match[2], keys: match[3] };
@@ -116,6 +125,27 @@ function parseWindowsPasteLine(rawLine) {
     return { type: "verdict", verdict: { verdict: "replaced", holders: parseHolders(match[1]) } };
   }
   return null;
+}
+
+// An await-read paste's terminal verdict, once the helper is done (`deliveryComplete`).
+// Only a read is delivered, and a read proves a process obtained the text, not that the
+// target inserted it. After PASTE_INJECTING anything else is unconfirmed: nothing read
+// in the budget, another copy first, no verdict, or a helper that stopped before it
+// said the keystroke went out.
+function windowsDeliveryOutcome(report) {
+  const verdict = report.verdict?.verdict;
+  if (verdict === "read") {
+    return {
+      delivered: true,
+      outcome: "read",
+      readMs: report.verdict.readMs,
+      readerIs: report.verdict.readerIs,
+    };
+  }
+  if (!report.posted) return { delivered: false, outcome: "helper-failed" };
+  if (verdict === "not-read") return { delivered: false, outcome: "not-read" };
+  if (verdict === "replaced") return { delivered: false, outcome: "replaced" };
+  return { delivered: false, outcome: "no-verdict" };
 }
 
 // How long windows-fast-paste --await-read keeps the transcript waiting for the target
@@ -1161,6 +1191,12 @@ class ClipboardManager {
     let method = "unknown";
     const webContents = options.webContents;
     const allowClipboardFallback = options.allowClipboardFallback === true;
+    // Every paste attempt has its own short id in the logs, beside what the caller
+    // correlates it with (the dictation's History row, client id and run).
+    const correlation = {
+      ...(options.correlation || {}),
+      pasteAttemptId: options.correlation?.pasteAttemptId || newPasteAttemptId(),
+    };
 
     try {
       const shouldRestore = options.restoreClipboard !== false;
@@ -1257,6 +1293,7 @@ class ClipboardManager {
           targetWindow: options.targetWindow,
           awaitRead: windowsAwaitRead,
           announcesInjecting: !!windowsCapabilities?.has("clipboard-wait-v1"),
+          correlation,
         });
       } else if (
         getLinuxSessionInfo().requiresWlCopy &&
@@ -1550,6 +1587,67 @@ class ClipboardManager {
     return this.pasteWithNircmdOrPowerShell(originalClipboard, options);
   }
 
+  // The dictation card's Retry of a paste nobody read (pasteRecovery.js), behind any
+  // paste or restore still in flight. Only into `targetWindow`, still owned by process
+  // `targetPid` (--strict-target), with the transcript handed over by --await-read so
+  // the user's clipboard comes back: never the window in front, nircmd or PowerShell.
+  // Resolves `{ pasted: false, reason: "paste-target-unavailable" }` when that can't be
+  // done (not Windows, a helper without strict-target-v1, no window or process, or the
+  // helper's refusal), with the clipboard untouched or put back.
+  async retryPasteStrict(text, options = {}) {
+    return this._runClipboardOperation(
+      () => this._retryPasteStrict(text, options),
+      (result) => result?.restoreComplete
+    );
+  }
+
+  async _retryPasteStrict(text, { targetWindow, targetPid, correlation } = {}) {
+    const unavailable = (detail) => {
+      debugLogger.warn(
+        "Paste retry unavailable",
+        { detail, ...correlationLogFields(correlation) },
+        "clipboard"
+      );
+      return {
+        pasted: false,
+        reason: PASTE_TARGET_UNAVAILABLE,
+        detail,
+        restoreComplete: Promise.resolve(),
+      };
+    };
+    if (process.platform !== "win32") return unavailable("platform");
+    if (typeof text !== "string" || !text) return unavailable("no-text");
+    if (targetWindow == null || !Number.isInteger(targetPid) || targetPid <= 0) {
+      return unavailable("no-target");
+    }
+    const binary = this.resolveWindowsFastPasteBinary();
+    const capabilities = binary ? await this._windowsFastPasteCapabilities() : null;
+    if (!capabilities?.has("strict-target-v1") || !capabilities.has("await-read-v1")) {
+      return unavailable("helper");
+    }
+    const originalClipboard = this._saveClipboard();
+    return this.pasteWithFastPasteAwaitRead(binary, originalClipboard, {
+      expectedClipboardText: text,
+      targetWindow,
+      strictTarget: { pid: targetPid },
+      correlation,
+    });
+  }
+
+  // Whether a paste nobody read can be retried here at all: Windows, with a helper
+  // that pastes strictly into one window (strict-target-v1) through await-read.
+  async supportsStrictPasteRetry() {
+    if (process.platform !== "win32" || !this.resolveWindowsFastPasteBinary()) return false;
+    const capabilities = await this._windowsFastPasteCapabilities();
+    return !!capabilities?.has("strict-target-v1") && capabilities.has("await-read-v1");
+  }
+
+  // Copy text for a paste nobody read: queued behind the paste and its clipboard
+  // restore, so the restore can't put the user's old clipboard back over it.
+  async writeClipboardAfterPastes(text, webContents = null) {
+    return this._runClipboardOperation(() => this.writeClipboard(text, webContents));
+  }
+
   // The helper's `--capabilities` as a set, or null without a helper or when the probe
   // failed. Asked once; a failed probe is asked again at the next paste.
   async _windowsFastPasteCapabilities() {
@@ -1615,9 +1713,18 @@ class ClipboardManager {
   // so Electron writes the transcript and pastes another way; from PASTE_INJECTING on
   // the keystroke may have gone out and is never sent again. `restoreComplete` covers
   // the helper's exit and the restore (or its skip), so the next paste waits for both.
+  // `deliveryComplete` is the helper's verdict (windowsDeliveryOutcome), settled once
+  // it is done and before the restore's delay; it never rejects.
+  //
+  // `strictTarget` ({ pid }: a Retry): `--strict-target`, so the helper refuses rather
+  // than paste anywhere but `targetWindow` owned by that process. A refusal or any
+  // failure before PASTE_INJECTING sent nothing and is never handed to nircmd or
+  // PowerShell: it resolves not pasted, with the user's clipboard put back.
   async pasteWithFastPasteAwaitRead(fastPastePath, originalClipboard, options = {}) {
     const text = options.expectedClipboardText;
     const session = randomUUID();
+    const strictPid = options.strictTarget?.pid ?? null;
+    const correlationFields = correlationLogFields(options.correlation);
 
     return new Promise((resolve, reject) => {
       setTimeout(() => {
@@ -1630,11 +1737,13 @@ class ClipboardManager {
           String(WINDOWS_PASTE_READ_BUDGET_MS),
           "--session",
           session,
+          ...(options.strictTarget ? ["--strict-target", "--expect-pid", String(strictPid)] : []),
         ];
 
         this.safeLog("⚡ Windows fast-paste starting", {
           targetWindow: options.targetWindow,
           awaitRead: true,
+          strictTarget: !!options.strictTarget,
         });
 
         const pasteProcess = spawn(fastPastePath, args, {
@@ -1649,6 +1758,7 @@ class ClipboardManager {
           injecting: false,
           posted: null,
           verdict: null,
+          refused: null,
         };
         let pending = "";
         let stderrData = "";
@@ -1673,15 +1783,25 @@ class ClipboardManager {
           settled = true;
           resolve({
             method: "sendinput",
+            // Where the keystroke went: the paste IPC reads the target's process from it
+            // when the recording's capture didn't name one.
+            focus: { ...report.focus },
             restoreComplete: lifecycle
               .then((end) =>
                 this._restoreAfterWindowsPasteRead(
                   originalClipboard,
-                  { session, text, targetExe: report.focus.foregroundExe ?? null, ...end },
+                  {
+                    session,
+                    text,
+                    targetExe: report.focus.foregroundExe ?? null,
+                    correlation: options.correlation,
+                    ...end,
+                  },
                   report.verdict
                 )
               )
               .catch(() => {}),
+            deliveryComplete: lifecycle.then(() => windowsDeliveryOutcome(report)),
           });
         };
 
@@ -1699,6 +1819,8 @@ class ClipboardManager {
               awaitRead: true,
               historyExcluded: report.historyExcluded,
               ...report.wait,
+              ...(options.strictTarget ? { strictTarget: true } : {}),
+              ...correlationFields,
               elapsedMs: Date.now() - startTime,
             },
             "clipboard"
@@ -1712,6 +1834,7 @@ class ClipboardManager {
           else if (event?.type === "wait") report.wait = event.wait;
           else if (event?.type === "markers") report.historyExcluded = event.historyExcluded;
           else if (event?.type === "injecting") report.injecting = true;
+          else if (event?.type === "refused") report.refused = event.reason;
           else if (event?.type === "posted" && !report.posted) {
             report.injecting = true;
             report.posted = event;
@@ -1737,8 +1860,32 @@ class ClipboardManager {
             elapsedMs: Date.now() - startTime,
             ...report.focus,
             ...report.wait,
+            ...correlationFields,
           };
 
+          if (!report.injecting && exited && options.strictTarget) {
+            // A Retry goes to its window or nowhere: nothing was sent, and the user's
+            // clipboard comes back if the helper had put the transcript on it.
+            settled = true;
+            debugLogger.warn(
+              "Paste retry not sent",
+              { ...details, refused: report.refused },
+              "clipboard"
+            );
+            resolve({
+              method: "sendinput",
+              pasted: false,
+              reason: report.refused ? PASTE_TARGET_UNAVAILABLE : PASTE_NOT_SENT,
+              ...(report.refused ? { detail: report.refused } : {}),
+              restoreComplete: this._restoreClipboardAfterDelay(originalClipboard, {
+                delayMs: 0,
+                expectedSession: session,
+                sessionFormat: WINDOWS_PASTE_SESSION_FORMAT,
+                expectedText: text,
+              }).catch(() => {}),
+            });
+            return;
+          }
           if (!report.injecting && exited) {
             settled = true;
             this.safeLog("❌ Windows fast-paste failed before pasting, falling back", {
@@ -1755,7 +1902,10 @@ class ClipboardManager {
             return;
           }
           if (!report.injecting) {
-            // Its PASTE_INJECTING may never have reached the pipe: a retry could paste twice.
+            // Its PASTE_INJECTING may never have reached the pipe: pasting again could
+            // paste twice, so the paste is unconfirmed and never sent again. The
+            // transcript stays on the clipboard rather than a late keystroke pasting the
+            // user's own.
             settled = true;
             debugLogger.warn(
               "Windows fast-paste did not exit after its timeout",
@@ -1763,14 +1913,12 @@ class ClipboardManager {
               "clipboard"
             );
             keepTranscript();
-            reject(
-              Object.assign(
-                new Error(
-                  "Paste operation timed out. Text is copied to clipboard - please paste manually with Ctrl+V."
-                ),
-                { pasteMayHavePosted: true }
-              )
-            );
+            resolve({
+              method: "sendinput",
+              focus: { ...report.focus },
+              restoreComplete: Promise.resolve(),
+              deliveryComplete: Promise.resolve(windowsDeliveryOutcome(report)),
+            });
             return;
           }
           if (!report.posted) {
@@ -1821,9 +1969,18 @@ class ClipboardManager {
   // the transcript written again if the clipboard still holds the session, since a
   // helper that died may have left an empty promise. The text check runs only once the
   // helper has exited, when reading the text can no longer count as the read.
-  _restoreAfterWindowsPasteRead(originalClipboard, { session, text, targetExe, exited }, verdict) {
+  _restoreAfterWindowsPasteRead(
+    originalClipboard,
+    { session, text, targetExe, exited, correlation },
+    verdict
+  ) {
+    const correlationFields = correlationLogFields(correlation);
     if (verdict?.verdict === "replaced") {
-      debugLogger.debug("Paste replaced", { targetExe, holders: verdict.holders }, "clipboard");
+      debugLogger.debug(
+        "Paste replaced",
+        { targetExe, holders: verdict.holders, ...correlationFields },
+        "clipboard"
+      );
       return Promise.resolve();
     }
 
@@ -1838,6 +1995,7 @@ class ClipboardManager {
           readerIs: verdict.readerIs,
           holders: verdict.holders,
           targetExe,
+          ...correlationFields,
         },
         "clipboard"
       );
@@ -1853,6 +2011,7 @@ class ClipboardManager {
           holders: verdict.holders,
           budgetMs: WINDOWS_PASTE_READ_BUDGET_MS,
           rendered: verdict.rendered,
+          ...correlationFields,
         },
         "clipboard"
       );
@@ -1952,6 +2111,7 @@ class ClipboardManager {
                 awaitRead: false,
                 historyExcluded: false,
                 ...clipboardWait,
+                ...correlationLogFields(options.correlation),
                 elapsedMs: elapsed,
               },
               "clipboard"

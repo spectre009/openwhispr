@@ -1253,6 +1253,29 @@ export interface HistoryCursor {
   id: number;
 }
 
+/** What a dictation's paste is correlated with in the logs (never its text). */
+export interface PasteCorrelation {
+  /** The local History row, when already saved. */
+  historyId?: number | null;
+  clientTranscriptionId?: string | null;
+  /** The step-history run. */
+  runId?: string | null;
+}
+
+/** paste-retry's answer: the Retry of a paste nobody read. */
+export interface PasteRetryResult {
+  success: boolean;
+  pasted: boolean;
+  reason?:
+    | "paste-unconfirmed"
+    | "paste-target-unavailable"
+    | "paste-not-sent"
+    | "paste-retry-expired"
+    | "paste-retry-busy";
+  /** The same token may be tried again. */
+  retryAvailable: boolean;
+}
+
 export interface HistoryListFilters {
   /** Failed dictations, and those whose cleanup, style or translation step failed. */
   failed?: boolean;
@@ -1281,6 +1304,8 @@ export interface HistoryListRequest {
 /** A History list row: lightweight, the text cut to a preview. */
 export interface HistoryListRow {
   id: number;
+  /** The dictation's own id across devices; null on older or unattributed rows. */
+  clientTranscriptionId?: string | null;
   timestamp: string | null;
   status: "completed" | "failed";
   errorCode: string | null;
@@ -1329,6 +1354,8 @@ export interface HistoryAppsResult {
 /** One dictation, in full, for the History detail. */
 export interface HistoryItem {
   id: number;
+  /** The dictation's own id across devices and in logs; the visible reference is `OW-<id>`. */
+  clientTranscriptionId?: string | null;
   timestamp: string | null;
   status: TranscriptionStatus;
   text: string;
@@ -3397,13 +3424,26 @@ declare global {
           suppressAutoLearn?: boolean;
           /** Paste exactly this text: no smart spacing, no AutoLearn. */
           raw?: boolean;
+          /** What the paste's log lines are correlated with (never text). */
+          correlation?: PasteCorrelation;
         }
       ) => Promise<
         | {
             success: true;
             pasted: boolean;
             reason?:
-              "modifiers-held" | "accessibility-missing" | "wl-copy-missing" | "wl-copy-failed";
+              | "modifiers-held"
+              | "accessibility-missing"
+              | "wl-copy-missing"
+              | "wl-copy-failed"
+              | "paste-unconfirmed";
+            /** This attempt's id in the logs; only when the paste carried a correlation. */
+            pasteAttemptId?: string;
+            /** `paste-unconfirmed` with a window a Retry may paste into (paste-retry). */
+            recoveryToken?: string;
+            recoveryExpiresAt?: number;
+            /** `paste-unconfirmed` without one: Copy only. */
+            retryUnavailable?: "paste-target-unavailable";
           }
         | {
             success: false;
@@ -3412,6 +3452,14 @@ declare global {
             clipboardCopied: true;
           }
       >;
+      /**
+       * The dictation card's Retry of a paste nobody read: the token's own text into
+       * its own window only (never the window in front). `retryAvailable`: the token
+       * may be tried again.
+       */
+      retryPaste?: (token: string) => Promise<PasteRetryResult>;
+      /** The card's Copy text, queued behind any paste and clipboard restore in flight. */
+      copyPasteRecoveryText?: (text: string) => Promise<{ success: boolean }>;
       captureSelectedText?: () => Promise<
         | {
             status: "selected";
@@ -3430,7 +3478,11 @@ declare global {
       replaceSelectedText?: (
         sessionId: string,
         text: string,
-        options?: { restoreClipboard?: boolean; allowClipboardFallback?: boolean }
+        options?: {
+          restoreClipboard?: boolean;
+          allowClipboardFallback?: boolean;
+          correlation?: PasteCorrelation;
+        }
       ) => Promise<{
         success: boolean;
         code?:
@@ -3441,6 +3493,7 @@ declare global {
           | "selection_unavailable"
           | "selection_changed"
           | "paste_failed"
+          | "paste_unconfirmed"
           | "modifiers_held"
           | "wl_copy_missing"
           | "wl_copy_failed"

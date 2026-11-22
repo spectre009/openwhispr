@@ -911,6 +911,22 @@
       "dictionaryFixesHint_one": "辞書の単語 {{count}} 件が認識後に修正されました",
       "dictionaryFixesHint_other": "辞書の単語 {{count}} 件が認識後に修正されました"
     },
+    "reference": {
+      "copy": "参照 {{reference}} をコピー",
+      "copied": "{{reference}} をコピーしました",
+      "copyFailed": "{{reference}} をコピーできませんでした",
+      "copyFailedShort": "コピーに失敗しました",
+      "local": "このコンピューターの履歴でのみ有効です。",
+      "diagnostic": "診断 ID: {{clientId}}"
+    },
+    "actions": {
+      "menuLabel": "{{reference}} の操作",
+      "copyId": "ID をコピー",
+      "markBad": "悪いとしてマーク…",
+      "removeGood": "良い評価を取り消す",
+      "editReview": "レビューを編集…",
+      "gone": "この音声入力は履歴にありません。"
+    },
     "marks": {
       "changed": "{{step}}: テキストを変更",
       "same": "{{step}}: 変更なし",
@@ -1515,6 +1531,7 @@
         "changed": "処理中に選択したテキストまたは対象アプリが変更されました。置換は行われていません。",
         "expired": "選択範囲の編集が期限切れになりました。テキストを選択し直して再試行してください。",
         "pasteFailed": "OpenWhispr は編集を生成しましたが、選択したテキストを置換できませんでした。",
+        "pasteUnconfirmed": "アプリが編集内容を読み取らなかったため、選択範囲が置換されていない可能性があります。代わりに編集内容をコピーしてください。",
         "modifiersHeld": "OpenWhispr は編集を生成しましたが、修飾キー（Ctrl や Shift など）が押されたままだったため、適用されませんでした。編集内容はクリップボードにあります。",
         "modifiersHeldClipboardFailed": "OpenWhispr は編集を生成しましたが、修飾キー（Ctrl や Shift など）が押されたままだったため、適用されず、クリップボードにもコピーできませんでした。",
         "unavailable": "OpenWhispr は選択したテキストを安全に読み取れませんでした。アクセシビリティまたは入力自動化の権限を確認してください。",
@@ -1540,6 +1557,20 @@
       },
       "pasteFailed": {
         "title": "自動貼り付けに失敗しました"
+      },
+      "pasteUnconfirmed": {
+        "title": "貼り付けを確認できません",
+        "retryTitle": "再試行を確認できません",
+        "notSentTitle": "再試行で貼り付けられませんでした",
+        "cantRetryTitle": "この貼り付けは再試行できません",
+        "unconfirmed": "アプリがテキストを読み取らなかったため、貼り付けられていない可能性があります。まず確認してください。再試行は同じウィンドウにのみ貼り付けますが、二重に貼り付けられる可能性があります。",
+        "targetUnavailable": "アプリがテキストを読み取らなかったため、貼り付けられていない可能性があります。そのウィンドウには再度貼り付けできません。代わりにテキストをコピーしてください。",
+        "stillUnconfirmed": "アプリはまだテキストを読み取っていません。再試行する前に確認してください。届いていた場合、再試行すると二重に貼り付けられます。",
+        "retryUnconfirmed": "再試行で貼り付けられた可能性がありますが、アプリは確認していません。代わりにテキストをコピーしてください。",
+        "notSent": "何も貼り付けられませんでした。もう一度試すか、テキストをコピーしてください。",
+        "retryTargetUnavailable": "この音声入力の送り先のウィンドウが閉じられたか変わったため、再試行で他の場所に貼り付けることはありません。代わりにテキストをコピーしてください。",
+        "retryExpired": "この貼り付けはもう再試行できません。代わりにテキストをコピーしてください。",
+        "copyText": "テキストをコピー"
       },
       "interruptedRecordingRecovered": "このディクテーションの完了前に OpenWhispr が終了したため、録音を復元しました。",
       "styleFallback": {

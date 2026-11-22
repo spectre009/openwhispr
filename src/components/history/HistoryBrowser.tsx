@@ -1,16 +1,30 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { cn } from "../lib/utils";
 import { ConfirmDialog } from "../ui/dialog";
 import ThemedEmptyIllustration from "../ui/ThemedEmptyIllustration";
 import DictationHotkeyHint from "../ui/DictationHotkeyHint";
+import {
+  useAddToTestSet,
+  useCopyHistoryReference,
+  type HistoryActionHandlers,
+} from "../ui/historyActions";
 import historyEmptyLight from "../../assets/empty-states/home-history-light.svg";
 import historyEmptyDark from "../../assets/empty-states/home-history-dark.svg";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { usePolicyStore } from "../../stores/policyStore";
 import { effectiveLocalHistoryEnabled } from "../../stores/policyRules";
 import { useDialogs } from "../../hooks/useDialogs";
+import { parseHistoryReference } from "../../utils/historyReference";
 import { PanelLeftOpen, X } from "../icons";
 import HistoryList from "./HistoryList";
 import HistoryDetail, { type DetailLayoutInfo } from "./HistoryDetail";
@@ -21,6 +35,7 @@ import {
   clearHistorySearch,
   dropHistoryReviewRequest,
   isReviewDraftChanged,
+  requestHistoryRowReview,
   reviewDraftKey,
   selectHistoryItem,
   setHistoryDetailOpen,
@@ -129,7 +144,9 @@ export default function HistoryBrowser({
   const trimmed = query.trim();
   // Clearing the search applies at once; typing waits for a pause.
   const searched = useDebouncedValue(trimmed, trimmed ? SEARCH_DELAY_MS : 0);
+  const listCriteriaKey = `${searched}\u0000${filter}\u0000${app ?? ""}\u0000${dictionaryWord ?? ""}`;
   const list = useHistoryList({
+    criteriaKey: listCriteriaKey,
     query: searched,
     failed: filter === "failed",
     cleanupChanged: filter === "cleanupChanged",
@@ -260,19 +277,88 @@ export default function HistoryBrowser({
 
   // The retry rewrites the row's text and steps (or, for a deleted style, runs
   // once the user confirms): re-read both when it's done. `cleanupOnly`: Re-run
-  // cleanup, from the stored raw transcript.
+  // cleanup, from the stored raw transcript. The rows with a re-run going, for
+  // the list's menus (the detail tracks its own).
+  const [runningIds, setRunningIds] = useState<ReadonlySet<number>>(() => new Set());
   const retry = useCallback(
-    (id: number, routeKind: string | null, cleanupOnly = false) =>
-      onRetry(id, {
+    (id: number, routeKind: string | null, cleanupOnly = false) => {
+      setRunningIds((running) => new Set(running).add(id));
+      const done = () =>
+        setRunningIds((running) => {
+          if (!running.has(id)) return running;
+          const next = new Set(running);
+          next.delete(id);
+          return next;
+        });
+      return onRetry(id, {
         routeKind,
         ...(cleanupOnly ? { cleanupOnly } : {}),
         onSettled: () => {
+          done();
           refreshRow(id);
           setRevision((n) => n + 1);
         },
-      }),
+      }).finally(done);
+    },
     [onRetry, refreshRow]
   );
+  const isBusy = useCallback((id: number) => runningIds.has(id), [runningIds]);
+
+  // What a list row's menu runs: the detail's own callbacks; a review goes to
+  // the row's detail with the owner and revision the menu read.
+  const addToTestSet = useAddToTestSet();
+  const copyReference = useCopyHistoryReference();
+  const actionHandlers = useMemo<HistoryActionHandlers>(
+    () => ({
+      onCopy,
+      onCopyReference: (id) => void copyReference(id),
+      onAddToTestSet: (id) => void addToTestSet(id),
+      onRetry: (id, routeKind, cleanupOnly) =>
+        void retry(id, routeKind, cleanupOnly === true).catch(() => {}),
+      onShowAudioInFolder,
+      onDelete,
+      onReview: (subject, verdict) => {
+        if (!subject.owner || !subject.revision) return;
+        requestHistoryRowReview({
+          id: subject.id,
+          owner: subject.owner,
+          revision: subject.revision,
+          verdict,
+        });
+      },
+    }),
+    [onCopy, copyReference, addToTestSet, retry, onShowAudioInFolder, onDelete]
+  );
+
+  // An exact reference in the search (OW-7463, or a dictation's client id): main
+  // finds that row, and the view selects it, once per search.
+  const referenceOpened = useRef<string | null>(null);
+  useEffect(() => {
+    const reference = parseHistoryReference(searched);
+    if (!reference) {
+      referenceOpened.current = null;
+      return;
+    }
+    const key = `${reference.kind}:${reference.id}`;
+    if (
+      referenceOpened.current === key ||
+      list.status !== "ready" ||
+      list.criteriaKey !== listCriteriaKey
+    )
+      return;
+    const match =
+      reference.kind === "local"
+        ? rows.find((row) => row.id === reference.id)
+        : rows.find(
+            (row) =>
+              row.clientTranscriptionId?.toLowerCase() === reference.id.toLowerCase()
+          );
+    if (!match) return;
+    referenceOpened.current = key;
+    // Shown beside the list; on a narrow layout selected, so the search field the
+    // user is typing in stays in reach.
+    selectHistoryItem(match.id);
+  }, [searched, rows, list.status, list.criteriaKey, listCriteriaKey]);
 
   const back = useCallback(() => {
     setHistoryDetailOpen(false);
@@ -417,12 +503,14 @@ export default function HistoryBrowser({
               onSelect={(id, open) => selectHistoryItem(id, { open })}
               narrow={narrow}
               revealRequest={openRequest}
-              criteriaKey={`${searched}\u0000${filter}\u0000${app ?? ""}\u0000${dictionaryWord ?? ""}`}
+              criteriaKey={listCriteriaKey}
               criteriaActive={criteriaActive}
               onClearCriteria={clearHistorySearch}
               historyOn={historyOn}
               onOpenPrivacy={openPrivacy}
               onCollapse={narrow ? undefined : collapseList}
+              actionHandlers={actionHandlers}
+              isBusy={isBusy}
             />
           </div>
           {listCollapsed && (

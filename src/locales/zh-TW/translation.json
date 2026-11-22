@@ -911,6 +911,22 @@
       "dictionaryFixesHint_one": "有 {{count}} 個字典詞在辨識後被修正",
       "dictionaryFixesHint_other": "有 {{count}} 個字典詞在辨識後被修正"
     },
+    "reference": {
+      "copy": "複製參照 {{reference}}",
+      "copied": "已複製 {{reference}}",
+      "copyFailed": "無法複製 {{reference}}",
+      "copyFailedShort": "複製失敗",
+      "local": "僅適用於此電腦的歷史記錄。",
+      "diagnostic": "診斷 ID：{{clientId}}"
+    },
+    "actions": {
+      "menuLabel": "{{reference}} 的操作",
+      "copyId": "複製 ID",
+      "markBad": "標記為差…",
+      "removeGood": "取消好評",
+      "editReview": "編輯評價…",
+      "gone": "此聽寫已不在歷史記錄中。"
+    },
     "marks": {
       "changed": "{{step}}：修改了文字",
       "same": "{{step}}：沒有變化",
@@ -1515,6 +1531,7 @@
         "changed": "處理期間，選取的文字或目標應用程式已變更。未取代任何內容。",
         "expired": "選取文字編輯已逾時。請重新選取文字後再試。",
         "pasteFailed": "OpenWhispr 已產生編輯結果，但無法取代選取的文字。",
+        "pasteUnconfirmed": "應用程式未讀取編輯內容，因此選取的內容可能未被取代。請改為複製編輯內容。",
         "modifiersHeld": "OpenWhispr 已產生編輯結果，但修飾鍵（如 Ctrl 或 Shift）仍處於按住狀態，因此未套用。編輯結果已複製到剪貼簿。",
         "modifiersHeldClipboardFailed": "OpenWhispr 已產生編輯結果，但修飾鍵（如 Ctrl 或 Shift）仍處於按住狀態，因此未套用，也無法複製到剪貼簿。",
         "unavailable": "OpenWhispr 無法安全讀取選取的文字。請檢查輔助使用或輸入自動化權限。",
@@ -1540,6 +1557,20 @@
       },
       "pasteFailed": {
         "title": "無法自動貼上"
+      },
+      "pasteUnconfirmed": {
+        "title": "未確認貼上",
+        "retryTitle": "未確認重試",
+        "notSentTitle": "重試未貼上",
+        "cantRetryTitle": "無法重試此次貼上",
+        "unconfirmed": "應用程式未讀取你的文字，因此可能未貼上。請先檢查：重試只會貼到同一視窗，且可能重複貼上。",
+        "targetUnavailable": "應用程式未讀取你的文字，因此可能未貼上。無法再次貼到其視窗。請改為複製文字。",
+        "stillUnconfirmed": "應用程式仍未讀取你的文字。再次嘗試前請先檢查：如果文字已送達，重試會重複貼上。",
+        "retryUnconfirmed": "重試可能已貼上，但應用程式未確認。請改為複製文字。",
+        "notSent": "未貼上任何內容。請重試，或複製文字。",
+        "retryTargetUnavailable": "此次聽寫對應的視窗已關閉或已變更，因此重試不會貼到其他位置。請改為複製文字。",
+        "retryExpired": "此次貼上已無法重試。請改為複製文字。",
+        "copyText": "複製文字"
       },
       "interruptedRecordingRecovered": "OpenWhispr 在本次語音輸入完成前關閉，已復原此錄音。",
       "styleFallback": {

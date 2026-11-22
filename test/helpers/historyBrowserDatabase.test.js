@@ -187,6 +187,7 @@ test("a list row is light: a preview cut in SQL, the raw text when there's no fi
   assert.equal(rows.get(rawOnly).preview, "only the raw transcript");
   assert.deepEqual(rows.get(failed), {
     id: failed,
+    clientTranscriptionId: rows.get(failed).clientTranscriptionId,
     timestamp: rows.get(failed).timestamp,
     status: "failed",
     errorCode: "TIMEOUT",
@@ -227,6 +228,58 @@ test("search: case-insensitive on final and raw text, the user's wildcards taken
   assert.deepEqual(search("ПРИВЕТ"), [cyrillic], "case folds beyond ASCII");
   assert.deepEqual(search("'; DROP TABLE transcriptions; --"), []);
   assert.equal(search("   ").length, 6, "an empty query is no search");
+});
+
+// A dictation's reference: OW-<local id> (any case) or its client id finds that
+// row itself, beside any row whose text mentions it; never a row out of view.
+test("search: an exact reference finds its row, by OW-<id> or the client id", (t) => {
+  const ctx = setup(t);
+  if (!ctx) return;
+  const clientId = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  const target = Number(
+    ctx.db.saveTranscription("Target dictation.", "target dictation", {
+      clientTranscriptionId: clientId,
+    }).id
+  );
+  const mention = ctx.dictate({ final: `See OW-${target} for details.` });
+  ctx.dictate({ final: "Something else." });
+  const search = (query) => ctx.allIds({ query }).sort((a, b) => a - b);
+
+  assert.deepEqual(search(`OW-${target}`), [target, mention]);
+  assert.deepEqual(search(`  ow-${target} `), [target, mention], "any case, trimmed");
+  assert.deepEqual(search(clientId.toUpperCase()), [target]);
+  assert.deepEqual(search("OW-999999"), []);
+  assert.deepEqual(search("OW-0"), [], "not a reference, and no text has it");
+  assert.equal(ctx.browser.getItem(target).item.clientTranscriptionId, clientId);
+
+  // Tombstoned: out of view, so out of reach of its reference too.
+  ctx.db.markTranscriptionSynced(target, "cloud-ref");
+  ctx.db.deleteTranscription(target);
+  assert.deepEqual(search(`OW-${target}`), [mention]);
+  assert.deepEqual(search(clientId), []);
+});
+
+test("search: an exact reference never reaches another account's row", (t) => {
+  const ctx = setup(t);
+  if (!ctx) return;
+  const search = (query) => ctx.allIds({ query }).sort((a, b) => a - b);
+  const mineId = "11111111-2222-4333-8444-555555555555";
+  const theirsId = "66666666-7777-4888-9999-aaaaaaaaaaaa";
+  ctx.db.setActiveAccountId("acct-a");
+  const mine = Number(
+    ctx.db.saveTranscription("Mine.", "mine", { clientTranscriptionId: mineId }).id
+  );
+  ctx.db.setActiveAccountId("acct-b");
+  const theirs = Number(
+    ctx.db.saveTranscription("Theirs.", "theirs", { clientTranscriptionId: theirsId }).id
+  );
+
+  assert.deepEqual(search(`OW-${theirs}`), [theirs]);
+  assert.deepEqual(search(`OW-${mine}`), [], "acct-a's row is not in acct-b's view");
+  assert.deepEqual(search(mineId), []);
+  ctx.db.setActiveAccountId("acct-a");
+  assert.deepEqual(search(`OW-${mine}`), [mine]);
+  assert.deepEqual(search(theirsId), []);
 });
 
 test("filters: failed, Cleanup changed it (this owner's), and app (this owner's)", (t) => {
@@ -477,10 +530,13 @@ test("one item by id: the full row and this owner's steps, as history-get-steps 
 
   const mine = ctx.browser.getItem(id);
   assert.equal(mine.success, true);
+  // The client id is the diagnostic identity; the visible reference is OW-<id>.
+  assert.match(mine.item.clientTranscriptionId, /^[0-9a-f-]{36}$/);
   assert.deepEqual(
-    { ...mine.item, timestamp: null },
+    { ...mine.item, timestamp: null, clientTranscriptionId: null },
     {
       id,
+      clientTranscriptionId: null,
       timestamp: null,
       status: "completed",
       text: "Hello there.",

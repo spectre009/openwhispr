@@ -751,7 +751,7 @@ test("a helper killed before PASTE_INJECTING falls back once its exit shows it s
   assert.deepEqual(fakeClipboard.writes, [TRANSCRIPT]);
 });
 
-test("a helper that can't be stopped before PASTE_INJECTING is not retried", async (t) => {
+test("a helper that can't be stopped before PASTE_INJECTING is not retried: unconfirmed", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   resetClipboard();
   const calls = [];
@@ -767,13 +767,16 @@ test("a helper that can't be stopped before PASTE_INJECTING is not retried", asy
   const pasting = manager.pasteWithFastPasteAwaitRead(HELPER, ORIGINAL, {
     expectedClipboardText: TRANSCRIPT,
   });
-  const rejected = assert.rejects(pasting, (error) => error.pasteMayHavePosted === true);
   t.mock.timers.tick(10);
   await settle();
   t.mock.timers.tick(6000);
   t.mock.timers.tick(1000);
-  await rejected;
+  const result = await pasting;
 
+  // Its PASTE_INJECTING may never have reached the pipe: never pasted again, and
+  // never reported as pasted either.
+  assert.deepEqual(await result.deliveryComplete, { delivered: false, outcome: "helper-failed" });
+  assert.equal(result.focus.foregroundExe, "Zed.exe");
   assert.equal(calls.length, 1);
   assert.deepEqual(fakeClipboard.writes, [TRANSCRIPT], "the user can still paste it");
 });
@@ -1107,3 +1110,281 @@ for (const [capabilities, label, commands] of [
     assert.deepEqual(fakeClipboard.writes, [TRANSCRIPT], "Electron wrote it before the paste");
   });
 }
+
+// ─── Terminal delivery and the strict Retry ──────────────────────────────
+
+const STRICT_CAPABILITIES = `${AWAIT_READ_CAPABILITIES} strict-target-v1`;
+
+// The paste settles at PASTE_POSTED; `deliveryComplete` is the helper's verdict, once it
+// is done. Only a read is delivered; everything else after the keystroke is unconfirmed.
+for (const [label, lines, code, expected] of [
+  [
+    "a read",
+    [...SENT, "PASTE_READ 120 reader=Zed.exe is=target holders=-", OK_LINE],
+    0,
+    { delivered: true, outcome: "read", readMs: 120, readerIs: "target" },
+  ],
+  [
+    "nothing read",
+    [...SENT, "PASTE_NOT_READ holders=-", OK_LINE],
+    0,
+    { delivered: false, outcome: "not-read" },
+  ],
+  [
+    "another copy",
+    [...SENT, "PASTE_REPLACED holders=Ditto.exe", OK_LINE],
+    0,
+    { delivered: false, outcome: "replaced" },
+  ],
+  ["no verdict", SENT, null, { delivered: false, outcome: "no-verdict" }],
+  [
+    "a helper that stopped after PASTE_INJECTING",
+    [FOCUS_LINE, WAIT_LINE, "PASTE_INJECTING"],
+    1,
+    { delivered: false, outcome: "helper-failed" },
+  ],
+]) {
+  test(`deliveryComplete after ${label}: ${expected.outcome}`, async (t) => {
+    resetClipboard();
+    captureLogs(t);
+    const calls = [];
+    const manager = loadManager(
+      createSpawn(calls, { paste: helperPrinting(lines, code, { holdSession: true }) })
+    );
+    recordRestores(manager);
+
+    const result = await manager.pasteWithFastPasteAwaitRead(HELPER, ORIGINAL, {
+      expectedClipboardText: TRANSCRIPT,
+    });
+    assert.deepEqual(await result.deliveryComplete, expected);
+    await result.restoreComplete;
+    assert.deepEqual(
+      calls.map((call) => call.command),
+      [HELPER],
+      "never pasted again"
+    );
+  });
+}
+
+test("the verdict settles before the restore's delay; the clipboard queue still waits for the restore", async (t) => {
+  withWin32(t);
+  resetClipboard();
+  captureLogs(t);
+  const calls = [];
+  const manager = loadManager(
+    createSpawn(calls, {
+      paste: (proc, call) =>
+        call.stdin === "first"
+          ? helperPrinting([...SENT, "PASTE_NOT_READ holders=-", OK_LINE])(proc, call)
+          : helperPrinting([...SENT, "PASTE_READ 5 reader=Zed.exe is=target holders=-", OK_LINE])(
+              proc,
+              call
+            ),
+    })
+  );
+  let releaseRestore;
+  const events = [];
+  manager._restoreClipboardAfterDelay = (_original, { expectedText }) => {
+    events.push(`restore-start:${expectedText}`);
+    return new Promise((resolve) => {
+      releaseRestore = () => {
+        events.push(`restored:${expectedText}`);
+        resolve();
+      };
+    });
+  };
+
+  const first = await manager.pasteText("first");
+  assert.deepEqual(await first.deliveryComplete, { delivered: false, outcome: "not-read" });
+  events.push("delivered:first");
+  const second = manager.pasteText("second");
+  const copy = manager.writeClipboardAfterPastes("copied");
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(pasteCalls(calls).length, 1, "the next paste waits for the restore");
+  assert.deepEqual(fakeClipboard.writes, [], "and so does the copy");
+  releaseRestore();
+  const secondResult = await second;
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.deepEqual(fakeClipboard.writes, [], "the copy waits for the second restore too");
+  releaseRestore();
+  await secondResult.restoreComplete;
+  assert.deepEqual(await copy, { success: true });
+  assert.deepEqual(fakeClipboard.writes, ["copied"]);
+  assert.deepEqual(events, [
+    "restore-start:first",
+    "delivered:first",
+    "restored:first",
+    "restore-start:second",
+    "restored:second",
+  ]);
+});
+
+test("every log line of an attempt carries its id and the dictation's correlation, never text", async (t) => {
+  withWin32(t);
+  resetClipboard();
+  const logged = captureLogs(t);
+  const calls = [];
+  const manager = loadManager(
+    createSpawn(calls, {
+      paste: helperPrinting([...SENT, "PASTE_NOT_READ holders=-", OK_LINE], 0, {
+        holdSession: true,
+      }),
+    })
+  );
+  recordRestores(manager);
+
+  const result = await manager._pasteText(TRANSCRIPT, {
+    targetWindow: "12ABCD",
+    correlation: { clientTranscriptionId: "client-1", runId: "run-1", pasteAttemptId: "a1b2c3d4" },
+  });
+  await result.deliveryComplete;
+  await result.restoreComplete;
+
+  for (const message of ["Paste sent", "Paste not read"]) {
+    const entry = logged.find((candidate) => candidate.message === message);
+    assert.equal(entry.data.pasteAttemptId, "a1b2c3d4", message);
+    assert.equal(entry.data.clientTranscriptionId, "client-1", message);
+    assert.equal(entry.data.runId, "run-1", message);
+  }
+  // Without the caller's id, each attempt gets its own short one.
+  resetClipboard();
+  const again = await manager._pasteText(TRANSCRIPT, {});
+  await again.deliveryComplete;
+  const ids = logged
+    .filter((entry) => entry.message === "Paste sent")
+    .map((entry) => entry.data.pasteAttemptId);
+  assert.equal(ids.length, 2);
+  assert.match(ids[1], /^[0-9a-f]{8}$/);
+  assert.notEqual(ids[1], ids[0]);
+  assert.ok(!JSON.stringify(logged).includes(TRANSCRIPT));
+});
+
+test("a strict Retry goes to the captured window only, and is pasted only once read", async (t) => {
+  withWin32(t);
+  resetClipboard();
+  captureLogs(t);
+  const calls = [];
+  const manager = loadManager(
+    createSpawn(calls, {
+      capabilities: STRICT_CAPABILITIES,
+      paste: helperPrinting([...SENT, "PASTE_READ 60 reader=Zed.exe is=target holders=-", OK_LINE]),
+    })
+  );
+  recordRestores(manager);
+
+  const result = await manager.retryPasteStrict(TRANSCRIPT, {
+    targetWindow: "12ABCD",
+    targetPid: 4242,
+    correlation: { pasteAttemptId: "beefcafe", retryOf: "a1b2c3d4" },
+  });
+  const [paste] = pasteCalls(calls);
+  assert.deepEqual(paste.args.slice(0, 5), [
+    "--restore-window",
+    "12ABCD",
+    "--await-read",
+    "3000",
+    "--session",
+  ]);
+  assert.deepEqual(paste.args.slice(-3), ["--strict-target", "--expect-pid", "4242"]);
+  assert.equal(paste.stdin, TRANSCRIPT);
+  assert.deepEqual(await result.deliveryComplete, {
+    delivered: true,
+    outcome: "read",
+    readMs: 60,
+    readerIs: "target",
+  });
+});
+
+// A refused or failed strict paste sent nothing: never nircmd, PowerShell or the
+// window in front, and the user's clipboard comes back if the helper had taken it.
+for (const [label, lines, code, reason, detail] of [
+  ["the window is gone", ["STRICT_TARGET_REFUSED gone"], 9, "paste-target-unavailable", "gone"],
+  [
+    "another window is in front",
+    ["CLIPBOARD_MARKERS 1", FOCUS_LINE, WAIT_LINE, "STRICT_TARGET_REFUSED not-foreground"],
+    9,
+    "paste-target-unavailable",
+    "not-foreground",
+  ],
+  ["the helper fails before the keystroke", [FOCUS_LINE], 7, "paste-not-sent", undefined],
+]) {
+  test(`a strict Retry when ${label} is refused without a fallback`, async (t) => {
+    withWin32(t);
+    resetClipboard();
+    const logged = captureLogs(t);
+    const calls = [];
+    const manager = loadManager(
+      createSpawn(calls, {
+        capabilities: STRICT_CAPABILITIES,
+        paste: helperPrinting(lines, code, { holdSession: lines.length > 1 }),
+      })
+    );
+    const restores = recordRestores(manager);
+
+    const result = await manager.retryPasteStrict(TRANSCRIPT, {
+      targetWindow: "12ABCD",
+      targetPid: 4242,
+    });
+    await result.restoreComplete;
+
+    assert.equal(result.pasted, false);
+    assert.equal(result.reason, reason);
+    assert.equal(result.detail, detail);
+    assert.equal(result.deliveryComplete, undefined);
+    assert.deepEqual(commandsOf(pasteCalls(calls)), [HELPER], "never nircmd or PowerShell");
+    assert.deepEqual(fakeClipboard.writes, [], "Electron never writes the transcript");
+    assert.deepEqual(restores[0].options, {
+      delayMs: 0,
+      expectedSession: sessionOf(pasteCalls(calls)[0]),
+      sessionFormat: SESSION_FORMAT,
+      expectedText: TRANSCRIPT,
+    });
+    assert.ok(logged.some((entry) => entry.message === "Paste retry not sent"));
+  });
+}
+
+for (const [label, capabilities, options] of [
+  [
+    "a helper without strict-target-v1",
+    AWAIT_READ_CAPABILITIES,
+    { targetWindow: "12ABCD", targetPid: 4242 },
+  ],
+  ["no captured window", STRICT_CAPABILITIES, { targetWindow: null, targetPid: 4242 }],
+  ["no process for the window", STRICT_CAPABILITIES, { targetWindow: "12ABCD", targetPid: null }],
+]) {
+  test(`a strict Retry with ${label} never runs a paste`, async (t) => {
+    withWin32(t);
+    resetClipboard();
+    captureLogs(t);
+    const calls = [];
+    const manager = loadManager(
+      createSpawn(calls, {
+        capabilities,
+        paste: () => assert.fail("no paste may run"),
+      })
+    );
+
+    const result = await manager.retryPasteStrict(TRANSCRIPT, options);
+
+    assert.equal(result.pasted, false);
+    assert.equal(result.reason, "paste-target-unavailable");
+    assert.deepEqual(pasteCalls(calls), []);
+    assert.deepEqual(fakeClipboard.writes, []);
+  });
+}
+
+test("only a Windows helper with strict-target-v1 and await-read-v1 can take a Retry", async (t) => {
+  withWin32(t);
+  for (const [capabilities, expected] of [
+    [STRICT_CAPABILITIES, true],
+    [AWAIT_READ_CAPABILITIES, false],
+    [OLD_CAPABILITIES, false],
+    [null, false],
+  ]) {
+    const manager = loadManager(createSpawn([], { capabilities }));
+    assert.equal(await manager.supportsStrictPasteRetry(), expected, String(capabilities));
+  }
+  const manager = loadManager(createSpawn([], { capabilities: STRICT_CAPABILITIES }));
+  manager.resolveWindowsFastPasteBinary = () => null;
+  assert.equal(await manager.supportsStrictPasteRetry(), false, "no helper");
+});

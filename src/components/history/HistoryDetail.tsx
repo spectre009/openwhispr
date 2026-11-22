@@ -11,25 +11,23 @@ import { useTranslation } from "react-i18next";
 import { cn } from "../lib/utils";
 import { Button } from "../ui/button";
 import ClampedText from "../ui/ClampedText";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { BIDI_VALUE_TOKEN, BidiInterpolatedText } from "../ui/BidiInterpolatedText";
-import { showInFolderLabelKey, useAddToTestSet } from "../ui/historyActions";
+import {
+  historyActionSubjectFromItem,
+  useAddToTestSet,
+  useCopyHistoryReference,
+  type HistoryActionHandlers,
+} from "../ui/historyActions";
 import {
   AlertCircle,
   ArrowLeft,
   Copy,
-  FolderOpen,
   Loader2,
   MoreHorizontal,
   RotateCcw,
   Settings,
   TestTube,
-  Trash2,
   Wand2,
 } from "../icons";
 import { useStyleStore } from "../../stores/styleStore";
@@ -69,6 +67,7 @@ import { FixSuggestion, HistoryFixDialogs } from "./HistoryFixes";
 import { useHistoryFixes } from "./useHistoryFixes";
 import { StepsSection, WithoutSteps } from "./HistorySteps";
 import HistoryWideLayout from "./HistoryWideLayout";
+import { HistoryActionItems, HistoryReferenceChip } from "./HistoryActionMenu";
 import {
   CORRECTION_FIELD_ID,
   useDebouncedText,
@@ -305,12 +304,23 @@ function LoadedDetail({
   const app = captured ? (result.context?.targetApp ?? null) : null;
   const completed = item.status === "completed";
   const failed = item.status === "failed";
-  // Re-run cleanup: a completed dictation with a raw transcript, never an
-  // assistant command; the recording isn't needed.
-  const assistantCommand =
-    captured && (result.route === "agent" || result.context?.intents?.voiceAgent === true);
-  const canRerunCleanup = completed && !!item.rawText?.trim() && !assistantCommand;
+  // What every menu of this dictation offers (ui/historyActions.ts): the toolbar
+  // below follows the same rules. Re-run cleanup: a completed dictation with a raw
+  // transcript, never an assistant command; the recording isn't needed.
+  const subject = historyActionSubjectFromItem(result, { verdict: review.verdict });
+  const canRerunCleanup = completed && !!subject.hasRawText && !subject.assistantCommand;
   const rerunCleanup = canRerunCleanup ? () => void onRetry(item.routeKind, "cleanup") : undefined;
+  const copyReference = useCopyHistoryReference();
+  const actionHandlers: HistoryActionHandlers = {
+    onCopy,
+    onCopyReference: (id) => void copyReference(id),
+    onAddToTestSet: (id) => void addToTestSet(id),
+    onRetry: (_id, routeKind, cleanupOnly) =>
+      void onRetry(routeKind, cleanupOnly ? "cleanup" : "transcribe"),
+    onShowAudioInFolder,
+    onDelete,
+    onReview: (_subject, verdict) => (verdict === "good" ? review.rateGood() : review.openBad()),
+  };
   // A failed transcription's fix, from the code its row kept.
   const failedSettingsTarget = failed
     ? (providerSettingsTargetFor(item.errorCode, "transcription") as
@@ -332,7 +342,7 @@ function LoadedDetail({
       ? `${style.emoji ? `${style.emoji} ` : ""}${style.name}`
       : t("controlPanel.history.steps.deletedStyle")
     : null;
-  const canPin = completed && !!item.rawText?.trim();
+  const canPin = completed && !!subject.hasRawText;
 
   // What speech heard: the speech-to-text step's output, else the row's raw transcript.
   const sttIndex = captured
@@ -465,6 +475,12 @@ function LoadedDetail({
           )}
         >
           {when && <span>{when}</span>}
+          <HistoryReferenceChip
+            id={item.id}
+            clientId={item.clientTranscriptionId ?? null}
+            variant="detail"
+            className="-mx-1"
+          />
           <span>
             {app ? (
               <BidiInterpolatedText
@@ -536,20 +552,13 @@ function LoadedDetail({
               <MoreHorizontal size={15} />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {item.hasAudio && (
-              <DropdownMenuItem className="gap-2.5" onSelect={() => onShowAudioInFolder(item.id)}>
-                <FolderOpen size={14} className="shrink-0 opacity-70" />
-                {t(showInFolderLabelKey())}
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem
-              className="gap-2.5 text-destructive focus:bg-destructive/8 focus:text-destructive"
-              onSelect={() => onDelete(item.id)}
-            >
-              <Trash2 size={14} className="shrink-0 opacity-70" />
-              {t("controlPanel.history.deleteItem")}
-            </DropdownMenuItem>
+          <DropdownMenuContent align="end" className="min-w-52">
+            <HistoryActionItems
+              kind="dropdown"
+              subject={subject}
+              handlers={actionHandlers}
+              busy={retrying !== null}
+            />
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

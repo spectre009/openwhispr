@@ -54,6 +54,8 @@ const usageLedgerStore = require("./usageLedgerStore");
 const { STEP_FAILURE_KINDS, STEP_FAILURE_OUTCOMES } = require("./stepFailure.js");
 // ESM, through require(esm): the one identity of a dictionary word.
 const { dictionaryWordKey } = require("../utils/dictionaryWordKey.js");
+// ESM, through require(esm): History's exact references (OW-<id>, a client id).
+const { parseHistoryReference } = require("../utils/historyReference.js");
 // ESM, through require(esm): the row-summary matcher History's dictionary
 // filters and badge share with the Dictionary's counts.
 const {
@@ -4010,10 +4012,21 @@ class DatabaseManager {
     if (query) {
       this._ensureHistoryFold();
       const pattern = historyLikePattern(query.toLowerCase());
-      where.push(
-        "(history_fold(t.text) LIKE ? ESCAPE '\\' OR history_fold(t.raw_text) LIKE ? ESCAPE '\\')"
-      );
-      params.push(pattern, pattern);
+      // "OW-7463" or a dictation's client id also finds that row itself, still only
+      // among the rows this view lists (the scope and row filter above).
+      const reference = parseHistoryReference(query);
+      const textMatch =
+        "history_fold(t.text) LIKE ? ESCAPE '\\' OR history_fold(t.raw_text) LIKE ? ESCAPE '\\'";
+      if (reference?.kind === "local") {
+        where.push(`(t.id = ? OR ${textMatch})`);
+        params.push(reference.id, pattern, pattern);
+      } else if (reference?.kind === "client") {
+        where.push(`(lower(trim(t.client_transcription_id)) = ? OR ${textMatch})`);
+        params.push(reference.id, pattern, pattern);
+      } else {
+        where.push(`(${textMatch})`);
+        params.push(pattern, pattern);
+      }
     }
     const stepsReadable = Boolean(owner) && this.stepHistoryReady;
     // Failed: the transcription failed, or the owner's cleanup, style or
@@ -4079,7 +4092,8 @@ class DatabaseManager {
     const rating = feedbackReadable ? HISTORY_RATING : "NULL";
     params.push(limit);
     const statement = this.db.prepare(
-      `SELECT t.id, t.timestamp, ${HISTORY_SORT_KEY} AS sort_key, t.status, t.error_code,
+      `SELECT t.id, t.client_transcription_id, t.timestamp, ${HISTORY_SORT_KEY} AS sort_key,
+              t.status, t.error_code,
               substr(COALESCE(NULLIF(t.text, ''), t.raw_text), 1, ${HISTORY_PREVIEW_CHARS}) AS preview,
               t.has_audio, t.audio_duration_ms, t.route_kind, ${rating} AS rating
        FROM transcriptions t
@@ -4168,8 +4182,8 @@ class DatabaseManager {
     return (
       this.db
         .prepare(
-          `SELECT id, timestamp, status, text, raw_text, error_code, error_message, has_audio,
-                  audio_duration_ms, route_kind, provider, model
+          `SELECT id, client_transcription_id, timestamp, status, text, raw_text, error_code,
+                  error_message, has_audio, audio_duration_ms, route_kind, provider, model
            FROM transcriptions
            WHERE id = ? AND deleted_at IS NULL AND ${scope.sql}`
         )

@@ -203,6 +203,52 @@ test("a replacement whose paste was held back for modifiers reports modifiers_he
   assert.equal(pastes.length, 1);
 });
 
+// The same terminal outcome as a dictation's paste (pasteRecovery.js): a Windows
+// await-read replacement counts only once read, and one whose keystroke may have
+// gone out is unconfirmed, never pasted again. The restore is still awaited.
+for (const [outcome, expected] of [
+  [{ delivered: true, outcome: "read", readMs: 20 }, { success: true }],
+  [
+    { delivered: false, outcome: "not-read" },
+    { success: false, code: "paste_unconfirmed" },
+  ],
+  [
+    { delivered: false, outcome: "replaced" },
+    { success: false, code: "paste_unconfirmed" },
+  ],
+  [
+    { delivered: false, outcome: "no-verdict" },
+    { success: false, code: "paste_unconfirmed" },
+  ],
+]) {
+  test(`a replacement whose paste was ${outcome.outcome} reports ${expected.code ?? "success"}`, async () => {
+    const order = [];
+    const { manager, pastes } = makeHarness({
+      selections: ["original", "original"],
+      pasteResult: {
+        restoreComplete: new Promise((resolve) => setTimeout(resolve, 5)).then(() =>
+          order.push("restored")
+        ),
+        deliveryComplete: Promise.resolve(outcome).then((value) => {
+          order.push("delivered");
+          return value;
+        }),
+      },
+    });
+    const capture = await manager.captureSelectedText();
+
+    assert.deepEqual(
+      await manager.replaceSelectedText(capture.sessionId, "improved", {
+        correlation: { pasteAttemptId: "a1b2c3d4" },
+      }),
+      expected
+    );
+    assert.equal(pastes.length, 1, "never pasted again");
+    assert.deepEqual(pastes[0].options.correlation, { pasteAttemptId: "a1b2c3d4" });
+    assert.deepEqual(order, ["delivered", "restored"]);
+  });
+}
+
 // No Wayland clipboard written on wlroots, Hyprland or niri (#2621): the edit says
 // why rather than "could not replace".
 for (const [reason, code] of [
@@ -705,6 +751,40 @@ test("getWinTarget returns the hex HWND a win32 probe captured (#859)", async ()
     { command: "/tmp/windows-fast-paste.exe", args: ["--detect-only"] },
   ]);
   assert.equal((await manager.getWinTarget())?.id, "00001A2B");
+  assert.equal((await manager.getWinTarget())?.pid, undefined, "an older helper names no process");
+});
+
+// A helper with strict-target-v1 names the window's process, which a paste Retry
+// requires the window still to belong to.
+test("getWinTarget carries the captured window's process", async () => {
+  const SpawningSelectionManager = loadSelectionManager({
+    spawn: () => {
+      const probe = new EventEmitter();
+      probe.stdout = new EventEmitter();
+      probe.stderr = new EventEmitter();
+      process.nextTick(() => {
+        probe.stdout.emit(
+          "data",
+          "TARGET 00001A2B\r\nTARGET_PID 5150\r\nWINDOW_CLASS Zed::Window\r\nEXE_NAME Zed.exe\r\nIS_TERMINAL false\r\n"
+        );
+        probe.emit("close", 0);
+      });
+      return probe;
+    },
+  });
+  const manager = new SpawningSelectionManager({
+    clipboardManager: { resolveWindowsFastPasteBinary: () => "/tmp/windows-fast-paste.exe" },
+    textEditMonitor: {},
+    platform: "win32",
+    now: () => 1000,
+  });
+
+  await manager.captureTarget();
+
+  const target = await manager.getWinTarget();
+  assert.equal(target.id, "00001A2B");
+  assert.equal(target.pid, 5150);
+  assert.equal(target.exeName, "Zed.exe");
 });
 
 // The paste helper pastes into whatever is in front when its restore fails, so a paste

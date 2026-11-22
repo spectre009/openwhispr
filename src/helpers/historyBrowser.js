@@ -118,6 +118,10 @@ function summarizeSteps(steps) {
 function listRow(row, steps, dictionaryFixes = 0) {
   return {
     id: row.id,
+    clientTranscriptionId:
+      typeof row.client_transcription_id === "string" && row.client_transcription_id.trim()
+        ? row.client_transcription_id.trim()
+        : null,
     timestamp: row.timestamp ?? null,
     status: row.status,
     errorCode: row.error_code ?? null,
@@ -134,6 +138,10 @@ function listRow(row, steps, dictionaryFixes = 0) {
 function itemFromRow(row) {
   return {
     id: row.id,
+    clientTranscriptionId:
+      typeof row.client_transcription_id === "string" && row.client_transcription_id.trim()
+        ? row.client_transcription_id.trim()
+        : null,
     timestamp: row.timestamp ?? null,
     status: row.status,
     text: row.text ?? "",

@@ -17,6 +17,7 @@ import type { HistoryCursor, HistoryListRow } from "../../types/electron";
 export const HISTORY_PAGE_SIZE = 50;
 
 export interface HistoryListParams {
+  criteriaKey: string;
   query: string;
   failed: boolean;
   cleanupChanged: boolean;
@@ -27,6 +28,8 @@ export interface HistoryListParams {
 }
 
 export interface HistoryListState {
+  /** The criteria that the rows currently shown were loaded for. */
+  criteriaKey: string | null;
   rows: HistoryListRow[];
   nextCursor: HistoryCursor | null;
   status: "loading" | "ready" | "error";
@@ -36,6 +39,7 @@ export interface HistoryListState {
 }
 
 const INITIAL: HistoryListState = {
+  criteriaKey: null,
   rows: [],
   nextCursor: null,
   status: "loading",
@@ -91,6 +95,7 @@ function fetchPage(
 }
 
 export function useHistoryList({
+  criteriaKey,
   query,
   failed,
   cleanupChanged,
@@ -102,6 +107,7 @@ export function useHistoryList({
   const [state, setState] = useState<HistoryListState>(INITIAL);
   const latest = useRef(state);
   const params = useRef<HistoryListParams>({
+    criteriaKey,
     query,
     failed,
     cleanupChanged,
@@ -122,6 +128,7 @@ export function useHistoryList({
 
   const load = useCallback(() => {
     const current = ++generation.current;
+    const loadedCriteriaKey = params.current.criteriaKey;
     loadingMore.current = false;
     // The previous rows stay until the new ones arrive, so typing doesn't flash.
     setState((previous) => ({ ...previous, status: "loading", moreFailed: false }));
@@ -131,7 +138,13 @@ export function useHistoryList({
         if (result?.success) dictionaryGeneration.current = result.generation ?? null;
         setState(
           result?.success
-            ? { ...INITIAL, rows: result.rows, nextCursor: result.nextCursor, status: "ready" }
+            ? {
+                ...INITIAL,
+                criteriaKey: loadedCriteriaKey,
+                rows: result.rows,
+                nextCursor: result.nextCursor,
+                status: "ready",
+              }
             : (previous) => ({ ...previous, status: "error" })
         );
       },
@@ -144,6 +157,7 @@ export function useHistoryList({
 
   useEffect(() => {
     params.current = {
+      criteriaKey,
       query,
       failed,
       cleanupChanged,
@@ -153,7 +167,17 @@ export function useHistoryList({
       dictionaryWord,
     };
     load();
-  }, [query, failed, cleanupChanged, app, flagged, dictionaryFixed, dictionaryWord, load]);
+  }, [
+    criteriaKey,
+    query,
+    failed,
+    cleanupChanged,
+    app,
+    flagged,
+    dictionaryFixed,
+    dictionaryWord,
+    load,
+  ]);
 
   const loadMore = useCallback(
     (retry = false) => {

@@ -383,3 +383,288 @@ test("raw paste still hands focus back on Linux and Windows", async () => {
     Object.defineProperty(process, "platform", original);
   }
 });
+
+// ─── Unconfirmed pastes and their Retry ───────────────────────────────────
+
+// A Windows await-read paste: posted, then the helper's verdict.
+function windowsPaste(outcome, { focus } = {}) {
+  return {
+    method: "sendinput",
+    focus: focus ?? {
+      foregroundIs: "target",
+      foregroundPid: 4242,
+      foregroundExe: "Zed.exe",
+    },
+    restoreComplete: Promise.resolve(),
+    deliveryComplete: Promise.resolve(outcome),
+  };
+}
+
+function onWindows(t, { winTarget = { kind: "win-hwnd", id: "12ABCD", exeName: "Zed.exe" } } = {}) {
+  const platform = Object.getOwnPropertyDescriptor(process, "platform");
+  Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+  const saved = {
+    selectionManager: target.selectionManager,
+    stepHistory: target.stepHistory,
+    textEditMonitor: target.textEditMonitor,
+  };
+  target.selectionManager = { getWinTarget: async () => winTarget };
+  target.stepHistory = { currentOwner: () => "account:a" };
+  target.windowManager = { isOnboardingDemoActive: () => false };
+  t.after(() => {
+    Object.defineProperty(process, "platform", platform);
+    Object.assign(target, saved);
+  });
+}
+
+test("a Windows paste is pasted only once the helper saw it read", async (t) => {
+  onWindows(t);
+  target.clipboardManager = {
+    pasteText: async () => windowsPaste({ delivered: true, outcome: "read", readMs: 40 }),
+  };
+  assert.deepEqual(await handlers.get("paste-text")({ sender: { id: 1 } }, "read text"), {
+    success: true,
+    pasted: true,
+  });
+});
+
+for (const outcome of ["not-read", "replaced", "no-verdict", "helper-failed"]) {
+  test(`a Windows paste with ${outcome} is unconfirmed, with a Retry token and no AutoLearn`, async (t) => {
+    onWindows(t);
+    const originalSetTimeout = global.setTimeout;
+    t.after(() => {
+      global.setTimeout = originalSetTimeout;
+      target._autoLearnMode = "off";
+    });
+    global.setTimeout = (callback) => {
+      callback();
+      return 1;
+    };
+    const monitored = [];
+    target._autoLearnMode = "add";
+    target.textEditMonitor = {
+      lastTargetPid: 42,
+      startMonitoring: (...args) => monitored.push(args),
+    };
+    target.clipboardManager = {
+      pasteText: async () => windowsPaste({ delivered: false, outcome }),
+      supportsStrictPasteRetry: async () => true,
+    };
+
+    const result = await handlers.get("paste-text")({ sender: { id: 1 } }, "unread text", {
+      correlation: { clientTranscriptionId: "client-1", runId: "run-1", text: "never sent" },
+    });
+
+    assert.equal(result.success, true);
+    assert.equal(result.pasted, false);
+    assert.equal(result.reason, "paste-unconfirmed");
+    assert.match(result.pasteAttemptId, /^[0-9a-f]{8}$/);
+    assert.match(result.recoveryToken, /^[0-9a-f-]{36}$/);
+    assert.equal(typeof result.recoveryExpiresAt, "number");
+    assert.deepEqual(monitored, [], "an unconfirmed paste never arms AutoLearn");
+  });
+}
+
+test("an unconfirmed paste without a captured window offers no Retry", async (t) => {
+  onWindows(t, { winTarget: null });
+  target.clipboardManager = {
+    pasteText: async () => windowsPaste({ delivered: false, outcome: "not-read" }),
+    supportsStrictPasteRetry: async () => true,
+  };
+  const result = await handlers.get("paste-text")({ sender: { id: 1 } }, "unread text");
+  assert.deepEqual(result, {
+    success: true,
+    pasted: false,
+    reason: "paste-unconfirmed",
+    retryUnavailable: "paste-target-unavailable",
+  });
+});
+
+test("an unconfirmed paste offers no Retry with a helper that can't paste strictly", async (t) => {
+  onWindows(t, { winTarget: { kind: "win-hwnd", id: "12ABCD", exeName: "Zed.exe", pid: 5150 } });
+  for (const supportsStrictPasteRetry of [async () => false, undefined]) {
+    target.clipboardManager = {
+      pasteText: async () => windowsPaste({ delivered: false, outcome: "not-read" }),
+      supportsStrictPasteRetry,
+    };
+    const result = await handlers.get("paste-text")({ sender: { id: 1 } }, "unread text");
+    assert.equal(result.retryUnavailable, "paste-target-unavailable");
+    assert.equal(result.recoveryToken, undefined);
+  }
+});
+
+test("an unconfirmed paste whose keystroke went to another window offers no Retry without the capture's process", async (t) => {
+  onWindows(t);
+  target.clipboardManager = {
+    supportsStrictPasteRetry: async () => true,
+    pasteText: async () =>
+      windowsPaste(
+        { delivered: false, outcome: "not-read" },
+        { focus: { foregroundIs: "other", foregroundPid: 99, foregroundExe: "Other.exe" } }
+      ),
+  };
+  const result = await handlers.get("paste-text")({ sender: { id: 1 } }, "unread text");
+  assert.equal(result.retryUnavailable, "paste-target-unavailable");
+  assert.equal(result.recoveryToken, undefined);
+});
+
+async function unconfirmedToken(t, { senderId = 7, winTarget } = {}) {
+  onWindows(t, winTarget ? { winTarget } : undefined);
+  target.clipboardManager = {
+    pasteText: async () => windowsPaste({ delivered: false, outcome: "not-read" }),
+    supportsStrictPasteRetry: async () => true,
+  };
+  const result = await handlers.get("paste-text")({ sender: { id: senderId } }, "retry me", {
+    correlation: { clientTranscriptionId: "client-9" },
+  });
+  return result.recoveryToken;
+}
+
+test("Retry pastes the first attempt's exact text into its own window, strictly", async (t) => {
+  const token = await unconfirmedToken(t, {
+    winTarget: { kind: "win-hwnd", id: "12ABCD", exeName: "Zed.exe", pid: 5150 },
+  });
+  const retries = [];
+  target.clipboardManager = {
+    pasteText: async () => assert.fail("Retry never goes through a normal paste"),
+    retryPasteStrict: async (text, options) => {
+      retries.push({ text, options });
+      return windowsPaste({ delivered: true, outcome: "read", readMs: 30 });
+    },
+  };
+
+  const result = await handlers.get("paste-retry")({ sender: { id: 7 } }, token);
+
+  assert.deepEqual(result, { success: true, pasted: true, retryAvailable: false });
+  assert.equal(retries.length, 1);
+  assert.equal(retries[0].text, "retry me ", "the smart-spaced text the first attempt pasted");
+  assert.equal(retries[0].options.targetWindow, "12ABCD");
+  assert.equal(retries[0].options.targetPid, 5150, "the capture's process wins");
+  assert.equal(retries[0].options.correlation.clientTranscriptionId, "client-9");
+  assert.match(retries[0].options.correlation.retryOf, /^[0-9a-f]{8}$/);
+  assert.notEqual(
+    retries[0].options.correlation.pasteAttemptId,
+    retries[0].options.correlation.retryOf
+  );
+  // Used up.
+  assert.deepEqual(await handlers.get("paste-retry")({ sender: { id: 7 } }, token), {
+    success: false,
+    pasted: false,
+    reason: "paste-retry-expired",
+    retryAvailable: false,
+  });
+});
+
+test("Retry is refused to another window, another account, or a token a newer paste ended", async (t) => {
+  let token = await unconfirmedToken(t);
+  const retries = [];
+  target.clipboardManager = {
+    retryPasteStrict: async (text) => {
+      retries.push(text);
+      return windowsPaste({ delivered: false, outcome: "not-read" });
+    },
+  };
+  // Another window.
+  let result = await handlers.get("paste-retry")({ sender: { id: 8 } }, token);
+  assert.equal(result.reason, "paste-retry-expired");
+  // Another account is in view now.
+  target.stepHistory = { currentOwner: () => "account:b" };
+  result = await handlers.get("paste-retry")({ sender: { id: 7 } }, token);
+  assert.equal(result.reason, "paste-retry-expired");
+  target.stepHistory = { currentOwner: () => "account:a" };
+  result = await handlers.get("paste-retry")({ sender: { id: 7 } }, token);
+  assert.equal(result.reason, "paste-retry-expired", "the account check used the token up");
+
+  // A newer paste from the same window ends the older recovery.
+  token = await unconfirmedToken(t);
+  target.clipboardManager.pasteText = async () =>
+    windowsPaste({ delivered: true, outcome: "read" });
+  await handlers.get("paste-text")({ sender: { id: 7 } }, "newer dictation");
+  result = await handlers.get("paste-retry")({ sender: { id: 7 } }, token);
+  assert.equal(result.reason, "paste-retry-expired");
+  assert.deepEqual(retries, []);
+});
+
+test("a Retry still unread stays available; one whose window is gone is used up", async (t) => {
+  const token = await unconfirmedToken(t);
+  const outcomes = [
+    windowsPaste({ delivered: false, outcome: "not-read" }),
+    {
+      pasted: false,
+      reason: "paste-target-unavailable",
+      detail: "gone",
+      restoreComplete: Promise.resolve(),
+    },
+  ];
+  target.clipboardManager = { retryPasteStrict: async () => outcomes.shift() };
+
+  assert.deepEqual(await handlers.get("paste-retry")({ sender: { id: 7 } }, token), {
+    success: true,
+    pasted: false,
+    reason: "paste-unconfirmed",
+    retryAvailable: true,
+  });
+  assert.deepEqual(await handlers.get("paste-retry")({ sender: { id: 7 } }, token), {
+    success: true,
+    pasted: false,
+    reason: "paste-target-unavailable",
+    retryAvailable: false,
+  });
+  assert.equal(
+    (await handlers.get("paste-retry")({ sender: { id: 7 } }, token)).reason,
+    "paste-retry-expired"
+  );
+});
+
+test("a Retry running refuses a second click", async (t) => {
+  const token = await unconfirmedToken(t);
+  let finish;
+  target.clipboardManager = {
+    retryPasteStrict: () =>
+      new Promise((resolve) => {
+        finish = () => resolve(windowsPaste({ delivered: true, outcome: "read" }));
+      }),
+  };
+  const first = handlers.get("paste-retry")({ sender: { id: 7 } }, token);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(await handlers.get("paste-retry")({ sender: { id: 7 } }, token), {
+    success: false,
+    pasted: false,
+    reason: "paste-retry-busy",
+    retryAvailable: true,
+  });
+  finish();
+  assert.equal((await first).pasted, true);
+});
+
+test("Copy text for an unconfirmed paste waits behind the clipboard queue", async () => {
+  const copies = [];
+  target.clipboardManager = {
+    writeClipboardAfterPastes: async (text) => {
+      copies.push(text);
+      return { success: true };
+    },
+  };
+  assert.deepEqual(await handlers.get("paste-recovery-copy")({ sender: {} }, "final text"), {
+    success: true,
+  });
+  assert.deepEqual(await handlers.get("paste-recovery-copy")({ sender: {} }, ""), {
+    success: false,
+  });
+  assert.deepEqual(copies, ["final text"]);
+});
+
+test("a selection replacement forwards only the sanitized correlation", async () => {
+  const calls = [];
+  target.selectionManager = {
+    replaceSelectedText: async (...args) => {
+      calls.push(args);
+      return { success: true };
+    },
+  };
+  await handlers.get("replace-selected-text")({ sender: { id: 3 } }, "session", "text", {
+    correlation: { clientTranscriptionId: "client-2", runId: 5, text: "secret" },
+  });
+  assert.deepEqual(calls[0][2].correlation, { clientTranscriptionId: "client-2" });
+  target.selectionManager = null;
+});

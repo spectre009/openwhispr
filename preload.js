@@ -133,6 +133,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
   ),
   testProviderConnection: (config) => ipcRenderer.invoke("test-provider-connection", config),
   pasteText: (text, options) => ipcRenderer.invoke("paste-text", text, options),
+  retryPaste: (token) => ipcRenderer.invoke("paste-retry", token),
+  copyPasteRecoveryText: (text) => ipcRenderer.invoke("paste-recovery-copy", text),
   captureSelectedText: () => ipcRenderer.invoke("capture-selected-text"),
   cancelSelectionEdit: (sessionId) => ipcRenderer.invoke("cancel-selection-edit", sessionId),
   replaceSelectedText: (sessionId, text, options) =>

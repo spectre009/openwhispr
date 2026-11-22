@@ -66,6 +66,18 @@
  * helper renders the text itself so it stays on the clipboard ("unrendered" when
  * it couldn't). A failure before PASTE_INJECTING exits non-zero.
  *
+ * --strict-target --expect-pid <pid> (OpenWhispr's explicit Retry of a paste
+ * nobody read): the keystroke may go only to the --restore-window window, still
+ * owned by process <pid> and in front. The window is checked before the
+ * transcript goes on the clipboard, after the focus restore, and again right
+ * before PASTE_INJECTING; any miss prints
+ *   STRICT_TARGET_REFUSED <missing|gone|mismatch|not-restored|not-foreground>
+ * and exits 9 before PASTE_INJECTING, never falling through to whatever is in
+ * front. With --no-send only the window and its process are checked.
+ *
+ * --detect-only also prints TARGET_PID <pid>, the captured window's process, so
+ * a later strict paste can tell the same window from a reused handle.
+ *
  * --no-send (tests): no focus restore and no SendInput, with the same output,
  * so a test process can play the target; --restore-window then only names the
  * window the markers are decided for.
@@ -75,7 +87,8 @@
  * Exit codes: 1 window class or SendInput failed, 2 no foreground window,
  * 5 another copy replaced the transcript before the keystroke, 6 the transcript
  * couldn't be read from stdin, 7 the transcript couldn't be put on the
- * clipboard, 8 bad --await-read/--session arguments.
+ * clipboard, 8 bad --await-read/--session arguments, 9 --strict-target refused
+ * the window (nothing was sent).
  *
  * Compile with: cl /O2 windows-fast-paste.c /Fe:windows-fast-paste.exe user32.lib
  * Or with MinGW: gcc -O2 windows-fast-paste.c -o windows-fast-paste.exe -luser32
@@ -707,6 +720,27 @@ static int ExitPaste(int code) {
     return code;
 }
 
+/* --strict-target: why the captured window can't take the keystroke, or NULL
+   when it can. It must exist, still belong to the process it had at capture
+   (a reused handle belongs to another), and, once restored, be in front. */
+static const char* StrictTargetProblem(HWND target, DWORD expectPid, BOOL requireForeground) {
+    if (!target || !expectPid) return "missing";
+    if (!IsWindow(target)) return "gone";
+    DWORD pid = 0;
+    GetWindowThreadProcessId(target, &pid);
+    if (pid != expectPid) return "mismatch";
+    if (requireForeground && GetForegroundWindow() != target) return "not-foreground";
+    return NULL;
+}
+
+/* Nothing was sent: the caller must not paste another way either. */
+static int RefuseStrictTarget(const char* reason) {
+    printf("STRICT_TARGET_REFUSED %s\n", reason);
+    fflush(stdout);
+    fprintf(stderr, "ERROR: The captured target window can't take the paste (%s)\n", reason);
+    return ExitPaste(9);
+}
+
 /* Waits for the first read or another copy, up to the budget from the keystroke,
    noting who holds the clipboard meanwhile (named at once: a holder may be a
    reader that exits right after). Nothing read: renders the text. */
@@ -860,6 +894,8 @@ int main(int argc, char* argv[]) {
     BOOL copyMode = FALSE;
     BOOL capabilitiesOnly = FALSE;
     BOOL noSend = FALSE;
+    BOOL strictTarget = FALSE;
+    DWORD expectPid = 0;
     HWND restoreWindow = NULL;
     const char* awaitReadArg = NULL;
     const char* session = NULL;
@@ -881,13 +917,24 @@ int main(int argc, char* argv[]) {
             session = argv[++i];
         } else if (strcmp(argv[i], "--no-send") == 0) {
             noSend = TRUE;
+        } else if (strcmp(argv[i], "--strict-target") == 0) {
+            strictTarget = TRUE;
+        } else if (strcmp(argv[i], "--expect-pid") == 0 && i + 1 < argc) {
+            expectPid = (DWORD)strtoul(argv[++i], NULL, 10);
         }
     }
 
     if (capabilitiesOnly) {
         printf("paste-v1 selection-copy-v1 target-identity-v1 focus-restore-v1 clipboard-wait-v1 "
-               "await-read-v1\n");
+               "await-read-v1 strict-target-v1\n");
         return 0;
+    }
+
+    /* A strict paste checks its window before anything touches the clipboard. */
+    BOOL strictPaste = strictTarget && !detectOnly && !copyMode;
+    if (strictPaste) {
+        const char* problem = StrictTargetProblem(restoreWindow, expectPid, FALSE);
+        if (problem) return RefuseStrictTarget(problem);
     }
 
     /* The caller left the user's own clipboard in place, so a paste without the
@@ -928,9 +975,10 @@ int main(int argc, char* argv[]) {
 
     /* Restore the captured target to the foreground before pasting. If it is
        gone or can't be restored we fall through to whatever is foreground now,
-       which is the pre-#859 behavior. The settle sleep only applies when a
-       window switch actually happened — in the common case where the target
-       never lost the foreground, the paste goes out immediately. */
+       which is the pre-#859 behavior, except for a strict paste, which stops.
+       The settle sleep only applies when a window switch actually happened — in
+       the common case where the target never lost the foreground, the paste
+       goes out immediately. */
     const char* restoreStatus = "not-requested";
     if (restoreWindow && !noSend) {
         if (!IsWindow(restoreWindow)) {
@@ -944,11 +992,20 @@ int main(int argc, char* argv[]) {
             restoreStatus = "failed";
         }
     }
+    if (strictPaste && !noSend && strcmp(restoreStatus, "gone") == 0) {
+        return RefuseStrictTarget("gone");
+    }
+    if (strictPaste && !noSend && strcmp(restoreStatus, "failed") == 0) {
+        return RefuseStrictTarget("not-restored");
+    }
 
     HWND hwnd = GetForegroundWindow();
     if (!hwnd) {
         fprintf(stderr, "ERROR: No foreground window found\n");
         return ExitPaste(2);
+    }
+    if (strictPaste && !noSend && hwnd != restoreWindow) {
+        return RefuseStrictTarget("not-foreground");
     }
 
     char className[256];
@@ -969,6 +1026,9 @@ int main(int argc, char* argv[]) {
 
     if (detectOnly) {
         printf("TARGET %p\n", (void*)hwnd);
+        DWORD targetPid = 0;
+        GetWindowThreadProcessId(hwnd, &targetPid);
+        printf("TARGET_PID %lu\n", (unsigned long)targetPid);
         printf("WINDOW_CLASS %s\n", className);
         if (gotExeName) {
             printf("EXE_NAME %s\n", exeName);
@@ -1019,6 +1079,12 @@ int main(int argc, char* argv[]) {
         /* Ctrl+V now would paste the other copy. */
         fprintf(stderr, "ERROR: Another copy replaced the transcript before the paste\n");
         return ExitPaste(5);
+    }
+    /* A strict paste looks once more, after the clipboard wait: the window may
+       have gone, or another taken the front, in the meantime. */
+    if (strictPaste) {
+        const char* problem = StrictTargetProblem(restoreWindow, expectPid, !noSend);
+        if (problem) return RefuseStrictTarget(problem);
     }
     /* From here the keystroke may go out: the caller must not paste another way. */
     if (!copyMode) {

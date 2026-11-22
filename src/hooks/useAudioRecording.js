@@ -57,6 +57,7 @@ const SELECTION_EDIT_DETAIL_KEY_BY_CODE = {
   selection_changed: "changed",
   session_expired: "expired",
   paste_failed: "pasteFailed",
+  paste_unconfirmed: "pasteUnconfirmed",
   wl_copy_missing: "wlCopyMissing",
   wl_copy_failed: "wlCopyFailed",
 };
@@ -65,6 +66,28 @@ const WAYLAND_CLIPBOARD_REASON_KEYS = {
   "wl-copy-missing": "wlCopyMissing",
   "wl-copy-failed": "wlCopyFailed",
 };
+// A paste nobody read (`paste-unconfirmed`): the card's state, as its
+// `hooks.audioRecording.pasteUnconfirmed.*` description key, and its title key.
+const UNCONFIRMED_TITLE_KEYS = {
+  unconfirmed: "title",
+  targetUnavailable: "title",
+  stillUnconfirmed: "retryTitle",
+  retryUnconfirmed: "retryTitle",
+  notSent: "notSentTitle",
+  retryTargetUnavailable: "cantRetryTitle",
+  retryExpired: "cantRetryTitle",
+};
+// What a Retry's reply (paste-retry) leaves the card saying; only a reply that
+// keeps `retryAvailable` keeps Retry on it.
+function unconfirmedStateAfterRetry(reply) {
+  if (reply?.reason === "paste-unconfirmed") {
+    return reply.retryAvailable ? "stillUnconfirmed" : "retryUnconfirmed";
+  }
+  if (reply?.reason === "paste-not-sent" && reply.retryAvailable) return "notSent";
+  if (reply?.reason === "paste-retry-expired") return "retryExpired";
+  if (reply?.reason === "paste-target-unavailable") return "retryTargetUnavailable";
+  return "retryUnconfirmed";
+}
 const DEMO_AUDIO_LEVEL_INTERVAL_MS = 80;
 const START_CUE_LOG_WAIT_MS = 2000;
 
@@ -644,6 +667,8 @@ export const useAudioRecording = (toast, options = {}) => {
       cleanupFailure = null,
       transient = false,
       offerTranscript = true,
+      copyText = "",
+      retryable = true,
     }) => {
       const errorGeneration = ++dictationErrorGenerationRef.current;
       const isCurrent = () => errorGeneration === dictationErrorGenerationRef.current;
@@ -773,14 +798,20 @@ export const useAudioRecording = (toast, options = {}) => {
           retrying = false;
         }
       };
-      const actions = [
-        {
-          label: t("common.retry"),
-          icon: "retry",
-          dismissOnClick: false,
-          onClick: retryAction ? retry : () => performStartRecording(lastStartOptionsRef.current),
-        },
-      ];
+      // `retryable: false`: nothing can be retried (a paste whose window is gone), and
+      // recording again would not bring this dictation back either.
+      const actions = retryable
+        ? [
+            {
+              label: t("common.retry"),
+              icon: "retry",
+              dismissOnClick: false,
+              onClick: retryAction
+                ? retry
+                : () => performStartRecording(lastStartOptionsRef.current),
+            },
+          ]
+        : [];
 
       actions.push(...providerErrorActions({ settingsTarget, technicalDetails }, t, isCurrent));
       // The cleanup failure's own fix, when this card's error has none.
@@ -788,6 +819,34 @@ export const useAudioRecording = (toast, options = {}) => {
         actions.push(
           ...providerErrorActions({ settingsTarget: cleanupFailure.settingsTarget }, t, isCurrent)
         );
+      }
+      // The text this dictation meant to paste, copied only when asked: queued
+      // behind any paste and clipboard restore still in flight (main), so the
+      // restore can't put the old clipboard back over it.
+      if (copyText) {
+        actions.push({
+          label: t("hooks.audioRecording.pasteUnconfirmed.copyText"),
+          icon: "copy",
+          dismissOnClick: false,
+          feedback: {
+            successLabel: t("common.copied"),
+            failureLabel: t("hooks.audioRecording.pastePermission.copyFailed"),
+          },
+          onClick: async () => {
+            if (!isCurrent()) return;
+            let copied;
+            try {
+              const api = window.electronAPI;
+              const result = api?.copyPasteRecoveryText
+                ? await api.copyPasteRecoveryText(copyText)
+                : await api?.writeClipboard?.(copyText);
+              copied = result?.success === true;
+            } catch {
+              copied = false;
+            }
+            if (isCurrent()) return copied;
+          },
+        });
       }
       if (openInHistory) actions.push(openInHistory);
 
@@ -1263,9 +1322,17 @@ export const useAudioRecording = (toast, options = {}) => {
             }
           };
 
+          // What this dictation's paste is correlated with in main's logs (never text):
+          // main finds the History row by the client id once the paste is done, so the
+          // paste never waits for the row to be saved.
+          const pasteCorrelation = {
+            clientTranscriptionId: result.clientTranscriptionId ?? null,
+            runId: result.trace?.runId ?? null,
+          };
           const pasteOptions = {
             restoreClipboard: !keepTranscriptionInClipboard,
             allowClipboardFallback: isAccessibilitySkipped(),
+            correlation: pasteCorrelation,
           };
 
           const whilePasting = async (attempt) => {
@@ -1381,8 +1448,74 @@ export const useAudioRecording = (toast, options = {}) => {
                 },
                 generation
               );
+            } else if (pasteOutcome.reason === "paste-unconfirmed") {
+              reportUnconfirmedPaste(pasteOutcome, generation);
             }
             return pasteOutcome.pasted;
+          };
+
+          // A paste whose keystroke went out but which the target never read (Windows
+          // await-read): it may or may not have landed, so nothing pastes again by
+          // itself and nothing is copied by itself. The card stays until dismissed or
+          // the next dictation, with Retry (main's token: this text into this
+          // dictation's window only, never recording again), Copy text (the final
+          // text, when asked) and Open in History. A card for an older dictation never
+          // covers a newer one. A Retry that fails updates the card to say so.
+          const reportUnconfirmedPaste = (outcome, generation) => {
+            if (generation !== dictationErrorGenerationRef.current || !isCurrentDictation()) {
+              logger.info(
+                "An unconfirmed paste stays off the pill behind a newer dictation",
+                { pasteAttemptId: outcome.pasteAttemptId ?? null },
+                "clipboard"
+              );
+              heldBehindNewerDictation = true;
+              return;
+            }
+            window.electronAPI?.hideDictationPreview?.();
+            pasteCardShown = true;
+            showUnconfirmedPasteCard({
+              token: outcome.recoveryToken ?? null,
+              state: outcome.recoveryToken ? "unconfirmed" : "targetUnavailable",
+            });
+          };
+
+          const showUnconfirmedPasteCard = ({ token, state }) => {
+            const retryable = !!token;
+            // Retry delivers the kept text again; it never records again.
+            const retryDelivery = async () => {
+              const generationAtClick = dictationErrorGenerationRef.current;
+              const stillShown = () =>
+                generationAtClick === dictationErrorGenerationRef.current &&
+                isCurrentDictation() &&
+                !startLockRef.current;
+              let reply;
+              countDelivery(deliveriesInFlightRef, 1);
+              try {
+                reply = await window.electronAPI?.retryPaste?.(token);
+              } catch (error) {
+                logger.warn("Paste retry failed", { error: error?.message }, "clipboard");
+                reply = null;
+              } finally {
+                countDelivery(deliveriesInFlightRef, -1);
+              }
+              if (reply?.pasted === true) return true;
+              if (reply?.reason === "paste-retry-busy" || !stillShown()) return false;
+              showUnconfirmedPasteCard({
+                token: reply?.retryAvailable ? token : null,
+                state: unconfirmedStateAfterRetry(reply),
+              });
+              return false;
+            };
+            showDictationError({
+              title: t(`hooks.audioRecording.pasteUnconfirmed.${UNCONFIRMED_TITLE_KEYS[state]}`),
+              description: t(`hooks.audioRecording.pasteUnconfirmed.${state}`),
+              code: "PASTE_UNCONFIRMED",
+              onRetry: retryable ? retryDelivery : undefined,
+              retryable,
+              copyText: result.text,
+              offerTranscript: false,
+              ...dictationCard,
+            });
           };
 
           // Whether this dictation's text reached the cursor (the cleanup card's wording).
@@ -1434,10 +1567,16 @@ export const useAudioRecording = (toast, options = {}) => {
                 const detailKey =
                   SELECTION_EDIT_DETAIL_KEY_BY_CODE[replacement?.code] || "unavailable";
                 pasteCardShown = true;
+                // A replacement nobody read may have landed: never offered again (nor
+                // a new recording in its place), only its exact text to copy.
+                const unconfirmed = replacement?.code === "paste_unconfirmed";
                 showDictationError({
                   title: t("hooks.audioRecording.selectionEditing.notAppliedTitle"),
                   description: t(`hooks.audioRecording.selectionEditing.${detailKey}`),
                   transcript: result.rawText ?? result.text,
+                  ...(unconfirmed
+                    ? { retryable: false, copyText: result.text, offerTranscript: false }
+                    : {}),
                   ...dictationCard,
                 });
               }

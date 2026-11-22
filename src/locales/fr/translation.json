@@ -911,6 +911,22 @@
       "dictionaryFixesHint_one": "{{count}} mot du dictionnaire corrigé après la reconnaissance",
       "dictionaryFixesHint_other": "{{count}} mots du dictionnaire corrigés après la reconnaissance"
     },
+    "reference": {
+      "copy": "Copier la référence {{reference}}",
+      "copied": "{{reference}} copiée",
+      "copyFailed": "Impossible de copier {{reference}}",
+      "copyFailedShort": "Échec de la copie",
+      "local": "Propre à l'historique de cet ordinateur.",
+      "diagnostic": "ID de diagnostic : {{clientId}}"
+    },
+    "actions": {
+      "menuLabel": "Actions pour {{reference}}",
+      "copyId": "Copier l'ID",
+      "markBad": "Marquer comme mauvaise…",
+      "removeGood": "Retirer la bonne note",
+      "editReview": "Modifier l'avis…",
+      "gone": "Cette dictée n'est plus dans l'historique."
+    },
     "marks": {
       "changed": "{{step}} : texte modifié",
       "same": "{{step}} : aucun changement",
@@ -1515,6 +1531,7 @@
         "changed": "Le texte sélectionné ou l’application cible a changé pendant le traitement. Rien n’a été remplacé.",
         "expired": "La modification a expiré. Sélectionnez de nouveau le texte et réessayez.",
         "pasteFailed": "OpenWhispr a généré la modification, mais n’a pas pu remplacer le texte sélectionné.",
+        "pasteUnconfirmed": "L'application n'a pas lu la modification, la sélection n'a donc peut-être pas été remplacée. Copiez plutôt la modification.",
         "modifiersHeld": "OpenWhispr a généré la modification, mais une touche de modification (comme Ctrl ou Maj) était encore enfoncée, elle n'a donc pas été appliquée. La modification est dans le presse-papiers.",
         "modifiersHeldClipboardFailed": "OpenWhispr a généré la modification, mais une touche de modification (comme Ctrl ou Maj) était encore enfoncée, elle n'a donc pas été appliquée, et elle n'a pas pu être copiée dans le presse-papiers non plus.",
         "unavailable": "OpenWhispr n’a pas pu lire la sélection en toute sécurité. Vérifiez les autorisations d’accessibilité ou d’automatisation.",
@@ -1540,6 +1557,20 @@
       },
       "pasteFailed": {
         "title": "Collage automatique impossible"
+      },
+      "pasteUnconfirmed": {
+        "title": "Collage non confirmé",
+        "retryTitle": "Nouvelle tentative non confirmée",
+        "notSentTitle": "La nouvelle tentative n'a rien collé",
+        "cantRetryTitle": "Impossible de réessayer ce collage",
+        "unconfirmed": "L'application n'a pas lu votre texte, il n'a donc peut-être pas été collé. Vérifiez d'abord : Réessayer le colle uniquement dans la même fenêtre et pourrait le coller deux fois.",
+        "targetUnavailable": "L'application n'a pas lu votre texte, il n'a donc peut-être pas été collé. Impossible de coller à nouveau dans sa fenêtre. Copiez plutôt le texte.",
+        "stillUnconfirmed": "L'application n'a toujours pas lu votre texte. Vérifiez avant de réessayer : s'il est bien arrivé, Réessayer le collerait deux fois.",
+        "retryUnconfirmed": "La nouvelle tentative l'a peut-être collé, mais l'application ne l'a pas confirmé. Copiez plutôt le texte.",
+        "notSent": "Rien n'a été collé. Réessayez ou copiez le texte.",
+        "retryTargetUnavailable": "La fenêtre à laquelle cette dictée était destinée a disparu ou a changé : Réessayer ne collera nulle part ailleurs. Copiez plutôt le texte.",
+        "retryExpired": "Ce collage ne peut plus être réessayé. Copiez plutôt le texte.",
+        "copyText": "Copier le texte"
       },
       "interruptedRecordingRecovered": "Récupérée après la fermeture d'OpenWhispr avant la fin de cette dictée.",
       "styleFallback": {

@@ -20,6 +20,8 @@ export function getRecordingErrorTitle(error: RecordingError, t: TFunction): str
     return t("hooks.audioRecording.pastePermission.title");
   }
   if (error.code === "PASTE_FAILED") return t("hooks.audioRecording.pasteFailed.title");
+  // The keystroke went out but the app never read the text (Windows): maybe pasted.
+  if (error.code === "PASTE_UNCONFIRMED") return t("hooks.audioRecording.pasteUnconfirmed.title");
   if (error.selectionEditFatal) {
     return t("hooks.audioRecording.selectionEditing.notAppliedTitle");
   }
@@ -53,6 +55,9 @@ export function getRecordingErrorDescription(error: RecordingError, t: TFunction
     return t("hooks.audioRecording.pastePermission.description");
   }
   if (error.messageKey) return describeProviderError(error, t).description;
+  if (error.code === "PASTE_UNCONFIRMED" && !error.description) {
+    return t("hooks.audioRecording.pasteUnconfirmed.unconfirmed");
+  }
   return error.description ?? "";
 }
 

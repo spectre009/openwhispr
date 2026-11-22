@@ -911,6 +911,22 @@
       "dictionaryFixesHint_one": "{{count}} dictionary word fixed after speech",
       "dictionaryFixesHint_other": "{{count}} dictionary words fixed after speech"
     },
+    "reference": {
+      "copy": "Copy reference {{reference}}",
+      "copied": "Copied {{reference}}",
+      "copyFailed": "Couldn't copy {{reference}}",
+      "copyFailedShort": "Copy failed",
+      "local": "Local to this computer's History.",
+      "diagnostic": "Diagnostic ID: {{clientId}}"
+    },
+    "actions": {
+      "menuLabel": "Actions for {{reference}}",
+      "copyId": "Copy ID",
+      "markBad": "Mark as bad…",
+      "removeGood": "Remove good rating",
+      "editReview": "Edit review…",
+      "gone": "This dictation is no longer in History."
+    },
     "marks": {
       "changed": "{{step}} changed the text",
       "same": "{{step}} made no change",
@@ -1515,6 +1531,7 @@
         "changed": "The selected text or target app changed while OpenWhispr was processing. Nothing was replaced.",
         "expired": "The selection edit took too long and expired. Select the text and try again.",
         "pasteFailed": "OpenWhispr generated the edit but could not replace the selected text.",
+        "pasteUnconfirmed": "The app didn't read the edit, so the selection may not have been replaced. Copy the edit instead.",
         "modifiersHeld": "OpenWhispr generated the edit, but a modifier key (like Ctrl or Shift) was still held down, so it was not applied. The edit is on the clipboard.",
         "modifiersHeldClipboardFailed": "OpenWhispr generated the edit, but a modifier key (like Ctrl or Shift) was still held down, so it was not applied, and it could not be copied to the clipboard either.",
         "unavailable": "OpenWhispr could not safely read the selected text. Check accessibility or input automation permissions and try again.",
@@ -1540,6 +1557,20 @@
       },
       "pasteFailed": {
         "title": "Couldn't paste automatically"
+      },
+      "pasteUnconfirmed": {
+        "title": "Paste not confirmed",
+        "retryTitle": "Retry not confirmed",
+        "notSentTitle": "Retry didn't paste",
+        "cantRetryTitle": "Can't retry this paste",
+        "unconfirmed": "The app didn't read your text, so it may not have been pasted. Check first: Retry pastes it into the same window only, and could paste it twice.",
+        "targetUnavailable": "The app didn't read your text, so it may not have been pasted. Its window can't be pasted into again. Copy the text instead.",
+        "stillUnconfirmed": "The app still didn't read your text. Check before trying again: if it did arrive, Retry would paste it twice.",
+        "retryUnconfirmed": "Retry may have pasted, but the app didn't confirm it. Copy the text instead.",
+        "notSent": "Nothing was pasted. Try again, or copy the text.",
+        "retryTargetUnavailable": "The window this dictation was for is gone or has changed, so Retry won't paste anywhere else. Copy the text instead.",
+        "retryExpired": "This paste can no longer be retried. Copy the text instead.",
+        "copyText": "Copy text"
       },
       "interruptedRecordingRecovered": "Recovered after OpenWhispr closed before this dictation finished.",
       "styleFallback": {

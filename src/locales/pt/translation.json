@@ -890,6 +890,22 @@
       "dictionaryFixesHint_one": "{{count}} palavra do dicionário corrigida após o reconhecimento",
       "dictionaryFixesHint_other": "{{count}} palavras do dicionário corrigidas após o reconhecimento"
     },
+    "reference": {
+      "copy": "Copiar referência {{reference}}",
+      "copied": "{{reference}} copiado",
+      "copyFailed": "Não foi possível copiar {{reference}}",
+      "copyFailedShort": "Falha ao copiar",
+      "local": "Válido apenas no histórico deste computador.",
+      "diagnostic": "ID de diagnóstico: {{clientId}}"
+    },
+    "actions": {
+      "menuLabel": "Ações de {{reference}}",
+      "copyId": "Copiar ID",
+      "markBad": "Marcar como ruim…",
+      "removeGood": "Remover avaliação boa",
+      "editReview": "Editar avaliação…",
+      "gone": "Este ditado não está mais no histórico."
+    },
     "marks": {
       "changed": "{{step}}: texto alterado",
       "same": "{{step}}: sem alteração",
@@ -1494,6 +1510,7 @@
         "changed": "O texto selecionado ou o aplicativo de destino mudou durante o processamento. Nada foi substituído.",
         "expired": "A edição expirou. Selecione o texto novamente e tente de novo.",
         "pasteFailed": "O OpenWhispr gerou a edição, mas não conseguiu substituir o texto selecionado.",
+        "pasteUnconfirmed": "O app não leu a edição, então talvez a seleção não tenha sido substituída. Copie a edição em vez disso.",
         "modifiersHeld": "O OpenWhispr gerou a edição, mas uma tecla modificadora (como Ctrl ou Shift) ainda estava pressionada, por isso ela não foi aplicada. A edição está na área de transferência.",
         "modifiersHeldClipboardFailed": "O OpenWhispr gerou a edição, mas uma tecla modificadora (como Ctrl ou Shift) ainda estava pressionada, por isso ela não foi aplicada e também não foi possível copiá-la para a área de transferência.",
         "unavailable": "O OpenWhispr não conseguiu ler o texto selecionado com segurança. Verifique as permissões de acessibilidade ou automação.",
@@ -1519,6 +1536,20 @@
       },
       "pasteFailed": {
         "title": "Não foi possível colar automaticamente"
+      },
+      "pasteUnconfirmed": {
+        "title": "Colagem não confirmada",
+        "retryTitle": "Nova tentativa não confirmada",
+        "notSentTitle": "A nova tentativa não colou nada",
+        "cantRetryTitle": "Não é possível tentar colar novamente",
+        "unconfirmed": "O app não leu seu texto, então talvez ele não tenha sido colado. Verifique primeiro: Tentar novamente cola apenas na mesma janela e pode colar duas vezes.",
+        "targetUnavailable": "O app não leu seu texto, então talvez ele não tenha sido colado. Não é possível colar na janela dele novamente. Copie o texto em vez disso.",
+        "stillUnconfirmed": "O app ainda não leu seu texto. Verifique antes de tentar de novo: se ele chegou, Tentar novamente o colaria duas vezes.",
+        "retryUnconfirmed": "A nova tentativa pode ter colado, mas o app não confirmou. Copie o texto em vez disso.",
+        "notSent": "Nada foi colado. Tente novamente ou copie o texto.",
+        "retryTargetUnavailable": "A janela a que este ditado se destinava foi fechada ou mudou, então Tentar novamente não vai colar em nenhum outro lugar. Copie o texto em vez disso.",
+        "retryExpired": "Não é mais possível tentar colar novamente. Copie o texto em vez disso.",
+        "copyText": "Copiar texto"
       },
       "interruptedRecordingRecovered": "Recuperado após o OpenWhispr fechar antes de terminar este ditado.",
       "styleFallback": {

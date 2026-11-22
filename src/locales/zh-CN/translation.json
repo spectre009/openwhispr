@@ -911,6 +911,22 @@
       "dictionaryFixesHint_one": "有 {{count}} 个词典词在识别后被修正",
       "dictionaryFixesHint_other": "有 {{count}} 个词典词在识别后被修正"
     },
+    "reference": {
+      "copy": "复制引用 {{reference}}",
+      "copied": "已复制 {{reference}}",
+      "copyFailed": "无法复制 {{reference}}",
+      "copyFailedShort": "复制失败",
+      "local": "仅适用于此电脑的历史记录。",
+      "diagnostic": "诊断 ID：{{clientId}}"
+    },
+    "actions": {
+      "menuLabel": "{{reference}} 的操作",
+      "copyId": "复制 ID",
+      "markBad": "标记为差…",
+      "removeGood": "取消好评",
+      "editReview": "编辑评价…",
+      "gone": "此听写已不在历史记录中。"
+    },
     "marks": {
       "changed": "{{step}}：修改了文本",
       "same": "{{step}}：无变化",
@@ -1515,6 +1531,7 @@
         "changed": "处理期间，选中的文本或目标应用已发生变化。未替换任何内容。",
         "expired": "选中文本编辑已过期。请重新选择文本后再试。",
         "pasteFailed": "OpenWhispr 已生成编辑结果，但无法替换选中的文本。",
+        "pasteUnconfirmed": "应用未读取编辑内容，因此所选内容可能未被替换。请改为复制编辑内容。",
         "modifiersHeld": "OpenWhispr 已生成编辑结果，但修饰键（如 Ctrl 或 Shift）仍处于按下状态，因此未应用。编辑结果已复制到剪贴板。",
         "modifiersHeldClipboardFailed": "OpenWhispr 已生成编辑结果，但修饰键（如 Ctrl 或 Shift）仍处于按下状态，因此未应用，也无法复制到剪贴板。",
         "unavailable": "OpenWhispr 无法安全读取选中的文本。请检查辅助功能或输入自动化权限。",
@@ -1540,6 +1557,20 @@
       },
       "pasteFailed": {
         "title": "无法自动粘贴"
+      },
+      "pasteUnconfirmed": {
+        "title": "未确认粘贴",
+        "retryTitle": "未确认重试",
+        "notSentTitle": "重试未粘贴",
+        "cantRetryTitle": "无法重试此次粘贴",
+        "unconfirmed": "应用未读取你的文本，因此可能未粘贴。请先检查：重试只会粘贴到同一窗口，并且可能重复粘贴。",
+        "targetUnavailable": "应用未读取你的文本，因此可能未粘贴。无法再次粘贴到其窗口。请改为复制文本。",
+        "stillUnconfirmed": "应用仍未读取你的文本。再次尝试前请先检查：如果文本已到达，重试会重复粘贴。",
+        "retryUnconfirmed": "重试可能已粘贴，但应用未确认。请改为复制文本。",
+        "notSent": "未粘贴任何内容。请重试，或复制文本。",
+        "retryTargetUnavailable": "此次听写对应的窗口已关闭或已更改，因此重试不会粘贴到其他位置。请改为复制文本。",
+        "retryExpired": "此次粘贴已无法重试。请改为复制文本。",
+        "copyText": "复制文本"
       },
       "interruptedRecordingRecovered": "OpenWhispr 在本次听写完成前关闭，已恢复此录音。",
       "styleFallback": {
