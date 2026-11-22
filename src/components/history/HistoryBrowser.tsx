@@ -350,8 +350,7 @@ export default function HistoryBrowser({
       reference.kind === "local"
         ? rows.find((row) => row.id === reference.id)
         : rows.find(
-            (row) =>
-              row.clientTranscriptionId?.toLowerCase() === reference.id.toLowerCase()
+            (row) => row.clientTranscriptionId?.toLowerCase() === reference.id.toLowerCase()
           );
     if (!match) return;
     referenceOpened.current = key;

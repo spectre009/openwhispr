@@ -128,18 +128,23 @@ function parseWindowsPasteLine(rawLine) {
 }
 
 // An await-read paste's terminal verdict, once the helper is done (`deliveryComplete`).
-// Only a read is delivered, and a read proves a process obtained the text, not that the
-// target inserted it. After PASTE_INJECTING anything else is unconfirmed: nothing read
-// in the budget, another copy first, no verdict, or a helper that stopped before it
-// said the keystroke went out.
+// A read by the target (or a child such as WebView2) is delivered. Zed opens
+// the clipboard without a window, so its legitimate read is `unknown`; keep
+// that one as delivered. A read classified as `self` or `other` is a
+// clipboard service, monitor or OpenWhispr itself, and does not prove the
+// target saw anything. Even a delivered read only proves that a process
+// obtained the text, not that insertion succeeded. After PASTE_INJECTING all
+// remaining outcomes are unconfirmed.
 function windowsDeliveryOutcome(report) {
   const verdict = report.verdict?.verdict;
   if (verdict === "read") {
+    const relation = report.verdict.readerIs;
+    const confirmedReader = relation === "target" || relation === "child" || relation === "unknown";
     return {
-      delivered: true,
-      outcome: "read",
+      delivered: confirmedReader,
+      outcome: confirmedReader ? "read" : `read-${relation || "unknown"}`,
       readMs: report.verdict.readMs,
-      readerIs: report.verdict.readerIs,
+      readerIs: relation,
     };
   }
   if (!report.posted) return { delivered: false, outcome: "helper-failed" };

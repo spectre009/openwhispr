@@ -22,7 +22,14 @@ test("only a read is pasted on the await-read path; every other verdict is uncon
     ),
     { pasted: true, outcome: "read", readMs: 12, readerIs: "target" }
   );
-  for (const outcome of ["not-read", "replaced", "no-verdict", "helper-failed"]) {
+  for (const outcome of [
+    "read-other",
+    "read-self",
+    "not-read",
+    "replaced",
+    "no-verdict",
+    "helper-failed",
+  ]) {
     assert.deepEqual(await settle(Promise.resolve({ delivered: false, outcome })), {
       pasted: false,
       reason: "paste-unconfirmed",

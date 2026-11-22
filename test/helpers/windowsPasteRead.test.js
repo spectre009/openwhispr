@@ -1125,6 +1125,24 @@ for (const [label, lines, code, expected] of [
     { delivered: true, outcome: "read", readMs: 120, readerIs: "target" },
   ],
   [
+    "a windowless Zed-style read",
+    [...SENT, "PASTE_READ 0 reader=? is=unknown holders=-", OK_LINE],
+    0,
+    { delivered: true, outcome: "read", readMs: 0, readerIs: "unknown" },
+  ],
+  [
+    "a clipboard service read",
+    [...SENT, "PASTE_READ 0 reader=svchost.exe is=other holders=-", OK_LINE],
+    0,
+    { delivered: false, outcome: "read-other", readMs: 0, readerIs: "other" },
+  ],
+  [
+    "an OpenWhispr read",
+    [...SENT, "PASTE_READ 0 reader=OpenWhispr.exe is=self holders=-", OK_LINE],
+    0,
+    { delivered: false, outcome: "read-self", readMs: 0, readerIs: "self" },
+  ],
+  [
     "nothing read",
     [...SENT, "PASTE_NOT_READ holders=-", OK_LINE],
     0,
