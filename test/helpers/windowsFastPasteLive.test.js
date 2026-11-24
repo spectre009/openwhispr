@@ -300,7 +300,17 @@ test(
       await paste.printed(/^PASTE_POSTED /m);
       assert.equal(await readText("read-null"), TRANSCRIPT);
       const { output } = await paste.exited;
-      assert.match(output, /^PASTE_READ \d+ reader=\? is=unknown holders=/m);
+      const read = /^PASTE_READ \d+ reader=(\S+) is=(\w+) holders=/m.exec(output);
+      assert.ok(read, output);
+      if (read[1] === "?") {
+        assert.equal(read[2], "unknown");
+      } else {
+        // Windows clipboard services can materialize a promise before the
+        // windowless probe. The probe still gets the exact text, but the
+        // helper can only identify the service's earlier first read.
+        assert.equal(read[2], "other");
+        t.diagnostic(`another clipboard reader preempted the windowless probe: ${read[1]}`);
+      }
     });
 
     await t.test("a listener holding the clipboard delays the paste and is named", async () => {
@@ -376,4 +386,11 @@ test("the helper leaves the markers off for remote-desktop and VM clients", () =
     /_stricmp\(exeName, REMOTE_CLIENT_EXES\[i\]\)/,
     "compared case-insensitively"
   );
+});
+
+test("only the verified Remote Desktop reader is classified as clipboard transport", () => {
+  const source = fs.readFileSync(path.join(ROOT, "resources", "windows-fast-paste.c"), "utf8");
+  assert.match(source, /IsClipboardTransportExe/);
+  assert.match(source, /_stricmp\(exeName, "msrdc\.exe"\) == 0/);
+  assert.match(source, /if \(IsClipboardTransportExe\(readerExe\)\) return "transport"/);
 });

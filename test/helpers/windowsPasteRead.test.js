@@ -1131,6 +1131,12 @@ for (const [label, lines, code, expected] of [
     { delivered: true, outcome: "read", readMs: 0, readerIs: "unknown" },
   ],
   [
+    "a Remote Desktop transport read",
+    [...SENT, "PASTE_READ 0 reader=msrdc.exe is=transport holders=-", OK_LINE],
+    0,
+    { delivered: true, outcome: "read", readMs: 0, readerIs: "transport" },
+  ],
+  [
     "a clipboard service read",
     [...SENT, "PASTE_READ 0 reader=svchost.exe is=other holders=-", OK_LINE],
     0,

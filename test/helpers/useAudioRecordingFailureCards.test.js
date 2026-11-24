@@ -103,7 +103,11 @@ async function mount(t, extraOptions = {}) {
         if (this.pasteFailure) { report(this.pasteFailure); return { pasted: false }; }
         return { pasted: true };
       }
-      async saveTranscription(text, rawText, options) { options?.onRowSaved?.(this.savedRowId); return true; }
+      async saveTranscription(text, rawText, options) {
+        options?.onIdentity?.({ clientTranscriptionId: options.clientTranscriptionId ?? "generated-client-id" });
+        options?.onRowSaved?.(this.savedRowId);
+        return true;
+      }
       cleanup() {}
     }`,
     },

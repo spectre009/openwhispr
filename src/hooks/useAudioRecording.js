@@ -1228,6 +1228,7 @@ export const useAudioRecording = (toast, options = {}) => {
           const rowId = new Promise((resolve) => {
             resolveRowId = resolve;
           });
+          let pasteCorrelation = { runId: result.trace?.runId ?? null };
           const persistencePromise = audioManagerRef.current
             .saveTranscription(result.text, result.rawText ?? result.text, {
               clientTranscriptionId: result.clientTranscriptionId,
@@ -1245,6 +1246,9 @@ export const useAudioRecording = (toast, options = {}) => {
               ...(Number.isInteger(result.replacesTranscriptionId)
                 ? { replacesTranscriptionId: result.replacesTranscriptionId }
                 : {}),
+              onIdentity: (identity) => {
+                pasteCorrelation = { ...pasteCorrelation, ...identity };
+              },
               onRowSaved: (id) => resolveRowId(Number.isInteger(id) ? id : null),
             })
             .then(
@@ -1325,10 +1329,6 @@ export const useAudioRecording = (toast, options = {}) => {
           // What this dictation's paste is correlated with in main's logs (never text):
           // main finds the History row by the client id once the paste is done, so the
           // paste never waits for the row to be saved.
-          const pasteCorrelation = {
-            clientTranscriptionId: result.clientTranscriptionId ?? null,
-            runId: result.trace?.runId ?? null,
-          };
           const pasteOptions = {
             restoreClipboard: !keepTranscriptionInClipboard,
             allowClipboardFallback: isAccessibilitySkipped(),

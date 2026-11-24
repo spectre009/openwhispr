@@ -5853,7 +5853,14 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
   async saveTranscription(
     text,
     rawText = null,
-    { clientTranscriptionId, analyticsOccurredAt, trace, replacesTranscriptionId, onRowSaved } = {}
+    {
+      clientTranscriptionId,
+      analyticsOccurredAt,
+      trace,
+      replacesTranscriptionId,
+      onIdentity,
+      onRowSaved,
+    } = {}
   ) {
     let savedId = null;
     try {
@@ -5862,6 +5869,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
         analyticsOccurredAt,
         trace,
         replacesTranscriptionId,
+        onIdentity,
         onRowId: (id) => {
           savedId = Number.isInteger(id) ? id : null;
         },
@@ -5878,7 +5886,14 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
   async _saveTranscriptionRow(
     text,
     rawText,
-    { clientTranscriptionId, analyticsOccurredAt, trace, replacesTranscriptionId, onRowId }
+    {
+      clientTranscriptionId,
+      analyticsOccurredAt,
+      trace,
+      replacesTranscriptionId,
+      onIdentity,
+      onRowId,
+    }
   ) {
     const { dataRetentionEnabled, audioRetentionDays } = getEffectiveRetentionPreferences();
     if (!dataRetentionEnabled) {
@@ -5892,6 +5907,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
     // already has the recording. A Cloud result names its own cloud row, so
     // it is saved as a new one.
     if (Number.isInteger(replacesTranscriptionId) && !clientTranscriptionId) {
+      onIdentity?.({ historyId: replacesTranscriptionId });
       const completed = await this._completeResentDictation(
         replacesTranscriptionId,
         text,
@@ -5905,6 +5921,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
     }
 
     const eventId = clientTranscriptionId || crypto.randomUUID();
+    onIdentity?.({ clientTranscriptionId: eventId });
     const occurredAt = analyticsOccurredAt ? new Date(analyticsOccurredAt) : new Date();
     const metadata = this.lastAudioMetadata || {};
     try {

@@ -139,9 +139,11 @@ async function mountCompletionHarness(
   };
   globalThis.__clipboardPersistenceLogs = [];
   globalThis.__saveClipboardPersistenceTranscription = async (...args) => {
-    const [text, rawText, { onRowSaved, ...options } = {}] = args;
+    const [text, rawText, { onIdentity, onRowSaved, ...options } = {}] = args;
     // Every save names its row back, for the dictation's Open in History.
     assert.equal(typeof onRowSaved, "function");
+    assert.equal(typeof onIdentity, "function");
+    onIdentity({ clientTranscriptionId: options.clientTranscriptionId ?? "generated-client-id" });
     saves.push([text, rawText, options]);
     return saveTranscription(...args);
   };

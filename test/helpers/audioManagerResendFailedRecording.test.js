@@ -192,6 +192,33 @@ test("a timeout reaches the card and the keep-audio save, never as a cancel", as
   assert.equal(h.calls.requests[0].audioSeconds, 4.6);
 });
 
+test("paste identity is published without waiting for analytics, preserving row resend semantics", async (t) => {
+  const h = await setup(t);
+  const analytics = deferred();
+  h.api.recordAnalyticsEvent = () => analytics.promise;
+  let identity = null;
+
+  const saving = h.manager.saveTranscription("hello", "hello", {
+    onIdentity: (next) => {
+      identity = next;
+    },
+  });
+  assert.match(identity?.clientTranscriptionId, /^[0-9a-f-]{36}$/);
+  assert.equal(h.calls.saves.length, 0, "the paste can correlate before persistence waits");
+
+  analytics.resolve({ success: true });
+  await saving;
+  assert.equal(h.calls.saves[0].options.clientTranscriptionId, identity.clientTranscriptionId);
+
+  const retryIdentity = [];
+  await h.manager.saveTranscription("hello again", "hello again", {
+    replacesTranscriptionId: 41,
+    onIdentity: (next) => retryIdentity.push(next),
+  });
+  assert.deepEqual(retryIdentity, [{ historyId: 41 }]);
+  assert.equal(h.calls.saves.length, 1, "the retry still completes the existing row");
+});
+
 test("Retry re-sends the recording and its success completes the failed row", async (t) => {
   const h = await setup(t, { replies: [timeoutReply(), answerReply("hello again")] });
   await failOnce(h);

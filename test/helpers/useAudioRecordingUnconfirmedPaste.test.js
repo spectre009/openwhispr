@@ -93,7 +93,13 @@ async function mount(t) {
         if (this.pasteGate) await this.pasteGate;
         return this.outcome;
       }
-      async saveTranscription(text, rawText, options) { options?.onRowSaved?.(this.savedRowId); return true; }
+      async saveTranscription(text, rawText, options) {
+        options?.onIdentity?.({
+          clientTranscriptionId: options.clientTranscriptionId ?? "generated-client-id",
+        });
+        options?.onRowSaved?.(this.savedRowId);
+        return true;
+      }
       cleanup() {}
     }`,
     },

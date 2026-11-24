@@ -52,7 +52,7 @@
  *   CLIPBOARD_WAIT ...
  *   PASTE_INJECTING                      right before the first SendInput
  *   PASTE_POSTED <class> <keys>          the keystroke went out
- *   PASTE_READ <ms> reader=<exe|?> is=<target|self|child|other|unknown> holders=<...>
+ *   PASTE_READ <ms> reader=<exe|?> is=<target|self|child|transport|other|unknown> holders=<...>
  *   or PASTE_NOT_READ [unrendered] holders=<...>   nothing read within <ms>
  *   or PASTE_REPLACED holders=<...>      another copy took the clipboard first
  *   PASTE_OK <class> <keys>
@@ -60,7 +60,8 @@
  * window that had the clipboard open, so a process that opened it without one
  * (Zed) reads as "?"/unknown; "is" relates it to the window that got the
  * keystroke (its process, a child process such as WebView2's), to OpenWhispr's
- * own process tree (self), or to neither. Only the first read is seen: once the
+ * own process tree (self), to a clipboard-redirection transport (msrdc), or to
+ * neither. Only the first read is seen: once the
  * text is rendered, later readers get it from the clipboard. holders= lists the
  * windows seen holding the clipboard while waiting. Nothing read in time: the
  * helper renders the text itself so it stays on the clipboard ("unrendered" when
@@ -166,6 +167,14 @@ static BOOL IsRemoteClientExe(const char* exeName) {
         }
     }
     return FALSE;
+}
+
+/* The Remote Desktop client also reads the local clipboard for redirection
+   before a local target reads it. This is observed clipboard transport, not a
+   claim that the target inserted the text. Keep this list narrower than the
+   remote-client target list above: only the reader verified in production. */
+static BOOL IsClipboardTransportExe(const char* exeName) {
+    return _stricmp(exeName, "msrdc.exe") == 0;
 }
 
 static BOOL GetExeName(HWND hwnd, char* exeName, DWORD exeNameSize) {
@@ -849,12 +858,19 @@ static DWORD ParentFromHandle(HANDLE process) {
 /* The reader as seen from the paste: the window that got the keystroke, a
    process under it (WebView2 under Teams), OpenWhispr's own tree (the helper's
    parent and what runs under it), or something else. */
-static const char* ReaderRelation(const ProcessList* list, DWORD reader, DWORD readerParent, DWORD target) {
+static const char* ReaderRelation(
+    const ProcessList* list,
+    DWORD reader,
+    DWORD readerParent,
+    DWORD target,
+    const char* readerExe
+) {
     if (!reader) return "unknown";
     if (target && reader == target) return "target";
     DWORD self = ParentOf(list, GetCurrentProcessId());
     if (self && (reader == self || HasAncestor(list, reader, readerParent, self))) return "self";
     if (target && HasAncestor(list, reader, readerParent, target)) return "child";
+    if (IsClipboardTransportExe(readerExe)) return "transport";
     return "other";
 }
 
@@ -872,7 +888,9 @@ static void PrintVerdict(double postedAt, DWORD targetPid, HolderSet* holders) {
         DWORD readerParent = ParentFromHandle(g_owner.readerProcess);
         if (!readerParent) readerParent = ParentOf(&processes, g_owner.readerPid);
         printf("PASTE_READ %lu reader=%s is=%s ", (unsigned long)(readMs + 0.5), reader,
-               ReaderRelation(&processes, g_owner.readerPid, readerParent, targetPid));
+               ReaderRelation(
+                   &processes, g_owner.readerPid, readerParent, targetPid, reader
+               ));
         free(processes.rows);
     } else if (g_owner.replaced) {
         printf("PASTE_REPLACED ");
