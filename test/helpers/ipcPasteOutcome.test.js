@@ -585,35 +585,42 @@ test("Retry is refused to another window, another account, or a token a newer pa
   assert.deepEqual(retries, []);
 });
 
-test("a Retry still unread stays available; one whose window is gone is used up", async (t) => {
+test("a Retry that remains unconfirmed consumes its token", async (t) => {
   const token = await unconfirmedToken(t);
-  const outcomes = [
-    windowsPaste({ delivered: false, outcome: "not-read" }),
-    {
-      pasted: false,
-      reason: "paste-target-unavailable",
-      detail: "gone",
-      restoreComplete: Promise.resolve(),
-    },
-  ];
+  const outcomes = [windowsPaste({ delivered: false, outcome: "not-read" })];
   target.clipboardManager = { retryPasteStrict: async () => outcomes.shift() };
 
   assert.deepEqual(await handlers.get("paste-retry")({ sender: { id: 7 } }, token), {
     success: true,
     pasted: false,
     reason: "paste-unconfirmed",
-    retryAvailable: true,
-  });
-  assert.deepEqual(await handlers.get("paste-retry")({ sender: { id: 7 } }, token), {
-    success: true,
-    pasted: false,
-    reason: "paste-target-unavailable",
     retryAvailable: false,
   });
   assert.equal(
     (await handlers.get("paste-retry")({ sender: { id: 7 } }, token)).reason,
     "paste-retry-expired"
   );
+});
+
+test("a Retry proven not-sent remains available once, until a later send resolves", async (t) => {
+  const token = await unconfirmedToken(t);
+  const outcomes = [
+    { pasted: false, reason: "paste-not-sent", restoreComplete: Promise.resolve() },
+    windowsPaste({ delivered: true, outcome: "read", readMs: 10 }),
+  ];
+  target.clipboardManager = { retryPasteStrict: async () => outcomes.shift() };
+
+  assert.deepEqual(await handlers.get("paste-retry")({ sender: { id: 7 } }, token), {
+    success: true,
+    pasted: false,
+    reason: "paste-not-sent",
+    retryAvailable: true,
+  });
+  assert.deepEqual(await handlers.get("paste-retry")({ sender: { id: 7 } }, token), {
+    success: true,
+    pasted: true,
+    retryAvailable: false,
+  });
 });
 
 test("a Retry running refuses a second click", async (t) => {

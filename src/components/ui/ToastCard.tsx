@@ -47,14 +47,13 @@ function ToastCardAction({
   }, []);
 
   const handleClick = async () => {
-    if (!action.feedback) {
-      return onAction(action);
-    }
     if (pendingRef.current) return;
     pendingRef.current = true;
     setPending(true);
-    setResult(undefined);
-    clearTimeout(resetTimer.current);
+    if (action.feedback) {
+      setResult(undefined);
+      clearTimeout(resetTimer.current);
+    }
     let outcome: void | boolean;
     try {
       outcome = await onAction(action);
@@ -64,7 +63,7 @@ function ToastCardAction({
       pendingRef.current = false;
       if (mountedRef.current) setPending(false);
     }
-    if (!mountedRef.current || typeof outcome !== "boolean") return;
+    if (!mountedRef.current || !action.feedback || typeof outcome !== "boolean") return;
     setResult(outcome);
     resetTimer.current = setTimeout(() => setResult(undefined), 1800);
   };

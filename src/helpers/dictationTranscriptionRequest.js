@@ -24,12 +24,12 @@
 //   left, the stall counts as the attempt's timeout instead. After the
 //   headers nothing changes: an HTTP error is the answer, and SSE keeps its
 //   idle timer.
-// - One retry, only when our own deadline fired (or a stall came too late to
-//   replace) before any part of the answer arrived (no body byte, no
-//   transcript event; never after an HTTP error), with the retry's deadline.
-//   The pool whose send timed out is retired: closeAllConnections() fails
-//   every request in flight on it, so it's closed once its sends are over, in
-//   the background; nothing waits for it.
+// - One shared fresh-attempt retry. It is used for a transient transport
+//   failure before response headers, or when our own deadline fired (or a
+//   stall came too late to replace) before any answer bytes arrived. It never
+//   follows an HTTP answer, a permanent/configuration failure, or a response
+//   body failure. The failed pool is retired and closed in the background;
+//   nothing waits for it.
 // - At most 8 sends per request, whatever their reason.
 // - A rate-limited answer (429 classified PROVIDER_RATE_LIMITED, never out of
 //   credit, never a stalled error body) is sent again up to twice more, apart
@@ -108,10 +108,32 @@ const MAX_RATE_LIMIT_WAIT_MS = 10_000;
 // Without a Retry-After: before the second send, and before the third.
 const RATE_LIMIT_BACKOFF_MS = [1_000, 2_000];
 const RATE_LIMIT_JITTER_MS = 250;
+const NETWORK_RETRY_BACKOFF_MS = 250;
 // Live checks against a local server: give it the hosted budget.
 const TEST_HOSTED_DEADLINE_ENV = "OPENWHISPR_TEST_HOSTED_STT_DEADLINE";
 const AZURE_SPEECH_KEY = AZURE_SPEECH_KEY_HEADER.toLowerCase();
 const ALLOWED_REQUEST_HEADERS = new Set(["authorization", "api-key", AZURE_SPEECH_KEY]);
+const TRANSIENT_NETWORK_CODES = new Set([
+  "net::ERR_CONNECTION_ABORTED",
+  "net::ERR_CONNECTION_CLOSED",
+  "net::ERR_CONNECTION_RESET",
+  "net::ERR_CONNECTION_REFUSED",
+  "net::ERR_CONNECTION_TIMED_OUT",
+  "net::ERR_INTERNET_DISCONNECTED",
+  "net::ERR_NAME_NOT_RESOLVED",
+  "net::ERR_NETWORK_CHANGED",
+  "net::ERR_TEMPORARILY_THROTTLED",
+  "net::ERR_TIMED_OUT",
+  "ECONNRESET",
+  "EPIPE",
+  "ENETDOWN",
+  "EHOSTUNREACH",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ETIMEDOUT",
+  "UND_ERR_SOCKET",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
 // The audio part's name: OpenAI-compatible servers read `file`, Azure Speech `audio`.
 const AUDIO_PARTS = new Set(["file", "audio"]);
 // What the renderer's error classification reads; nothing else crosses back.
@@ -143,6 +165,18 @@ function toBytes(value) {
 
 function shortString(value, max = 200) {
   return typeof value === "string" && value ? value.slice(0, max) : null;
+}
+
+function transientNetworkFailure(error) {
+  const candidates = [
+    error?.message,
+    error?.code,
+    error?.cause?.message,
+    error?.cause?.code,
+  ].filter((value) => typeof value === "string");
+  return candidates.some((value) =>
+    [...TRANSIENT_NETWORK_CODES].some((code) => value === code || value.includes(code))
+  );
 }
 
 /**
@@ -466,7 +500,7 @@ async function runAttempt({
       });
       return { kind: "response", response: { ...answer, body: parts.join("") } };
     } catch (error) {
-      return abortedOutcome() ?? { kind: "error", error };
+      return abortedOutcome() ?? { kind: "error", error, stage, answerStarted };
     }
   };
 
@@ -696,8 +730,39 @@ async function runTranscriptionRequest({
       throw timedOut(sends, deadlineMs);
     }
     if (outcome.kind === "error") {
-      log("warn", "Transcription request failed", { ...meta, error: outcome.error?.message });
-      throw asProviderError(outcome.error, request.errorContext);
+      const retryable =
+        outcome.stage === "request" &&
+        outcome.answerStarted !== true &&
+        transientNetworkFailure(outcome.error);
+      if (retryable) lease.retire();
+      const retrying = retryable && attempt < MAX_ATTEMPTS && sends < maxSends;
+      const classified = asProviderError(outcome.error, request.errorContext);
+      classified.technicalDetails = {
+        ...(classified.technicalDetails || {}),
+        attempts: sends,
+      };
+      log("warn", "Transcription request failed", {
+        ...meta,
+        error: outcome.error?.message,
+        retrying,
+      });
+      if (!retrying) throw classified;
+      if (
+        !(await waitUnlessCancelled(NETWORK_RETRY_BACKOFF_MS, {
+          cancelSignal,
+          setTimer,
+          clearTimer,
+        }))
+      ) {
+        log("info", "Transcription request cancelled", {
+          ...meta,
+          stage: "network-retry-wait",
+        });
+        return { cancelled: true };
+      }
+      attempt += 1;
+      windowEndsAt = null;
+      continue;
     }
     if (outcome.stalled) {
       log("warn", "Transcription error body stalled", { ...meta, status: outcome.response.status });

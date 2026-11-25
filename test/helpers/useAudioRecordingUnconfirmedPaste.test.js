@@ -216,8 +216,7 @@ test("a Retry that fails updates the card truthfully, and Copy stays", async (t)
   h.manager.outcome = unconfirmed();
   await h.complete();
   const replies = [
-    { success: true, pasted: false, reason: "paste-unconfirmed", retryAvailable: true },
-    { success: true, pasted: false, reason: "paste-target-unavailable", retryAvailable: false },
+    { success: true, pasted: false, reason: "paste-unconfirmed", retryAvailable: false },
   ];
   h.api.retryPaste = async (token) => {
     h.retries.push(token);
@@ -225,19 +224,13 @@ test("a Retry that fails updates the card truthfully, and Copy stays", async (t)
   };
 
   await React.act(async () => action(h.toasts.at(-1), "retry").onClick());
-  let card = h.toasts.at(-1);
+  const card = h.toasts.at(-1);
   assert.equal(card.title, "Retry not confirmed");
-  assert.match(card.description, /still didn't read/);
-  assert.ok(action(card, "retry"), "the token can still be tried");
-
-  await React.act(async () => action(card, "retry").onClick());
-  card = h.toasts.at(-1);
-  assert.equal(card.title, "Can't retry this paste");
-  assert.match(card.description, /gone or has changed/);
+  assert.match(card.description, /may have pasted/);
   assert.equal(action(card, "retry"), undefined, "no Retry, and never a new recording");
   assert.equal(await action(card, "copy").onClick(), true);
   assert.deepEqual(h.copies, [FINAL]);
-  assert.deepEqual(h.retries, ["token-1", "token-1"]);
+  assert.deepEqual(h.retries, ["token-1"]);
   assert.equal(h.manager.starts, 0);
 });
 

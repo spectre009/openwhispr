@@ -307,16 +307,49 @@ test("a cancel that lands with the deadline is a cancel, told apart by its signa
   assert.deepEqual(await pending, { cancelled: true });
 });
 
-test("a network failure is classified, not retried", async () => {
+test("a transient pre-header network failure retires the pool and retries once", async () => {
   const h = harness([
     () => {
-      throw new Error("net::ERR_NAME_NOT_RESOLVED");
+      throw new Error("net::ERR_CONNECTION_CLOSED");
+    },
+    () => jsonAnswer("hello there"),
+  ]);
+  const answer = await h.run();
+  assert.equal(answer.ok, true);
+  assert.equal(answer.attempts, 2);
+  assert.deepEqual(h.events, ["fetch1", "reset", "fetch2"]);
+  assert.deepEqual(
+    h.deadlineCalls.map((call) => call.attempt),
+    [1, 2]
+  );
+});
+
+test("a second transient network failure keeps its attempts in technical details", async () => {
+  const h = harness([
+    () => {
+      throw new Error("net::ERR_CONNECTION_CLOSED");
+    },
+    () => {
+      throw new Error("net::ERR_CONNECTION_RESET");
     },
   ]);
   await assert.rejects(h.run(), (error) => {
     assert.equal(error.code, "PROVIDER_UNREACHABLE");
+    assert.equal(error.technicalDetails.attempts, 2);
     return true;
   });
+  assert.deepEqual(h.events, ["fetch1", "reset", "fetch2", "reset"]);
+});
+
+test("a permanent certificate failure is not retried", async () => {
+  const h = harness([
+    () => {
+      const error = new Error("certificate has expired");
+      error.code = "CERT_HAS_EXPIRED";
+      throw error;
+    },
+  ]);
+  await assert.rejects(h.run(), (error) => error.code === "PROVIDER_UNREACHABLE");
   assert.deepEqual(h.events, ["fetch1"]);
 });
 

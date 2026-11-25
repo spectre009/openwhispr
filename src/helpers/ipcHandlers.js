@@ -228,6 +228,7 @@ const { resolveDiarizationInput } = require("./meetingDiarizationInput");
 const { applySmartSpacing } = require("./smartSpacing");
 const { applyAutoLearnSetting, DEFAULT_AUTO_LEARN_MODE } = require("./autoLearnSetting");
 const {
+  PASTE_NOT_SENT,
   PASTE_TARGET_UNAVAILABLE,
   PASTE_UNCONFIRMED,
   correlationLogFields,
@@ -5852,7 +5853,9 @@ class IPCHandlers {
       }
       const delivery = await settlePasteDelivery(result);
       logPasteDelivery(correlation, delivery, { retry: true });
-      const retryAvailable = !delivery.pasted && delivery.reason !== PASTE_TARGET_UNAVAILABLE;
+      // Only a paste proven not to have left the helper may be tried again:
+      // anything that reached PASTE_INJECTING is ambiguous and could land late.
+      const retryAvailable = !delivery.pasted && delivery.reason === PASTE_NOT_SENT;
       pasteRecoveries.release(token, { keep: retryAvailable });
       if (delivery.pasted) {
         const { autoLearnText, styledPaste, rawPaste, app, targetPid } = entry.options;
