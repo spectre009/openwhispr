@@ -394,3 +394,35 @@ test("only the verified Remote Desktop reader is classified as clipboard transpo
   assert.match(source, /_stricmp\(exeName, "msrdc\.exe"\) == 0/);
   assert.match(source, /if \(IsClipboardTransportExe\(readerExe\)\) return "transport"/);
 });
+
+test("the legacy Windows console keeps terminal detection but pastes with Ctrl+V", () => {
+  const source = fs.readFileSync(path.join(ROOT, "resources", "windows-fast-paste.c"), "utf8");
+  assert.match(source, /"ConsoleWindowClass"/, "the legacy console remains a terminal");
+  assert.match(
+    source,
+    /UsesTerminalPasteShortcut[\s\S]*isTerminal && _stricmp\(className, "ConsoleWindowClass"\) != 0/
+  );
+  assert.match(
+    source,
+    /useTerminalPasteShortcut = UsesTerminalPasteShortcut\(isTerminal, className\)/
+  );
+  assert.match(
+    source,
+    /else if \(useTerminalPasteShortcut\)\s+\{\s+result = SendPasteTerminal\(\);/
+  );
+  assert.match(source, /else \{\s+result = SendPasteNormal\(\);/);
+  assert.match(source, /useTerminalPasteShortcut \? "ctrl\+shift\+v" : "ctrl\+v"/);
+  assert.doesNotMatch(source, /\bisTerminal \? "ctrl\+shift\+v"/);
+  assert.match(source, /PASTE_POSTED %s %s\\n", className, keys/);
+  assert.match(source, /PASTE_OK %s %s\\n", className, keys/);
+  assert.match(
+    source,
+    /copyMode \? \(isTerminal \? "ctrl\+shift\+c" : "ctrl\+c"\)/,
+    "copy behavior is unchanged"
+  );
+  assert.match(
+    source,
+    /if \(!isTerminal && gotExeName\)\s+\{\s+isTerminal = IsTerminalExe\(exeName\);/,
+    "executable-based terminal detection still feeds the same paste predicate"
+  );
+});

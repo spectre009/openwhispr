@@ -4,6 +4,7 @@
  * Detects the foreground window, checks if it's a terminal emulator,
  * and simulates the appropriate paste keystroke using Win32 SendInput:
  *   - Ctrl+V for normal applications
+ *   - Ctrl+V for the legacy Console Host (ConsoleWindowClass)
  *   - Ctrl+Shift+V for terminal emulators
  *
  * Terminal detection uses two strategies:
@@ -138,6 +139,10 @@ static BOOL IsTerminalClass(const char* className) {
         }
     }
     return FALSE;
+}
+
+static BOOL UsesTerminalPasteShortcut(BOOL isTerminal, const char* className) {
+    return isTerminal && _stricmp(className, "ConsoleWindowClass") != 0;
 }
 
 /* Remote-desktop and VM clients forward the local clipboard into their session,
@@ -1041,6 +1046,7 @@ int main(int argc, char* argv[]) {
     if (!isTerminal && gotExeName) {
         isTerminal = IsTerminalExe(exeName);
     }
+    BOOL useTerminalPasteShortcut = UsesTerminalPasteShortcut(isTerminal, className);
 
     if (detectOnly) {
         printf("TARGET %p\n", (void*)hwnd);
@@ -1080,7 +1086,7 @@ int main(int argc, char* argv[]) {
            gotExeName ? exeName : "?");
 
     const char* keys = copyMode ? (isTerminal ? "ctrl+shift+c" : "ctrl+c")
-                                : (isTerminal ? "ctrl+shift+v" : "ctrl+v");
+                                : (useTerminalPasteShortcut ? "ctrl+shift+v" : "ctrl+v");
 
     /* A paste waits for a free clipboard; the transcript went on it before the
        helper started, unless the helper put it there itself just now. */
@@ -1123,7 +1129,7 @@ int main(int argc, char* argv[]) {
             result = SendCopyTerminal();
         } else if (copyMode) {
             result = SendCopyNormal();
-        } else if (isTerminal) {
+        } else if (useTerminalPasteShortcut) {
             result = SendPasteTerminal();
         } else {
             result = SendPasteNormal();
@@ -1154,10 +1160,9 @@ int main(int argc, char* argv[]) {
     Sleep(20);
 
     if (copyMode) {
-        printf("COPY_OK %p %s %s\n", (void*)hwnd, className,
-               isTerminal ? "ctrl+shift+c" : "ctrl+c");
+        printf("COPY_OK %p %s %s\n", (void*)hwnd, className, keys);
     } else {
-        printf("PASTE_OK %s %s\n", className, isTerminal ? "ctrl+shift+v" : "ctrl+v");
+        printf("PASTE_OK %s %s\n", className, keys);
     }
     fflush(stdout);
 
