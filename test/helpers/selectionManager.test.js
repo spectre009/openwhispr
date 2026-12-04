@@ -787,6 +787,52 @@ test("getWinTarget carries the captured window's process", async () => {
   assert.equal(target.exeName, "Zed.exe");
 });
 
+for (const [probeOutput, editable] of [
+  ["EDITABLE\n", true],
+  ["NOT_EDITABLE\n", false],
+]) {
+  test(`a Windows UWP target records ${editable ? "editable" : "non-editable"} focus`, async () => {
+    const spawnCalls = [];
+    const SpawningSelectionManager = loadSelectionManager({
+      spawn: (command, args) => {
+        spawnCalls.push({ command, args });
+        const probe = new EventEmitter();
+        probe.stdout = new EventEmitter();
+        probe.stderr = new EventEmitter();
+        process.nextTick(() => {
+          probe.stdout.emit(
+            "data",
+            args.includes("--probe-editable")
+              ? probeOutput
+              : "TARGET 00001A2B\r\nTARGET_PID 5150\r\nWINDOW_CLASS ApplicationFrameWindow\r\n" +
+                  "EXE_NAME ApplicationFrameHost.exe\r\nIS_TERMINAL false\r\n"
+          );
+          probe.emit("close", 0);
+        });
+        return probe;
+      },
+    });
+    const manager = new SpawningSelectionManager({
+      clipboardManager: {
+        resolveWindowsFastPasteBinary: () => "/tmp/windows-fast-paste.exe",
+      },
+      textEditMonitor: {
+        resolveBinary: () => ({ command: "/tmp/windows-text-monitor.exe", args: [] }),
+      },
+      platform: "win32",
+      now: () => 1000,
+    });
+
+    await manager.captureTarget();
+
+    assert.equal((await manager.getWinTarget()).isEditable, editable);
+    assert.deepEqual(spawnCalls, [
+      { command: "/tmp/windows-fast-paste.exe", args: ["--detect-only"] },
+      { command: "/tmp/windows-text-monitor.exe", args: ["--probe-editable"] },
+    ]);
+  });
+}
+
 // The paste helper pastes into whatever is in front when its restore fails, so a paste
 // that may only land in one window asks first whether that window came forward.
 test("restoreWinTarget is true only when the captured window is in front afterwards", async () => {

@@ -95,6 +95,26 @@ function parseWindowsPasteLine(rawLine) {
   if ((match = /^CLIPBOARD_MARKERS ([01])$/.exec(line))) {
     return { type: "markers", historyExcluded: match[1] === "1" };
   }
+  if (
+    (match =
+      /^PASTE_READER pid=(\d+) session=(\d+) parent=(\d+) parentSession=(\d+) targetPid=(\d+) targetSession=(\d+) targetParent=(\d+) targetParentSession=(\d+)$/.exec(
+        line
+      ))
+  ) {
+    return {
+      type: "reader",
+      reader: {
+        readerPid: Number(match[1]),
+        readerSession: Number(match[2]),
+        readerParentPid: Number(match[3]),
+        readerParentSession: Number(match[4]),
+        targetPid: Number(match[5]),
+        targetSession: Number(match[6]),
+        targetParentPid: Number(match[7]),
+        targetParentSession: Number(match[8]),
+      },
+    };
+  }
   if (line === "PASTE_INJECTING") return { type: "injecting" };
   if ((match = /^STRICT_TARGET_REFUSED (\S+)$/.exec(line))) {
     return { type: "refused", reason: match[1] };
@@ -132,25 +152,38 @@ function parseWindowsPasteLine(rawLine) {
 // the clipboard without a window, so its legitimate read is `unknown`; keep
 // that one as delivered. The native helper promotes an allowlisted remote
 // clipboard transport (currently msrdc.exe) to `transport`; it may be the
-// first reader even when the eventual target later receives the text. A read
-// classified as `self` or an ordinary `other` reader is still unconfirmed.
+// first reader even when the eventual target later receives the text. Windows'
+// Clipboard User Service reads for UWP editors through the foreground
+// ApplicationFrameHost. That read is delivered only when the target was a
+// writable UIA control at capture time and the reader and target share a user
+// session. A broker read into a UWP list or another non-editor remains
+// unconfirmed, as does any ordinary `other` or `self` read.
 // Even a delivered read only proves that a process obtained the text, not
 // that insertion succeeded. After PASTE_INJECTING all remaining outcomes are
 // unconfirmed.
-function windowsDeliveryOutcome(report) {
+function windowsDeliveryOutcome(report, { targetEditable = false } = {}) {
   const verdict = report.verdict?.verdict;
   if (verdict === "read") {
     const relation = report.verdict.readerIs;
+    const uwpBroker =
+      targetEditable &&
+      relation === "other" &&
+      report.verdict.readerExe?.toLowerCase() === "svchost.exe" &&
+      report.focus?.foregroundExe?.toLowerCase() === "applicationframehost.exe" &&
+      report.posted?.windowClass?.toLowerCase() === "applicationframewindow" &&
+      Number.isFinite(report.verdict.readerSession) &&
+      report.verdict.readerSession === report.verdict.targetSession;
     const confirmedReader =
       relation === "target" ||
       relation === "child" ||
       relation === "unknown" ||
-      relation === "transport";
+      relation === "transport" ||
+      uwpBroker;
     return {
       delivered: confirmedReader,
       outcome: confirmedReader ? "read" : `read-${relation || "unknown"}`,
       readMs: report.verdict.readMs,
-      readerIs: relation,
+      readerIs: uwpBroker ? "uwp-broker" : relation,
     };
   }
   if (!report.posted) return { delivered: false, outcome: "helper-failed" };
@@ -1768,6 +1801,7 @@ class ClipboardManager {
           historyExcluded: null,
           injecting: false,
           posted: null,
+          reader: null,
           verdict: null,
           refused: null,
         };
@@ -1812,7 +1846,9 @@ class ClipboardManager {
                 )
               )
               .catch(() => {}),
-            deliveryComplete: lifecycle.then(() => windowsDeliveryOutcome(report)),
+            deliveryComplete: lifecycle.then(() =>
+              windowsDeliveryOutcome(report, { targetEditable: options.targetEditable === true })
+            ),
           });
         };
 
@@ -1846,13 +1882,14 @@ class ClipboardManager {
           else if (event?.type === "markers") report.historyExcluded = event.historyExcluded;
           else if (event?.type === "injecting") report.injecting = true;
           else if (event?.type === "refused") report.refused = event.reason;
+          else if (event?.type === "reader" && !report.reader) report.reader = event.reader;
           else if (event?.type === "posted" && !report.posted) {
             report.injecting = true;
             report.posted = event;
             logSent();
             settlePasted();
           } else if (event?.type === "verdict" && !report.verdict) {
-            report.verdict = event.verdict;
+            report.verdict = { ...event.verdict, ...(report.reader || {}) };
           }
         };
 
@@ -1928,7 +1965,11 @@ class ClipboardManager {
               method: "sendinput",
               focus: { ...report.focus },
               restoreComplete: Promise.resolve(),
-              deliveryComplete: Promise.resolve(windowsDeliveryOutcome(report)),
+              deliveryComplete: Promise.resolve(
+                windowsDeliveryOutcome(report, {
+                  targetEditable: options.targetEditable === true,
+                })
+              ),
             });
             return;
           }
@@ -2005,6 +2046,26 @@ class ClipboardManager {
           readerExe: verdict.readerExe,
           readerIs: verdict.readerIs,
           holders: verdict.holders,
+          ...(Number.isFinite(verdict.readerPid) ? { readerPid: verdict.readerPid } : {}),
+          ...(Number.isFinite(verdict.readerSession)
+            ? { readerSession: verdict.readerSession }
+            : {}),
+          ...(Number.isFinite(verdict.readerParentPid)
+            ? { readerParentPid: verdict.readerParentPid }
+            : {}),
+          ...(Number.isFinite(verdict.readerParentSession)
+            ? { readerParentSession: verdict.readerParentSession }
+            : {}),
+          ...(Number.isFinite(verdict.targetPid) ? { targetPid: verdict.targetPid } : {}),
+          ...(Number.isFinite(verdict.targetSession)
+            ? { targetSession: verdict.targetSession }
+            : {}),
+          ...(Number.isFinite(verdict.targetParentPid)
+            ? { targetParentPid: verdict.targetParentPid }
+            : {}),
+          ...(Number.isFinite(verdict.targetParentSession)
+            ? { targetParentSession: verdict.targetParentSession }
+            : {}),
           targetExe,
           ...correlationFields,
         },

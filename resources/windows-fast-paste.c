@@ -53,6 +53,7 @@
  *   CLIPBOARD_WAIT ...
  *   PASTE_INJECTING                      right before the first SendInput
  *   PASTE_POSTED <class> <keys>          the keystroke went out
+ *   PASTE_READER pid=... session=...     numeric reader and target identities
  *   PASTE_READ <ms> reader=<exe|?> is=<target|self|child|transport|other|unknown> holders=<...>
  *   or PASTE_NOT_READ [unrendered] holders=<...>   nothing read within <ms>
  *   or PASTE_REPLACED holders=<...>      another copy took the clipboard first
@@ -813,6 +814,11 @@ static DWORD ParentOf(const ProcessList* list, DWORD pid) {
     return 0;
 }
 
+static DWORD SessionOf(DWORD pid) {
+    DWORD session = 0;
+    return ProcessIdToSessionId(pid, &session) ? session : MAXDWORD;
+}
+
 /* A recorded parent that started after its child has died and lent its PID to
    an unrelated process. Unreadable times don't break the chain. */
 static BOOL StartedBefore(DWORD parent, DWORD child) {
@@ -892,6 +898,19 @@ static void PrintVerdict(double postedAt, DWORD targetPid, HolderSet* holders) {
         ListProcesses(&processes);
         DWORD readerParent = ParentFromHandle(g_owner.readerProcess);
         if (!readerParent) readerParent = ParentOf(&processes, g_owner.readerPid);
+        DWORD targetParent = ParentOf(&processes, targetPid);
+        printf(
+            "PASTE_READER pid=%lu session=%lu parent=%lu parentSession=%lu "
+            "targetPid=%lu targetSession=%lu targetParent=%lu targetParentSession=%lu\n",
+            (unsigned long)g_owner.readerPid,
+            (unsigned long)SessionOf(g_owner.readerPid),
+            (unsigned long)readerParent,
+            (unsigned long)SessionOf(readerParent),
+            (unsigned long)targetPid,
+            (unsigned long)SessionOf(targetPid),
+            (unsigned long)targetParent,
+            (unsigned long)SessionOf(targetParent)
+        );
         printf("PASTE_READ %lu reader=%s is=%s ", (unsigned long)(readMs + 0.5), reader,
                ReaderRelation(
                    &processes, g_owner.readerPid, readerParent, targetPid, reader

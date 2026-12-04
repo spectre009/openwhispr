@@ -235,12 +235,14 @@ test(
           "CLIPBOARD_WAIT",
           "PASTE_INJECTING",
           "PASTE_POSTED",
+          "PASTE_READER",
           "PASTE_READ",
           "PASTE_OK",
         ]
       );
       assert.equal(report[0], "CLIPBOARD_MARKERS 1");
-      assert.match(report[5], new RegExp(`^PASTE_READ \\d+ reader=${PROBE_EXE} is=self holders=`));
+      assert.match(report[5], /^PASTE_READER pid=\d+ session=\d+ parent=\d+/);
+      assert.match(report[6], new RegExp(`^PASTE_READ \\d+ reader=${PROBE_EXE} is=self holders=`));
       assert.equal(await readText(), TRANSCRIPT, "the text outlives the helper");
     });
 
@@ -425,4 +427,12 @@ test("the legacy Windows console keeps terminal detection but pastes with Ctrl+V
     /if \(!isTerminal && gotExeName\)\s+\{\s+isTerminal = IsTerminalExe\(exeName\);/,
     "executable-based terminal detection still feeds the same paste predicate"
   );
+});
+
+test("the helper logs numeric reader and target process identities before the verdict", () => {
+  const source = fs.readFileSync(path.join(ROOT, "resources", "windows-fast-paste.c"), "utf8");
+  assert.match(source, /SessionOf\(DWORD pid\)/);
+  assert.match(source, /PASTE_READER pid=%lu session=%lu parent=%lu parentSession=%lu/);
+  assert.match(source, /targetPid=%lu targetSession=%lu targetParent=%lu targetParentSession=%lu/);
+  assert.match(source, /SessionOf\(g_owner\.readerPid\)/);
 });

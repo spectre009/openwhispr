@@ -173,11 +173,27 @@ class SelectionManager {
       if (Number.isInteger(pid) && pid > 0) target.pid = pid;
       const title = result.stdout.match(/^WINDOW_TITLE (.+)$/m)?.[1]?.trim();
       if (title) this._targetTitles.set(target, title);
+      if (target.exeName?.toLowerCase() === "applicationframehost.exe") {
+        const editable = await this._probeWindowsEditability();
+        if (typeof editable === "boolean") target.isEditable = editable;
+      }
       return target;
     }
     if (this.platform === "linux") {
       return this._getLinuxTarget();
     }
+    return null;
+  }
+
+  async _probeWindowsEditability() {
+    const probe = this.textEditMonitor?.resolveBinary?.();
+    if (!probe?.command) return null;
+    const result = await runSpawn(probe.command, [...(probe.args || []), "--probe-editable"], {
+      timeout: 700,
+    });
+    if (!result.success) return null;
+    if (/^EDITABLE\s*$/m.test(result.stdout)) return true;
+    if (/^(NOT_EDITABLE|NO_ELEMENT)\s*$/m.test(result.stdout)) return false;
     return null;
   }
 

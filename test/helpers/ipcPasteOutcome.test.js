@@ -480,6 +480,29 @@ test("an unconfirmed paste without a captured window offers no Retry", async (t)
   });
 });
 
+test("a Windows paste receives the target's captured editability", async (t) => {
+  onWindows(t, {
+    winTarget: {
+      kind: "win-hwnd",
+      id: "12ABCD",
+      exeName: "ApplicationFrameHost.exe",
+      isEditable: true,
+    },
+  });
+  let options;
+  target.clipboardManager = {
+    pasteText: async (_text, pasteOptions) => {
+      options = pasteOptions;
+      return windowsPaste({ delivered: true, outcome: "read" });
+    },
+  };
+
+  const result = await handlers.get("paste-text")({ sender: { id: 1 } }, "UWP text");
+
+  assert.equal(result.pasted, true);
+  assert.equal(options.targetEditable, true);
+});
+
 test("an unconfirmed paste offers no Retry with a helper that can't paste strictly", async (t) => {
   onWindows(t, { winTarget: { kind: "win-hwnd", id: "12ABCD", exeName: "Zed.exe", pid: 5150 } });
   for (const supportsStrictPasteRetry of [async () => false, undefined]) {

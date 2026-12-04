@@ -836,6 +836,25 @@ test("report lines parse with spaces in names and \\r\\n endings", () => {
     windowClass: "Some Class",
     keys: "ctrl+shift+v",
   });
+  assert.deepEqual(
+    parseWindowsPasteLine(
+      "PASTE_READER pid=17700 session=1 parent=2096 parentSession=0 " +
+        "targetPid=18988 targetSession=1 targetParent=2284 targetParentSession=0"
+    ),
+    {
+      type: "reader",
+      reader: {
+        readerPid: 17700,
+        readerSession: 1,
+        readerParentPid: 2096,
+        readerParentSession: 0,
+        targetPid: 18988,
+        targetSession: 1,
+        targetParentPid: 2284,
+        targetParentSession: 0,
+      },
+    }
+  );
   assert.deepEqual(parseWindowsPasteLine("CLIPBOARD_WAIT 0 busy=0 holders=-\r"), {
     type: "wait",
     wait: { clipboardWaitMs: 0, clipboardBusy: false, clipboardHolders: [] },
@@ -1187,6 +1206,52 @@ for (const [label, lines, code, expected] of [
       [HELPER],
       "never pasted again"
     );
+  });
+}
+
+for (const [editable, delivered] of [
+  [true, true],
+  [false, false],
+]) {
+  test(`a UWP clipboard broker read is ${delivered ? "delivered in an editable control" : "unconfirmed outside one"}`, async (t) => {
+    resetClipboard();
+    const logged = captureLogs(t);
+    const calls = [];
+    const manager = loadManager(
+      createSpawn(calls, {
+        paste: helperPrinting([
+          "CLIPBOARD_MARKERS 1",
+          "FOCUS restore=already foreground=000000000001030C pid=18988 target=target " +
+            "exe=ApplicationFrameHost.exe",
+          WAIT_LINE,
+          "PASTE_INJECTING",
+          "PASTE_POSTED ApplicationFrameWindow ctrl+v",
+          "PASTE_READER pid=17700 session=1 parent=2096 parentSession=0 " +
+            "targetPid=18988 targetSession=1 targetParent=2284 targetParentSession=0",
+          "PASTE_READ 48 reader=svchost.exe is=other holders=svchost.exe",
+          "PASTE_OK ApplicationFrameWindow ctrl+v",
+        ]),
+      })
+    );
+    recordRestores(manager);
+
+    const result = await manager.pasteWithFastPasteAwaitRead(HELPER, ORIGINAL, {
+      expectedClipboardText: TRANSCRIPT,
+      targetEditable: editable,
+    });
+
+    assert.deepEqual(await result.deliveryComplete, {
+      delivered,
+      outcome: delivered ? "read" : "read-other",
+      readMs: 48,
+      readerIs: delivered ? "uwp-broker" : "other",
+    });
+    await result.restoreComplete;
+    const read = logged.find((entry) => entry.message === "Paste read");
+    assert.equal(read.data.readerPid, 17700);
+    assert.equal(read.data.readerSession, 1);
+    assert.equal(read.data.targetPid, 18988);
+    assert.equal(read.data.targetSession, 1);
   });
 }
 

@@ -5737,6 +5737,7 @@ class IPCHandlers {
           correlation,
           webContents: event.sender,
           targetWindow,
+          targetEditable: winTarget?.isEditable === true,
           silentAccessibilityCheck: true,
         });
       } catch (error) {
