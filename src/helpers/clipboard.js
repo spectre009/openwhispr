@@ -1335,6 +1335,7 @@ class ClipboardManager {
         pasteResult = await this.pasteWindows(originalClipboard, {
           expectedClipboardText: text,
           targetWindow: options.targetWindow,
+          targetEditable: options.targetEditable,
           awaitRead: windowsAwaitRead,
           announcesInjecting: !!windowsCapabilities?.has("clipboard-wait-v1"),
           correlation,
@@ -1865,6 +1866,9 @@ class ClipboardManager {
               restoreClipboard: true,
               awaitRead: true,
               historyExcluded: report.historyExcluded,
+              ...(typeof options.targetEditable === "boolean"
+                ? { targetEditable: options.targetEditable }
+                : {}),
               ...report.wait,
               ...(options.strictTarget ? { strictTarget: true } : {}),
               ...correlationFields,

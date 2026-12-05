@@ -1214,6 +1214,7 @@ for (const [editable, delivered] of [
   [false, false],
 ]) {
   test(`a UWP clipboard broker read is ${delivered ? "delivered in an editable control" : "unconfirmed outside one"}`, async (t) => {
+    withWin32(t);
     resetClipboard();
     const logged = captureLogs(t);
     const calls = [];
@@ -1235,9 +1236,10 @@ for (const [editable, delivered] of [
     );
     recordRestores(manager);
 
-    const result = await manager.pasteWithFastPasteAwaitRead(HELPER, ORIGINAL, {
-      expectedClipboardText: TRANSCRIPT,
+    const result = await manager._pasteText(TRANSCRIPT, {
+      restoreClipboard: true,
       targetEditable: editable,
+      targetWindow: "000000000001030C",
     });
 
     assert.deepEqual(await result.deliveryComplete, {
@@ -1252,6 +1254,8 @@ for (const [editable, delivered] of [
     assert.equal(read.data.readerSession, 1);
     assert.equal(read.data.targetPid, 18988);
     assert.equal(read.data.targetSession, 1);
+    const sent = logged.find((entry) => entry.message === "Paste sent");
+    assert.equal(sent.data.targetEditable, editable);
   });
 }
 
