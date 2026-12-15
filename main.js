@@ -100,6 +100,19 @@ function configureChannelUserDataPath() {
 
 configureChannelUserDataPath();
 
+// Restore (src/helpers/backup/restoreLaunch.js): `--restore-session …` runs a restore or Undo that
+// openwhispr-data started; any other launch first finishes or rolls back an interrupted one.
+// Before anything reads the profile (its .env, the database), and never the normal app.
+if (
+  require("./src/helpers/backup/restoreLaunch").handleRestoreLaunch({
+    app,
+    argv: process.argv,
+    userData: app.getPath("userData"),
+    appArgs: () => getProtocolAppArgs(),
+  })
+) {
+  return;
+}
 // `--backup export|scheduled …` (the CLI, the nightly task): only waits for a backup the app
 // makes (src/helpers/backup/backupClient.js), so it starts nothing else and exits with the
 // backup's code.

@@ -793,5 +793,7 @@ for (const k of BYOK_API_KEYS) {
 module.exports = EnvironmentManager;
 // The names of secrets (backups seal them into their keys bundle).
 module.exports.SECRET_KEYS = SECRET_KEYS;
+// The .env keys in the order the app writes them (a restore writes the same file).
+module.exports.PERSISTED_KEYS = PERSISTED_KEYS;
 // Static, so callers that only hold the class (connectionChecksIpc) can listen.
 module.exports.onSecretChanged = onSecretChanged;
