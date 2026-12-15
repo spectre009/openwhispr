@@ -4584,6 +4584,7 @@
             "omissions": "backup feito, com itens de fora",
             "failed": "falhou",
             "missed": "perdido",
+            "before": "antes deste agendamento",
             "pending": "previsto"
           }
         },

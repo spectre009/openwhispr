@@ -4692,6 +4692,7 @@
             "omissions": "gesichert, etwas ausgelassen",
             "failed": "fehlgeschlagen",
             "missed": "verpasst",
+            "before": "vor diesem Zeitplan",
             "pending": "fällig"
           }
         },

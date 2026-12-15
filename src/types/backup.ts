@@ -131,7 +131,7 @@ export interface BackupTaskState {
 
 export interface BackupSlot {
   slot: string;
-  status: "ok" | "omissions" | "failed" | "missed" | "pending";
+  status: "ok" | "omissions" | "failed" | "before" | "missed" | "pending";
   exitCode?: number;
   jobId?: string;
   degraded?: boolean;

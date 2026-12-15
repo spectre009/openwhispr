@@ -4699,6 +4699,7 @@
             "omissions": "sauvegardé avec des omissions",
             "failed": "échec",
             "missed": "manqué",
+            "before": "avant cette planification",
             "pending": "prévu"
           }
         },

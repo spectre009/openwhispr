@@ -4650,6 +4650,7 @@
             "omissions": "copia hecha, con omisiones",
             "failed": "falló",
             "missed": "no se hizo",
+            "before": "antes de esta programación",
             "pending": "pendiente"
           }
         },

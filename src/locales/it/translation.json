@@ -4598,6 +4598,7 @@
             "omissions": "backup eseguito, con esclusioni",
             "failed": "non riuscito",
             "missed": "mancato",
+            "before": "prima di questa pianificazione",
             "pending": "in programma"
           }
         },

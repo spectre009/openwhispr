@@ -4598,6 +4598,7 @@
             "omissions": "已備份，有略過",
             "failed": "失敗",
             "missed": "錯過",
+            "before": "在此排程之前",
             "pending": "待執行"
           }
         },

@@ -43,6 +43,7 @@ const SLOT_CLASS: Record<BackupSlot["status"], string> = {
   omissions: "bg-warning",
   failed: "bg-destructive",
   missed: "bg-destructive/50",
+  before: "border border-border bg-transparent",
   pending: "bg-muted-foreground/30",
 };
 

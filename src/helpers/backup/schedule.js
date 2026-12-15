@@ -336,10 +336,12 @@ function isDue({ now, schedule, publications = [], attempts = [] }) {
 /**
  * One entry per scheduled slot in the last `days` days (oldest first), for the card's strip:
  * ok / omissions (a backup of the set taken between this slot and the next), failed (the task's
- * attempt failed), missed (nothing, and the slot is over 2 hours old), pending.
+ * attempt failed), before (nothing, and the slot came before the schedule's last save, so it was
+ * never due: see isDue), missed (nothing, and the slot is over 2 hours old), pending.
  */
 function slotHistory({ now, schedule, publications = [], attempts = [], days = 14 }) {
   if (!schedule.setId) return [];
+  const revised = schedule.revisedAt ? Date.parse(schedule.revisedAt) : null;
   const from = new Date(now.getTime() - days * 86_400_000);
   const slots = slotsBetween(from, now, schedule.days, schedule.time);
   return slots.map((slot, i) => {
@@ -364,6 +366,7 @@ function slotHistory({ now, schedule, publications = [], attempts = [], days = 1
       .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
     if (attempt && attempt.exitCode !== 0 && attempt.exitCode !== 2)
       return { slot: key, status: "failed", exitCode: attempt.exitCode };
+    if (revised !== null && slot.getTime() < revised) return { slot: key, status: "before" };
     return {
       slot: key,
       status: now.getTime() - slot.getTime() > 2 * 3600_000 ? "missed" : "pending",

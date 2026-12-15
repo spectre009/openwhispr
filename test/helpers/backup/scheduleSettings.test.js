@@ -157,3 +157,25 @@ test("the strip shows each slot as ok, left something out, failed, missed or pen
     [[10, "ok"], [11, "omissions"], [12, "failed"], [13, "missed"], [14, "pending"]]
   );
 });
+
+test("the strip doesn't call nights before the schedule was saved missed", () => {
+  const SET = "nightly-0123456789abcdef0123456789abcdef";
+  const now = new Date(2026, 11, 14, 22, 57);
+  const schedule = {
+    ...DEFAULT_SCHEDULE,
+    enabled: true,
+    setId: SET,
+    destination: "E:\\b",
+    revisedAt: new Date(2026, 11, 13, 9).toISOString(),
+  };
+  const history = slotHistory({
+    now,
+    schedule,
+    publications: [{ setId: SET, destination: "E:\\b", categories: schedule.categories, snapshotAt: new Date(2026, 11, 11, 2, 5).toISOString(), omissions: [], jobId: "j" }],
+    days: 4,
+  });
+  assert.deepEqual(
+    history.map((h) => [new Date(h.slot).getDate(), h.status]),
+    [[11, "ok"], [12, "before"], [13, "before"], [14, "missed"]]
+  );
+});

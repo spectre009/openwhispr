@@ -4692,6 +4692,7 @@
             "omissions": "backed up, something left out",
             "failed": "failed",
             "missed": "missed",
+            "before": "before this schedule",
             "pending": "due"
           }
         },

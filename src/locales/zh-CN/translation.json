@@ -4598,6 +4598,7 @@
             "omissions": "已备份，有省略",
             "failed": "失败",
             "missed": "错过",
+            "before": "在此计划之前",
             "pending": "待进行"
           }
         },
