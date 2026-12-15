@@ -10,6 +10,14 @@ import type { EnterpriseAudioSetupContext, EnterpriseAudioTestLink } from "./ent
 import type { TechnicalErrorDetailsData } from "../components/ui/useToast";
 import type { ProviderSettingsTarget } from "../utils/describeProviderError";
 import type { RemovedTranscriptSegment } from "../utils/diarizationCompletion";
+import type {
+  BackupCategories,
+  BackupProgress,
+  BackupReceipt,
+  BackupStartResult,
+  BackupState,
+  BackupVerifyResult,
+} from "./backup";
 import type { SettingsTarget } from "./agentInteractions";
 import type {
   ManagedEnterpriseConfig,
@@ -4997,6 +5005,26 @@ declare global {
       subscribeProcessInventory?: () => Promise<ProcessInventorySample>;
       unsubscribeProcessInventory?: () => Promise<{ success: boolean }>;
       onProcessInventorySample?: (callback: (sample: ProcessInventorySample) => void) => () => void;
+      // Settings › Data › Backups (src/helpers/backup/backupIpc.js).
+      backupGetState?: () => Promise<BackupState>;
+      backupStart?: (options: {
+        categories: BackupCategories;
+        destination: string;
+        passphrase?: string;
+      }) => Promise<BackupStartResult>;
+      backupCancel?: (jobId?: string) => Promise<{ success: boolean }>;
+      backupChooseDestination?: () => Promise<{
+        success: boolean;
+        canceled?: boolean;
+        destination?: string;
+      }>;
+      backupVerify?: () => Promise<BackupVerifyResult>;
+      backupShowInFolder?: (archive: string) => Promise<{ success: boolean }>;
+      onBackupProgress?: (callback: (progress: BackupProgress) => void) => () => void;
+      onBackupFinished?: (callback: (receipt: BackupReceipt) => void) => () => void;
+      onBackupVerifyProgress?: (
+        callback: (progress: { done: number; total: number }) => void
+      ) => () => void;
       // The model catalog's updates from the signed registry (#3081).
       getModelRegistryUpdates?: () => Promise<boolean>;
       setModelRegistryUpdates?: (enabled: boolean) => Promise<{ success: boolean; error?: string }>;

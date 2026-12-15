@@ -1077,6 +1077,27 @@ contextBridge.exposeInMainWorld("electronAPI", {
     (callback) => (_event, payload) => callback(payload)
   ),
 
+  // Settings › Data › Backups. main picks every file in its own dialogs; the passphrase is
+  // only ever passed to backupStart.
+  backupGetState: () => ipcRenderer.invoke("backup-get-state"),
+  backupStart: (options) => ipcRenderer.invoke("backup-start", options),
+  backupCancel: (jobId) => ipcRenderer.invoke("backup-cancel", jobId),
+  backupChooseDestination: () => ipcRenderer.invoke("backup-choose-destination"),
+  backupVerify: () => ipcRenderer.invoke("backup-verify"),
+  backupShowInFolder: (archive) => ipcRenderer.invoke("backup-show-in-folder", archive),
+  onBackupProgress: registerListener(
+    "backup-progress",
+    (callback) => (_event, payload) => callback(payload)
+  ),
+  onBackupFinished: registerListener(
+    "backup-finished",
+    (callback) => (_event, payload) => callback(payload)
+  ),
+  onBackupVerifyProgress: registerListener(
+    "backup-verify-progress",
+    (callback) => (_event, payload) => callback(payload)
+  ),
+
   // System settings helpers for microphone/audio permissions
   requestMicrophoneAccess: () => ipcRenderer.invoke("request-microphone-access"),
   checkMicrophoneAccess: () => ipcRenderer.invoke("check-microphone-access"),

@@ -8635,6 +8635,10 @@ class IPCHandlers {
       getSession: () => session.defaultSession,
     });
 
+    // Settings › Data › Backups: one backup at a time, from Settings or a request file
+    // (the CLI, the nightly task), checked by the same verifier the CLI uses.
+    this._setupBackups();
+
     // Processes & resources: the latest sample and history, and samples every
     // 2 s to a subscribed page (process-inventory-sample).
     if (this.processInventory) {
@@ -17574,6 +17578,85 @@ class IPCHandlers {
         }
       }
     })();
+  }
+
+  _setupBackups() {
+    try {
+      this._createBackupService();
+    } catch (error) {
+      debugLogger.error("Backups unavailable", { error: error?.message }, "backup");
+    }
+  }
+
+  _createBackupService() {
+    const userData = app.getPath("userData");
+    const electron = require("electron");
+    const DevServerManager = require("./devServerManager");
+    const EnvironmentManager = require("./environment");
+    const { createSettingsReader, readerTarget } = require("./backup/settingsReader");
+    const { isPortableLocalStorageKey } = require("./backup/settingsCatalog");
+    const { createBackupService } = require("./backup/backupService");
+    const { registerBackupIpc } = require("./backup/backupIpc");
+    const secretKeys = EnvironmentManager.SECRET_KEYS ?? [];
+    const settingsReader = createSettingsReader({
+      BrowserWindow,
+      target: readerTarget({
+        isDevelopment: process.env.NODE_ENV === "development",
+        devServerUrl: DevServerManager.DEV_SERVER_URL,
+        appPath: app.getAppPath(),
+        path,
+      }),
+      isPortableKey: isPortableLocalStorageKey,
+      log: (message, meta) => debugLogger.warn(message, meta, "backup"),
+    });
+    this.backupService = createBackupService({
+      userData,
+      getDatabase: () => this.databaseManager?.db ?? null,
+      // Loaded when a backup runs (the binding is built for Electron).
+      Database: function BackupDatabase(...args) {
+        const Database = require("better-sqlite3");
+        return new Database(...args);
+      },
+      audioDir: this.audioStorageManager?.getAudioDir?.() ?? path.join(userData, "audio"),
+      logsDir: debugLogger.getLogsDir(),
+      skillsDir: path.join(userData, "skills"),
+      envFile: path.join(userData, ".env"),
+      secretKeys,
+      readSecrets: () => {
+        const out = {};
+        for (const name of [...secretKeys, "GITHUB_COPILOT_LOGIN"]) {
+          if (typeof process.env[name] === "string" && process.env[name]) out[name] = process.env[name];
+        }
+        return out;
+      },
+      settingsReader,
+      utilityProcess: electron.utilityProcess,
+      getAppInfo: () => getBuildInfo(),
+      computerName: os.hostname(),
+      osName: `${os.type()} ${os.release()}`,
+      isDictationBusy: () => Boolean(this.windowManager?.isDictationBusy?.()),
+      broadcast: broadcastToWindows,
+      log: (message, meta) => debugLogger.info(message, meta, "backup"),
+      guard: backupGuard,
+    });
+    registerBackupIpc({
+      ipcMain,
+      service: this.backupService,
+      isControlPanelFrame: (event) => {
+        const panel = this.windowManager?.controlPanelWindow?.webContents;
+        return Boolean(panel) && event.sender === panel && event.senderFrame === panel.mainFrame;
+      },
+      environmentManager: this.environmentManager,
+      dialog: electron.dialog,
+      getWindow: () => this.windowManager?.controlPanelWindow ?? undefined,
+      shell,
+    });
+    // A request written while the app was starting, or before it was running.
+    setImmediate(() => {
+      this.backupService.scanRequests().catch((error) => {
+        debugLogger.warn("Backup request scan failed", { error: error?.message }, "backup");
+      });
+    });
   }
 
   async deleteTranscriptionInternal(id) {

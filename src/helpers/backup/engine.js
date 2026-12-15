@@ -234,6 +234,7 @@ function createBackupEngine(deps) {
       }
 
       const createdAt = now();
+      const app = typeof appInfo === "function" ? await appInfo() : appInfo;
       const finalName = archiveName({
         computer: computerName,
         date: createdAt,
@@ -251,7 +252,7 @@ function createBackupEngine(deps) {
           setId: request.setId ?? "manual",
           createdAt: createdAt.toISOString(),
           trigger: request.trigger,
-          app: appInfo,
+          app,
           source: { computer: computerName, os: osName },
           categories,
         },

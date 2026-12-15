@@ -87,6 +87,8 @@ const PERSISTED_KEYS = [
   ...LOG_SETTING_KEYS,
   // "bundled" turns off model catalog updates (Settings privacy toggle, or managed installs)
   "OPENWHISPR_MODEL_REGISTRY_MODE",
+  // Settings › Data › Backups: the folder backups go to (this computer's, never backed up).
+  "BACKUP_DESTINATION",
 ];
 
 // Module-level so writes are serialized across all instances — hotkeyManager
@@ -572,6 +574,17 @@ class EnvironmentManager {
     return this._getKey("OPENWHISPR_CLOUD_DISABLED") === "true";
   }
 
+  getBackupDestination() {
+    return this._getKey("BACKUP_DESTINATION");
+  }
+
+  // Awaited: the nightly task (Stage 2) reads the folder from .env.
+  async saveBackupDestination(folder) {
+    this._saveKey("BACKUP_DESTINATION", folder || "");
+    await this.saveAllKeysToEnvFile();
+    return { success: true };
+  }
+
   // Unlike the other setters this awaits the write: a switch that reads "off"
   // must still be off after a restart, so a failed write has to surface.
   async saveOpenWhisprCloudDisabled(disabled) {
@@ -758,5 +771,7 @@ for (const k of BYOK_API_KEYS) {
 }
 
 module.exports = EnvironmentManager;
+// The names of secrets (backups seal them into their keys bundle).
+module.exports.SECRET_KEYS = SECRET_KEYS;
 // Static, so callers that only hold the class (connectionChecksIpc) can listen.
 module.exports.onSecretChanged = onSecretChanged;
