@@ -69,8 +69,10 @@ function runStartup({ lockAvailable, hidden }) {
       error: (...args) => events.push(["error", ...args]),
     },
   };
+  // Wrapped as Node's CommonJS loader wraps a module, so main.js may return early (the --backup
+  // client does).
   assert.throws(
-    () => vm.runInNewContext(mainSource, context, { filename: mainPath }),
+    () => vm.runInNewContext(`(function () {${mainSource}\n})();`, context, { filename: mainPath }),
     (error) => error === (lockAvailable ? continued : exited)
   );
   return events;

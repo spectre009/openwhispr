@@ -17589,53 +17589,18 @@ class IPCHandlers {
   }
 
   _createBackupService() {
-    const userData = app.getPath("userData");
     const electron = require("electron");
-    const DevServerManager = require("./devServerManager");
-    const EnvironmentManager = require("./environment");
-    const { createSettingsReader, readerTarget } = require("./backup/settingsReader");
-    const { isPortableLocalStorageKey } = require("./backup/settingsCatalog");
-    const { createBackupService } = require("./backup/backupService");
+    const { createAppBackupService } = require("./backup/appBackupService");
     const { registerBackupIpc } = require("./backup/backupIpc");
-    const secretKeys = EnvironmentManager.SECRET_KEYS ?? [];
-    const settingsReader = createSettingsReader({
+    this.backupService = createAppBackupService({
+      app,
       BrowserWindow,
-      target: readerTarget({
-        isDevelopment: process.env.NODE_ENV === "development",
-        devServerUrl: DevServerManager.DEV_SERVER_URL,
-        path,
-      }),
-      isPortableKey: isPortableLocalStorageKey,
-      log: (message, meta) => debugLogger.warn(message, meta, "backup"),
-    });
-    this.backupService = createBackupService({
-      userData,
-      getDatabase: () => this.databaseManager?.db ?? null,
-      // Loaded when a backup runs (the binding is built for Electron).
-      Database: function BackupDatabase(...args) {
-        const Database = require("better-sqlite3");
-        return new Database(...args);
-      },
-      audioDir: this.audioStorageManager?.getAudioDir?.() ?? path.join(userData, "audio"),
-      logsDir: debugLogger.getLogsDir(),
-      skillsDir: path.join(userData, "skills"),
-      envFile: path.join(userData, ".env"),
-      secretKeys,
-      readSecrets: () => {
-        const out = {};
-        for (const name of [...secretKeys, "GITHUB_COPILOT_LOGIN"]) {
-          if (typeof process.env[name] === "string" && process.env[name]) out[name] = process.env[name];
-        }
-        return out;
-      },
-      settingsReader,
       utilityProcess: electron.utilityProcess,
-      getAppInfo: () => getBuildInfo(),
-      computerName: os.hostname(),
-      osName: `${os.type()} ${os.release()}`,
+      getDatabase: () => this.databaseManager?.db ?? null,
+      audioDir: this.audioStorageManager?.getAudioDir?.(),
+      logger: debugLogger,
       isDictationBusy: () => Boolean(this.windowManager?.isDictationBusy?.()),
       broadcast: broadcastToWindows,
-      log: (message, meta) => debugLogger.info(message, meta, "backup"),
       guard: backupGuard,
     });
     registerBackupIpc({

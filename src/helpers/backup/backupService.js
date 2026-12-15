@@ -168,7 +168,15 @@ function createBackupService(deps) {
       return;
     }
     const req = jobs.readRequest(id);
-    if (!req) return;
+    if (!req) {
+      // Unreadable or invalid: settled, so it isn't picked up again forever.
+      jobs.writeReceipt(id, {
+        outcome: "failed",
+        exitCode: 1,
+        error: { code: "BACKUP_BAD_REQUEST", message: "The backup request couldn't be read" },
+      });
+      return;
+    }
     if (req.categories.keys) {
       jobs.writeReceipt(id, {
         outcome: "failed",

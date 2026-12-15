@@ -146,6 +146,14 @@ test("request files: busy while another runs, keys refused, a dead owner's job r
   release();
   const first = await s.service.whenIdle();
 
+  // An unreadable request is settled, so no scan picks it up again.
+  const garbled = newJobId();
+  fs.mkdirSync(s.service.jobs.dirs.requests, { recursive: true });
+  fs.writeFileSync(path.join(s.service.jobs.dirs.requests, `${garbled}.json`), "{not json");
+  await s.service.handleRequest(garbled);
+  assert.equal(s.service.jobs.readReceipt(garbled).error.code, "BACKUP_BAD_REQUEST");
+  assert.ok(!s.service.jobs.pendingRequestIds().includes(garbled));
+
   // A request whose claim's owner is gone: settled from the archive it published.
   const lost = { id: first.id.replace(/....$/, "zzzz"), trigger: "cli", categories: ALL, destination: s.dest };
   s.service.jobs.writeRequest(lost);

@@ -100,6 +100,38 @@ function configureChannelUserDataPath() {
 
 configureChannelUserDataPath();
 
+// `--backup export|scheduled …` (the CLI, the nightly task): only waits for a backup the app
+// makes (src/helpers/backup/backupClient.js), so it starts nothing else and exits with the
+// backup's code.
+if (process.argv.includes("--backup")) {
+  const { parseBackupArgs, runBackupClient } = require("./src/helpers/backup/backupClient");
+  const backupClientOptions = parseBackupArgs(process.argv);
+  if (backupClientOptions) {
+    runBackupClient({
+      app,
+      opts: backupClientOptions,
+      userData: app.getPath("userData"),
+      startSession: () => {
+        const env = { ...process.env };
+        delete env.ELECTRON_RUN_AS_NODE;
+        const child = require("child_process").spawn(
+          process.execPath,
+          [...getProtocolAppArgs(), "--backup-session"],
+          { detached: true, stdio: "ignore", windowsHide: true, env }
+        );
+        child.unref();
+      },
+    }).then(
+      (code) => app.exit(code),
+      (error) => {
+        process.stderr.write(`${error?.message ?? error}\n`);
+        app.exit(1);
+      }
+    );
+    return;
+  }
+}
+
 // Load userData .env (contains DICTATION_KEY, API keys, etc.) early — before
 // hotkey registration, which needs DICTATION_KEY before the renderer loads.
 require("dotenv").config({
@@ -273,6 +305,12 @@ if (!protocolRegistered) {
 }
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
+
+// A backup-only launch (src/helpers/backup/backupSession.js): no windows, tray or hotkeys; it
+// runs pending backup requests and ends (relaunching as the app if someone opened it meanwhile).
+const BACKUP_SESSION = process.argv.includes("--backup-session");
+let backupSessionService = null;
+let backupSessionForegroundIntent = false;
 
 if (!gotSingleInstanceLock) {
   console.warn(
@@ -1366,6 +1404,47 @@ async function checkStartupHold() {
   await dropUnsupportedStartupHold();
 }
 
+// A backup-only launch: the logger, the database and the backup service, nothing else. It runs
+// the pending backup requests (src/helpers/backup/backupSession.js) and ends; if OpenWhispr was
+// opened meanwhile, it starts again as the app.
+async function startBackupSession() {
+  debugLogger = require("./src/helpers/debugLogger");
+  debugLogger.ensureFileLogging();
+  app.dock?.hide?.();
+  const { utilityProcess } = require("electron");
+  const { createAppBackupService } = require("./src/helpers/backup/appBackupService");
+  const { runBackupSession } = require("./src/helpers/backup/backupSession");
+  const { backupGuard } = require("./src/helpers/backup/backupGuard");
+  databaseManager = new DatabaseManager();
+  backupSessionService = createAppBackupService({
+    app,
+    BrowserWindow,
+    utilityProcess,
+    getDatabase: () => databaseManager.db,
+    audioDir: path.join(app.getPath("userData"), "audio"),
+    logger: debugLogger,
+    isDictationBusy: () => false,
+    broadcast: () => {},
+    guard: backupGuard,
+  });
+  debugLogger.info("Backup-only launch started", {}, "backup");
+  try {
+    await runBackupSession({
+      service: backupSessionService,
+      log: (message, meta) => debugLogger.warn(message, meta, "backup"),
+    });
+  } finally {
+    try {
+      databaseManager.db?.close();
+    } catch {}
+  }
+  debugLogger.info("Backup-only launch ended", { reopen: backupSessionForegroundIntent }, "backup");
+  if (backupSessionForegroundIntent) {
+    app.relaunch({ args: process.argv.slice(1).filter((arg) => arg !== "--backup-session") });
+  }
+  app.exit(0);
+}
+
 // Main application startup
 async function startApp() {
   // Await so a stale sidecar is confirmed dead before new ones can spawn and
@@ -2315,7 +2394,21 @@ ipcMain.on("limit-reached", (_event, data) => {
 
 // App event handlers
 if (gotSingleInstanceLock) {
-  app.on("second-instance", async (_event, commandLine) => {
+  app.on("second-instance", async (_event, commandLine, _workingDirectory, additionalData) => {
+    // A backup asked for from outside (backupClient.js): run it, open nothing.
+    const backupJob = additionalData?.backupJob;
+    if (typeof backupJob === "string") {
+      await app.whenReady();
+      const service = backupSessionService ?? ipcHandlers?.backupService;
+      // Before the service exists, its startup scan finds the request.
+      service?.handleRequest(backupJob).catch(() => {});
+      return;
+    }
+    if (BACKUP_SESSION) {
+      // Opened during a backup-only launch: it becomes the app once the backup is done.
+      backupSessionForegroundIntent = true;
+      return;
+    }
     await app.whenReady();
     if (!windowManager) {
       return;
@@ -2382,8 +2475,14 @@ if (gotSingleInstanceLock) {
         });
       }
 
-      startApp().catch((error) => {
+      (BACKUP_SESSION ? startBackupSession() : startApp()).catch((error) => {
         console.error("Failed to start app:", error);
+        if (BACKUP_SESSION) {
+          // Unattended: no dialog. The waiting client reports the missing receipt (exit 5).
+          debugLogger?.error("Backup-only launch failed", { error: error?.message }, "backup");
+          app.exit(1);
+          return;
+        }
         dialog.showErrorBox(
           i18nMain.t("startup.error.title"),
           i18nMain.t("startup.error.message", { error: error.message })
@@ -2393,6 +2492,8 @@ if (gotSingleInstanceLock) {
     });
 
   app.on("window-all-closed", () => {
+    // A backup-only launch has no windows; its settings reader's closing must not end it.
+    if (BACKUP_SESSION) return;
     // Don't quit on macOS when all windows are closed
     // The app should stay in the dock/menu bar
     if (process.platform !== "darwin") {
