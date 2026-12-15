@@ -10002,8 +10002,8 @@
       "recordings_one": "{{count, number}} recording",
       "recordings_other": "{{count, number}} recordings",
       "settings": "settings",
-      "keys_one": "{{count, number}} API key",
-      "keys_other": "{{count, number}} API keys"
+      "keys_one": "{{count, number}} API key or sign-in",
+      "keys_other": "{{count, number}} API keys and sign-ins"
     },
     "reconnect": "Reconnect calendars and connectors in Integrations. The search index rebuilds as you use it.",
     "openIntegrations": "Open Integrations",

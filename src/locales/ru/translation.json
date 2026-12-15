@@ -10442,10 +10442,10 @@
       "recordings_many": "{{count, number}} записей",
       "recordings_other": "{{count, number}} записи",
       "settings": "настройки",
-      "keys_one": "{{count, number}} ключ API",
-      "keys_few": "{{count, number}} ключа API",
-      "keys_many": "{{count, number}} ключей API",
-      "keys_other": "{{count, number}} ключа API"
+      "keys_one": "{{count, number}} ключ API или вход",
+      "keys_few": "{{count, number}} ключа API и входа",
+      "keys_many": "{{count, number}} ключей API и входов",
+      "keys_other": "{{count, number}} ключа API и входа"
     },
     "reconnect": "Заново подключите календари и коннекторы в разделе «Интеграции». Поисковый индекс восстановится по мере работы.",
     "openIntegrations": "Открыть «Интеграции»",

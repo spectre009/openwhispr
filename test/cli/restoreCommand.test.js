@@ -189,7 +189,7 @@ test("restore hands the confirmed archive, its digest and the passphrase to Open
       /Endpoints the restored settings use: my\.example\.com, res\.openai\.azure\.com/.test(l)
     )
   );
-  assert.ok(d.lines.some((l) => /^Restored: settings, 1 keys\.$/.test(l)));
+  assert.ok(d.lines.some((l) => /^Restored: settings, 1 API keys & sign-ins\.$/.test(l)));
 });
 
 test("a wrong passphrase, or no --yes off a console, starts nothing", async (t) => {

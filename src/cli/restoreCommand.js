@@ -560,7 +560,7 @@ async function cmdRestore(args, deps) {
       parts.push(`${c.dictations.toLocaleString("en-US")} dictations`);
     if (c.recordings) parts.push(`${c.recordings.toLocaleString("en-US")} recordings`);
     if (c.settings) parts.push("settings");
-    if (c.keys) parts.push(`${c.keys} keys`);
+    if (c.keys) parts.push(`${c.keys} API keys & sign-ins`);
     out(`Restored${parts.length ? `: ${parts.join(", ")}` : ""}.`);
     out(
       "Reconnect calendars and connectors in Integrations. Undo within 7 days: openwhispr-data restore --undo"

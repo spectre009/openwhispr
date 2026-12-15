@@ -10002,8 +10002,8 @@
       "recordings_one": "{{count, number}} 段錄音",
       "recordings_other": "{{count, number}} 段錄音",
       "settings": "設定",
-      "keys_one": "{{count, number}} 個 API 金鑰",
-      "keys_other": "{{count, number}} 個 API 金鑰"
+      "keys_one": "{{count, number}} 個 API 金鑰和登入",
+      "keys_other": "{{count, number}} 個 API 金鑰和登入"
     },
     "reconnect": "請在「整合」中重新連接行事曆和連接器。搜尋索引會在使用時重建。",
     "openIntegrations": "開啟整合",

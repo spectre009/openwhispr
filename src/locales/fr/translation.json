@@ -10082,9 +10082,9 @@
       "recordings_many": "{{count, number}} d’enregistrements",
       "recordings_other": "{{count, number}} enregistrements",
       "settings": "les paramètres",
-      "keys_one": "{{count, number}} clé d’API",
-      "keys_many": "{{count, number}} de clés d’API",
-      "keys_other": "{{count, number}} clés d’API"
+      "keys_one": "{{count, number}} clé d’API ou connexion",
+      "keys_many": "{{count, number}} de clés d’API et connexions",
+      "keys_other": "{{count, number}} clés d’API et connexions"
     },
     "reconnect": "Reconnectez les calendriers et les connecteurs dans Intégrations. L’index de recherche se reconstruit au fil de l’utilisation.",
     "openIntegrations": "Ouvrir Intégrations",

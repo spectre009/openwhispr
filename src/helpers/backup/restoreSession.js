@@ -701,7 +701,8 @@ function createRestoreRunner(deps) {
       let keys = null;
       if (categories.keys) {
         keys = await prepareKeys(staging, passphrase);
-        counts.keys = keys.names.length;
+        // Counted as the backup counts them: the Copilot login with its token is one more.
+        counts.keys = keys.names.length + (keys.login ? 1 : 0);
       }
       let dropped = 0;
       if (categories.settings || categories.keys) {

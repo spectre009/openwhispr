@@ -10002,8 +10002,8 @@
       "recordings_one": "{{count, number}} 段录音",
       "recordings_other": "{{count, number}} 段录音",
       "settings": "设置",
-      "keys_one": "{{count, number}} 个 API 密钥",
-      "keys_other": "{{count, number}} 个 API 密钥"
+      "keys_one": "{{count, number}} 个 API 密钥和登录",
+      "keys_other": "{{count, number}} 个 API 密钥和登录"
     },
     "reconnect": "请在“集成”中重新连接日历和连接器。搜索索引会在使用过程中重建。",
     "openIntegrations": "打开集成",

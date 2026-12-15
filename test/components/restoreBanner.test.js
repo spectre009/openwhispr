@@ -92,7 +92,7 @@ test("banner: says what came back, from where, and what retention will delete", 
   const { host, byText } = await mount(t);
   const text = host.textContent;
   assert.match(text, /Restored from the backup of .+ \(cerberus-x\)/);
-  assert.match(text, /8,656 dictations, 5,185 recordings, settings, and 12 API keys/);
+  assert.match(text, /8,656 dictations, 5,185 recordings, settings, and 12 API keys and sign-ins/);
   assert.match(text, /Reconnect calendars and connectors in Integrations/);
   assert.match(text, /Cloud sync stays off on this computer until the restore is undone/);
   assert.match(text, /keep recordings for 30 days: 1,234 older recordings will be deleted/);

@@ -177,7 +177,7 @@ test("settings and keys restore: apply, then a fresh process checks and commits"
 
   const state = JSON.parse(fs.readFileSync(path.join(userData, "restore-state.json"), "utf8"));
   assert.equal(state.from.computer, "cerberus-x");
-  assert.equal(state.counts.keys, 2);
+  assert.equal(state.counts.keys, 3, "two keys and the Copilot login, as the backup counts them");
   assert.ok(!fs.existsSync(path.join(userData, "restore-journal.json")));
   assert.ok(!fs.existsSync(path.join(userData, "restore-staging")));
 });

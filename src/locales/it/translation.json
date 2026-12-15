@@ -10075,9 +10075,9 @@
       "recordings_many": "{{count, number}} di registrazioni",
       "recordings_other": "{{count, number}} registrazioni",
       "settings": "le impostazioni",
-      "keys_one": "{{count, number}} chiave API",
-      "keys_many": "{{count, number}} di chiavi API",
-      "keys_other": "{{count, number}} chiavi API"
+      "keys_one": "{{count, number}} chiave API o accesso",
+      "keys_many": "{{count, number}} di chiavi API e accessi",
+      "keys_other": "{{count, number}} chiavi API e accessi"
     },
     "reconnect": "Ricollega calendari e connettori in Integrazioni. L’indice di ricerca si ricostruisce mentre usi l’app.",
     "openIntegrations": "Apri Integrazioni",

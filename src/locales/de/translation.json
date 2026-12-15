@@ -10002,8 +10002,8 @@
       "recordings_one": "{{count, number}} Aufnahme",
       "recordings_other": "{{count, number}} Aufnahmen",
       "settings": "Einstellungen",
-      "keys_one": "{{count, number}} API-Schlüssel",
-      "keys_other": "{{count, number}} API-Schlüssel"
+      "keys_one": "{{count, number}} API-Schlüssel oder Anmeldung",
+      "keys_other": "{{count, number}} API-Schlüssel und Anmeldungen"
     },
     "reconnect": "Verbinde Kalender und Connectors unter Integrationen neu. Der Suchindex wird bei der Nutzung neu aufgebaut.",
     "openIntegrations": "Integrationen öffnen",

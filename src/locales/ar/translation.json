@@ -10912,12 +10912,12 @@
       "recordings_many": "{{count, number}} تسجيلًا",
       "recordings_other": "{{count, number}} تسجيل",
       "settings": "الإعدادات",
-      "keys_zero": "{{count, number}} مفتاح API",
-      "keys_one": "مفتاح API واحد ({{count, number}})",
-      "keys_two": "مفتاحا API ({{count, number}})",
-      "keys_few": "{{count, number}} مفاتيح API",
-      "keys_many": "{{count, number}} مفتاحًا لـ API",
-      "keys_other": "{{count, number}} مفتاح API"
+      "keys_zero": "{{count, number}} من مفاتيح API وتسجيلات الدخول",
+      "keys_one": "مفتاح API أو تسجيل دخول واحد ({{count, number}})",
+      "keys_two": "عنصران من مفاتيح API وتسجيلات الدخول ({{count, number}})",
+      "keys_few": "{{count, number}} من مفاتيح API وتسجيلات الدخول",
+      "keys_many": "{{count, number}} من مفاتيح API وتسجيلات الدخول",
+      "keys_other": "{{count, number}} من مفاتيح API وتسجيلات الدخول"
     },
     "reconnect": "أعد ربط التقويمات والموصلات في التكاملات. يُعاد بناء فهرس البحث أثناء الاستخدام.",
     "openIntegrations": "فتح التكاملات",
