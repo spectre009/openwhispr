@@ -29,11 +29,18 @@ function openArchive(filePath, limits) {
 }
 
 async function readManifestFrom(reader) {
+  return (await readManifestWithBytes(reader)).manifest;
+}
+
+/** The manifest and its exact bytes (restore binds what you confirmed to their SHA-256). */
+async function readManifestWithBytes(reader) {
   const manifestEntry = reader.get(MANIFEST_NAME);
   if (!manifestEntry)
     throw new VerifyError("no manifest.json: not an OpenWhispr backup", "BACKUP_NO_MANIFEST");
+  let bytes;
   try {
-    return parseManifest(await reader.read(manifestEntry, { maxBytes: MAX_MANIFEST_BYTES }));
+    bytes = await reader.read(manifestEntry, { maxBytes: MAX_MANIFEST_BYTES });
+    return { bytes, manifest: parseManifest(bytes) };
   } catch (error) {
     if (error instanceof ManifestError)
       throw new VerifyError(`manifest: ${error.message}`, error.code);
@@ -43,14 +50,34 @@ async function readManifestFrom(reader) {
   }
 }
 
+/** The archive holds exactly the manifest's members (by exact name), plus the manifest itself. */
+function checkMemberSet(reader, manifest) {
+  const expected = new Map(manifest.members.map((m) => [m.path, m]));
+  const extra = reader.entries
+    .filter((e) => e.name !== MANIFEST_NAME && !expected.has(e.name))
+    .map((e) => e.name);
+  const missing = manifest.members.filter((m) => !reader.get(m.path)).map((m) => m.path);
+  if (extra.length || missing.length) {
+    const detail = [
+      extra.length ? `${extra.length} not in the manifest (${extra.slice(0, 3).join(", ")})` : "",
+      missing.length ? `${missing.length} missing (${missing.slice(0, 3).join(", ")})` : "",
+    ]
+      .filter(Boolean)
+      .join("; ");
+    throw new VerifyError(`archive and manifest differ: ${detail}`, "BACKUP_MEMBERS_MISMATCH");
+  }
+}
+
 /**
  * Only the manifest, through the same structural checks (no member is hashed): what a listing
- * shows. Rejects with the VerifyError codes below.
+ * shows. Rejects with the VerifyError codes below. `withDigest` adds the SHA-256 of its bytes.
  */
-async function readArchiveManifest(filePath, { limits } = {}) {
+async function readArchiveManifest(filePath, { limits, withDigest = false } = {}) {
   const reader = openArchive(filePath, limits);
   try {
-    return await readManifestFrom(reader);
+    const { bytes, manifest } = await readManifestWithBytes(reader);
+    if (!withDigest) return manifest;
+    return { manifest, digest: crypto.createHash("sha256").update(bytes).digest("hex") };
   } finally {
     reader.close();
   }
@@ -68,22 +95,7 @@ async function verifyArchive(filePath, { gate, onProgress, limits } = {}) {
   const reader = openArchive(filePath, limits);
   try {
     const manifest = await readManifestFrom(reader);
-
-    // Exactly the manifest's members (by exact name), plus the manifest itself.
-    const expected = new Map(manifest.members.map((m) => [m.path, m]));
-    const extra = reader.entries
-      .filter((e) => e.name !== MANIFEST_NAME && !expected.has(e.name))
-      .map((e) => e.name);
-    const missing = manifest.members.filter((m) => !reader.get(m.path)).map((m) => m.path);
-    if (extra.length || missing.length) {
-      const detail = [
-        extra.length ? `${extra.length} not in the manifest (${extra.slice(0, 3).join(", ")})` : "",
-        missing.length ? `${missing.length} missing (${missing.slice(0, 3).join(", ")})` : "",
-      ]
-        .filter(Boolean)
-        .join("; ");
-      throw new VerifyError(`archive and manifest differ: ${detail}`, "BACKUP_MEMBERS_MISMATCH");
-    }
+    checkMemberSet(reader, manifest);
 
     const total = manifest.members.reduce((sum, m) => sum + m.bytes, 0);
     let done = 0;
@@ -125,4 +137,11 @@ async function verifyArchive(filePath, { gate, onProgress, limits } = {}) {
   }
 }
 
-module.exports = { verifyArchive, readArchiveManifest, VerifyError };
+module.exports = {
+  verifyArchive,
+  readArchiveManifest,
+  readManifestWithBytes,
+  checkMemberSet,
+  openArchive,
+  VerifyError,
+};

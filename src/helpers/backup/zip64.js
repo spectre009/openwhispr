@@ -533,13 +533,20 @@ class ZipReader {
           reject(failure ?? new ZipError(`${entry.name}: ${err.message}`))
         );
       });
-      while (pos < end && !failure) {
+      const settled = ended.then(
+        () => {},
+        () => {}
+      );
+      while (pos < end && !failure && !inflate.destroyed) {
         await gate();
         const b = this._bytes(pos, Math.min(CHUNK, end - pos));
         pos += b.length;
-        if (!inflate.write(b)) await new Promise((r) => inflate.once("drain", r));
+        // Wait for room, or for the stream to fail or close: a sink that throws (or an inflate
+        // error) destroys it, and 'drain' never comes.
+        if (!inflate.write(b))
+          await Promise.race([new Promise((r) => inflate.once("drain", r)), settled]);
       }
-      if (!failure) inflate.end();
+      if (!failure && !inflate.destroyed) inflate.end();
       await ended;
       if (failure) throw failure;
     }

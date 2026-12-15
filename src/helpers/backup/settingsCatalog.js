@@ -308,6 +308,8 @@ const SESSION = new Set([
   "sharedDictionaryPendingArrival",
   "signInPromptedAt",
   "skipAuth",
+  // Set by a restore that replaced History: no sync until Undo (backup/restorePlan.js).
+  "restoreSyncHold",
   "teamSpacesCapability",
   "tinfoilModels",
   "workspaceListCache",

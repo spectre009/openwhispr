@@ -434,8 +434,11 @@ function noteSpaceListCondition(column, spaceIds) {
 }
 
 class DatabaseManager {
-  constructor() {
+  // `dbPath` opens (and migrates) another file than the profile's: restore prepares a backup's
+  // database off to the side with it, and builds a blank one to read this build's schema.
+  constructor({ dbPath } = {}) {
     this.db = null;
+    this._dbPathOverride = typeof dbPath === "string" && dbPath ? dbPath : null;
     this.activeAccountId = null;
     this.stepHistoryReady = false;
     this.dictationFeedbackReady = false;
@@ -892,7 +895,7 @@ class DatabaseManager {
       const dbFileName =
         process.env.NODE_ENV === "development" ? "transcriptions-dev.db" : "transcriptions.db";
 
-      const dbPath = path.join(app.getPath("userData"), dbFileName);
+      const dbPath = this._dbPathOverride ?? path.join(app.getPath("userData"), dbFileName);
 
       this.db = new Database(dbPath);
       this._registerKeyFolding();
