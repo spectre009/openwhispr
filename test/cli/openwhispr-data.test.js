@@ -124,7 +124,7 @@ test("list reads only manifests unless asked to verify", async (t) => {
   assert.equal(await main(["list", dir, "--verify"], full.deps), 1);
   const text = full.lines.out.join("\n");
   assert.match(text, /BAD OpenWhispr-backup_DESKTOP-ABC_2026-12-14_020000_bbbb\.zip/);
-  assert.match(text, /OK  OpenWhispr-backup_DESKTOP-ABC_2026-12-13_020000_aaaa\.zip/);
+  assert.match(text, /OK {2}OpenWhispr-backup_DESKTOP-ABC_2026-12-13_020000_aaaa\.zip/);
 });
 
 test("list uses the folder saved in Settings, and says when there is none", async (t) => {
