@@ -27,9 +27,20 @@ const HELP = `Usage:
       The nightly backup's Windows task: show it, check it against the settings saved in
       OpenWhispr (exit 1 when they differ), or start it now (it backs up only when a night
       is due).
+  openwhispr-data restore <backup.zip> [--include history,recordings,settings,keys] [--dry-run]
+                          [--yes] [--passphrase-stdin] [--no-start]
+      Replace this computer's OpenWhispr data with a backup's (quit OpenWhispr first). What's
+      here now is kept for 7 days. --dry-run only checks the backup.
+  openwhispr-data restore --undo [--yes]
+      Put back the data this computer had before the last restore.
+  openwhispr-data restore --status
+      When the last restore happened, and until when it can be undone.
 
 Exit codes: 0 done, 1 failed, 2 done but something was left out, 3 another backup is
-running, 4 backup folder unavailable, 5 interrupted, 6 still running (export gave up waiting).`;
+running, 4 backup folder unavailable, 5 interrupted, 6 still running (export gave up waiting).
+Restore: 0 restored, 1 failed (nothing changed), 3 OpenWhispr is running, 4 not enough
+space, 5 interrupted (the previous data was put back), 7 refused (damaged or newer backup,
+wrong passphrase), 8 put back after a failed check.`;
 
 const EXIT = { ok: 0, failed: 1, destination: 4 };
 
@@ -376,6 +387,22 @@ async function main(argv, deps = {}) {
         task: deps.task,
         exePath: deps.exePath ?? process.execPath,
       });
+    case "restore": {
+      const { cmdRestore, promptLineDefault } = require("./restoreCommand");
+      return cmdRestore(args, {
+        out,
+        err,
+        env,
+        write: deps.write ?? ((text) => process.stdout.write(text)),
+        tty: deps.tty ?? Boolean(process.stdout.isTTY),
+        spawn: deps.spawn ?? require("child_process").spawn,
+        launcher: deps.launcher ?? appLauncher({ env }),
+        childEnv,
+        sleep: deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
+        promptLine: deps.promptLine ?? promptLineDefault,
+        readStdin: deps.readStdin ?? (() => fs.readFileSync(0, "utf8")),
+      });
+    }
     default:
       err(`Unknown command "${command}".\n\n${HELP}`);
       return EXIT.failed;
