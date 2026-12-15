@@ -7,6 +7,7 @@ const { normalizeUiLanguage } = require("./i18nMain");
 const secretCrypto = require("./secretCrypto");
 const { BYOK_API_KEYS } = require("../config/secretKeys");
 const { normalizeFloatingIconDisplay, normalizePanelPosition } = require("./floatingIconPlacement");
+const { ENV_KEYS: BACKUP_SCHEDULE_ENV_KEYS } = require("./backup/schedule");
 
 const SECRET_KEYS = [
   ...BYOK_API_KEYS.map((k) => k.env),
@@ -89,6 +90,8 @@ const PERSISTED_KEYS = [
   "OPENWHISPR_MODEL_REGISTRY_MODE",
   // Settings › Data › Backups: the folder backups go to (this computer's, never backed up).
   "BACKUP_DESTINATION",
+  // The nightly backup's schedule, retention and set (backup/schedule.js ENV_KEYS).
+  ...Object.values(BACKUP_SCHEDULE_ENV_KEYS),
 ];
 
 // Module-level so writes are serialized across all instances — hotkeyManager
@@ -582,6 +585,23 @@ class EnvironmentManager {
   async saveBackupDestination(folder) {
     this._saveKey("BACKUP_DESTINATION", folder || "");
     await this.saveAllKeysToEnvFile();
+    return { success: true };
+  }
+
+  /** The nightly backup's keys, all at once; a failed write puts the previous values back. */
+  async saveBackupSchedule(values) {
+    const keys = Object.values(BACKUP_SCHEDULE_ENV_KEYS);
+    const previous = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+    for (const key of keys) this._saveKey(key, values[key] ?? "");
+    try {
+      await this.saveAllKeysToEnvFile();
+    } catch (error) {
+      for (const key of keys) {
+        if (previous[key] === undefined) delete process.env[key];
+        else process.env[key] = previous[key];
+      }
+      throw error;
+    }
     return { success: true };
   }
 

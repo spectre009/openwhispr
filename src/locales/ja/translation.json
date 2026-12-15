@@ -75,7 +75,13 @@
       "title": "グラフィックアクセラレーションがオフです",
       "restart": "再起動してグラフィックカードを使う",
       "restartAfterRecording": "この録音の後で再起動"
-    }
+    },
+    "backupOverdue": {
+      "title_one": "最後のバックアップは{{count, number}}日前",
+      "title_other": "最後のバックアップは{{count, number}}日前",
+      "never": "まだバックアップがありません"
+    },
+    "backupOverdueTooltip": "OpenWhispr · バックアップが遅れています。メニューを開くと理由がわかります。"
   },
   "menu": {
     "appLabel": "OpenWhispr",
@@ -9838,6 +9844,14 @@
       "bootstrapUnreadable": "OpenWhispr がブートストラップファイルを読み取れません。あなたのアカウントで読み取れるよう IT 部門に依頼してください。",
       "bootstrapMismatch": "ブートストラップファイルがあなたのアカウント、このワークスペース、またはその設定済み認証情報と一致しません。",
       "testLinkOtherWorkspace": "このテストリンクは別のワークスペース用です。そのワークスペースに切り替えてから、もう一度リンクを開いてください。"
+    }
+  },
+  "backupHealth": {
+    "notification": {
+      "title": "OpenWhispr のバックアップが遅れています",
+      "body_one": "最後のバックアップは{{count, number}}日前です。クリックすると理由がわかります。",
+      "body_other": "最後のバックアップは{{count, number}}日前です。クリックすると理由がわかります。",
+      "bodyNever": "夜間バックアップをオンにしてから、完了したバックアップがありません。クリックすると理由がわかります。"
     }
   }
 }

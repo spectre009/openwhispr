@@ -12,8 +12,12 @@ import type { ProviderSettingsTarget } from "../utils/describeProviderError";
 import type { RemovedTranscriptSegment } from "../utils/diarizationCompletion";
 import type {
   BackupCategories,
+  BackupHealth,
   BackupProgress,
   BackupReceipt,
+  BackupScheduleInput,
+  BackupScheduleSaveResult,
+  BackupScheduleState,
   BackupStartResult,
   BackupState,
   BackupVerifyResult,
@@ -5025,6 +5029,17 @@ declare global {
       onBackupVerifyProgress?: (
         callback: (progress: { done: number; total: number }) => void
       ) => () => void;
+      backupScheduleGet?: () => Promise<BackupScheduleState>;
+      backupScheduleSave?: (input: BackupScheduleInput) => Promise<BackupScheduleSaveResult>;
+      backupScheduleChooseDestination?: (current?: string) => Promise<{
+        success: boolean;
+        canceled?: boolean;
+        destination?: string;
+      }>;
+      backupScheduleRunNow?: () => Promise<BackupStartResult>;
+      backupScheduleOpenTaskScheduler?: () => Promise<{ success: boolean }>;
+      backupHealthGet?: () => Promise<BackupHealth | null>;
+      onBackupHealthChanged?: (callback: (health: BackupHealth) => void) => () => void;
       // The model catalog's updates from the signed registry (#3081).
       getModelRegistryUpdates?: () => Promise<boolean>;
       setModelRegistryUpdates?: (enabled: boolean) => Promise<{ success: boolean; error?: string }>;

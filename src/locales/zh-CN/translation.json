@@ -75,7 +75,13 @@
       "title": "图形加速已关闭",
       "restart": "重启以使用显卡",
       "restartAfterRecording": "录音结束后再重启"
-    }
+    },
+    "backupOverdue": {
+      "title_one": "上次备份在 {{count, number}} 天前",
+      "title_other": "上次备份在 {{count, number}} 天前",
+      "never": "还没有备份"
+    },
+    "backupOverdueTooltip": "OpenWhispr · 备份已逾期。打开菜单查看原因。"
   },
   "menu": {
     "appLabel": "OpenWhispr",
@@ -9838,6 +9844,14 @@
       "bootstrapUnreadable": "OpenWhispr 无法读取引导文件。请让 IT 部门为您的账号开放读取权限。",
       "bootstrapMismatch": "引导文件与您的账号、此工作区或其配置的凭据不匹配。",
       "testLinkOtherWorkspace": "此测试链接对应的是其他工作区。请切换到该工作区，然后重新打开链接。"
+    }
+  },
+  "backupHealth": {
+    "notification": {
+      "title": "OpenWhispr 备份已逾期",
+      "body_one": "上次备份已是 {{count, number}} 天前。点击查看原因。",
+      "body_other": "上次备份已是 {{count, number}} 天前。点击查看原因。",
+      "bodyNever": "开启夜间备份后还没有完成过备份。点击查看原因。"
     }
   }
 }

@@ -42,7 +42,46 @@ function registerBackupIpc({
   getWindow,
   shell,
   extraState = () => ({}),
+  scheduleSettings = null,
+  openTaskScheduler = () => {},
+  getHealth = () => null,
 }) {
+  ipcMain.handle("backup-health-get", () => getHealth());
+
+  // The Nightly card. Without scheduleSettings (not Windows, not installed) it says so.
+  ipcMain.handle("backup-schedule-get", () =>
+    scheduleSettings ? scheduleSettings.get() : { available: false, reason: "unsupported" }
+  );
+
+  ipcMain.handle("backup-schedule-save", (event, input) => {
+    if (!isControlPanelFrame(event)) return { success: false, code: "FORBIDDEN" };
+    if (!scheduleSettings) return { success: false, code: "BACKUP_SCHEDULE_UNAVAILABLE" };
+    if (!input || typeof input !== "object")
+      return { success: false, code: "BACKUP_SCHEDULE_INVALID" };
+    return scheduleSettings.save(input);
+  });
+
+  // Picks the nightly folder; it's saved with the card, not here.
+  ipcMain.handle("backup-schedule-choose-destination", async (event, current) => {
+    if (!isControlPanelFrame(event)) return { success: false };
+    const result = await dialog.showOpenDialog(getWindow(), {
+      properties: ["openDirectory", "createDirectory"],
+      defaultPath: typeof current === "string" && current ? current : undefined,
+    });
+    if (result.canceled || !result.filePaths?.[0]) return { success: false, canceled: true };
+    return { success: true, destination: result.filePaths[0] };
+  });
+
+  ipcMain.handle("backup-schedule-run-now", (event) => {
+    if (!isControlPanelFrame(event)) return { started: false, error: { code: "FORBIDDEN" } };
+    return service.startNightlyNow();
+  });
+
+  ipcMain.handle("backup-schedule-open-task-scheduler", () => {
+    openTaskScheduler();
+    return { success: true };
+  });
+
   ipcMain.handle("backup-get-state", () => ({
     ...service.state(),
     ...extraState(),

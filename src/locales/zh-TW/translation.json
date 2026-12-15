@@ -75,7 +75,13 @@
       "title": "圖形加速已關閉",
       "restart": "重新啟動以使用顯示卡",
       "restartAfterRecording": "錄音結束後再重新啟動"
-    }
+    },
+    "backupOverdue": {
+      "title_one": "上次備份在 {{count, number}} 天前",
+      "title_other": "上次備份在 {{count, number}} 天前",
+      "never": "還沒有備份"
+    },
+    "backupOverdueTooltip": "OpenWhispr · 備份已逾期。開啟選單查看原因。"
   },
   "menu": {
     "appLabel": "OpenWhispr",
@@ -9838,6 +9844,14 @@
       "bootstrapUnreadable": "OpenWhispr 無法讀取引導檔案。請 IT 部門讓您的帳號可以讀取。",
       "bootstrapMismatch": "引導檔案與您的帳號、此工作區或其設定的憑證不符。",
       "testLinkOtherWorkspace": "此測試連結對應的是其他工作區。請切換到該工作區，然後重新開啟連結。"
+    }
+  },
+  "backupHealth": {
+    "notification": {
+      "title": "OpenWhispr 備份已逾期",
+      "body_one": "上次備份已是 {{count, number}} 天前。點選查看原因。",
+      "body_other": "上次備份已是 {{count, number}} 天前。點選查看原因。",
+      "bodyNever": "開啟夜間備份後還沒有完成過備份。點選查看原因。"
     }
   }
 }

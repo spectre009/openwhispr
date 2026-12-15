@@ -75,7 +75,13 @@
       "title": "A aceleração gráfica está desligada",
       "restart": "Reiniciar para usar a placa de vídeo",
       "restartAfterRecording": "Reiniciar após esta gravação"
-    }
+    },
+    "backupOverdue": {
+      "title_one": "Último backup há {{count, number}} dia",
+      "title_other": "Último backup há {{count, number}} dias",
+      "never": "Ainda não há backup"
+    },
+    "backupOverdueTooltip": "OpenWhispr · Os backups estão atrasados. Abra o menu para ver o motivo."
   },
   "menu": {
     "appLabel": "OpenWhispr",
@@ -9916,6 +9922,14 @@
       "bootstrapUnreadable": "O OpenWhispr não consegue ler o arquivo de inicialização. Peça à TI para torná-lo legível pela sua conta.",
       "bootstrapMismatch": "O arquivo de inicialização não corresponde à sua conta, a este espaço de trabalho ou às credenciais configuradas.",
       "testLinkOtherWorkspace": "Este link de teste é de outro espaço de trabalho. Mude para esse espaço de trabalho e abra o link novamente."
+    }
+  },
+  "backupHealth": {
+    "notification": {
+      "title": "Os backups do OpenWhispr estão atrasados",
+      "body_one": "O último backup tem {{count, number}} dia. Clique para ver o motivo.",
+      "body_other": "O último backup tem {{count, number}} dias. Clique para ver o motivo.",
+      "bodyNever": "Nenhum backup foi concluído desde que o backup noturno foi ativado. Clique para ver o motivo."
     }
   }
 }

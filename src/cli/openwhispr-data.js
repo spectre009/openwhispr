@@ -23,6 +23,10 @@ const HELP = `Usage:
       Check every file in a backup against its manifest.
   openwhispr-data list [<folder>] [--verify]
       The backups in a folder (default: the one chosen in Settings > Backups), newest first.
+  openwhispr-data schedule show | check | run
+      The nightly backup's Windows task: show it, check it against the settings saved in
+      OpenWhispr (exit 1 when they differ), or start it now (it backs up only when a night
+      is due).
 
 Exit codes: 0 done, 1 failed, 2 done but something was left out, 3 another backup is
 running, 4 backup folder unavailable, 5 interrupted, 6 still running (export gave up waiting).`;
@@ -72,13 +76,16 @@ function childEnv(env, dev) {
   return out;
 }
 
-/** The profile folder the app uses (main.js's channel rule), for the saved backup folder. */
+/**
+ * The profile folder the app uses (main.js's channel rule): production keeps Electron's default,
+ * named after package.json's "name" (open-whispr); other channels get OpenWhispr-<channel>.
+ */
 function backupUserData({ env = process.env, dev = false } = {}) {
   const appData = env.APPDATA || path.join(env.USERPROFILE || env.HOME || "", "AppData", "Roaming");
   const channel = String(
     env.OPENWHISPR_CHANNEL || (dev ? "development" : "production")
   ).toLowerCase();
-  return path.join(appData, channel === "production" ? "OpenWhispr" : `OpenWhispr-${channel}`);
+  return path.join(appData, channel === "production" ? "open-whispr" : `OpenWhispr-${channel}`);
 }
 
 function savedDestination(userData) {
@@ -212,6 +219,104 @@ async function cmdList(args, { out, err, env, dev }) {
   return bad ? EXIT.failed : EXIT.ok;
 }
 
+/**
+ * `schedule show | check | run`: the nightly task against the settings saved in the app.
+ * check exits 0 when the task matches them (or there's none while the nightly is off), else 1.
+ */
+async function cmdSchedule(args, { out, err, env, dev, task, exePath }) {
+  const {
+    scheduleFromEnv,
+    taskName,
+    verifyTaskXml,
+    taskOwner,
+    nextSlotAfter,
+  } = require("../helpers/backup/schedule");
+  const sub = args[0];
+  if (!["show", "check", "run"].includes(sub)) {
+    err("Usage: openwhispr-data schedule show | check | run");
+    return EXIT.failed;
+  }
+  const userData = backupUserData({ env, dev });
+  let parsed = {};
+  try {
+    parsed = require("dotenv").parse(fs.readFileSync(path.join(userData, ".env")));
+  } catch {}
+  const { schedule } = scheduleFromEnv(parsed);
+  const channel = String(env.OPENWHISPR_CHANNEL || (dev ? "development" : "production"));
+  const t =
+    task ??
+    require("../helpers/backup/scheduleTask").createScheduleTask({ name: taskName(channel) });
+
+  if (sub === "run") {
+    try {
+      await t.start();
+    } catch (error) {
+      err(`Couldn't start ${t.uri}: ${problem(error)}`);
+      return EXIT.failed;
+    }
+    out(`Started ${t.uri}. Its result shows in Task Scheduler and in Settings > Backups.`);
+    return EXIT.ok;
+  }
+
+  let q;
+  try {
+    q = await t.query();
+  } catch (error) {
+    err(`Couldn't read Task Scheduler: ${problem(error)}`);
+    return EXIT.failed;
+  }
+  const problems = [];
+  if (!schedule.enabled) {
+    if (q.exists) problems.push("the task is registered but the nightly backup is off");
+  } else if (!q.exists) {
+    problems.push("the nightly backup is on but its task isn't registered");
+  } else {
+    const owner = taskOwner(q.xml ?? "")?.toLowerCase();
+    if (owner !== String(q.sid).toLowerCase() && owner !== String(q.account).toLowerCase())
+      problems.push("the task belongs to another Windows user");
+    else
+      problems.push(
+        ...verifyTaskXml(q.xml, {
+          sid: q.sid,
+          account: q.account,
+          command: exePath,
+          schedule,
+          uri: t.uri,
+        })
+      );
+  }
+
+  if (sub === "show") {
+    out(`Nightly backup  ${schedule.enabled ? "on" : "off"}`);
+    if (schedule.enabled) {
+      const next = nextSlotAfter(new Date(), schedule.days, schedule.time);
+      out(
+        `  Days      ${schedule.days.join(", ")} at ${schedule.time}${next ? ` (next ${formatLocal(next.toISOString())})` : ""}`
+      );
+      out(`  Folder    ${schedule.destination || "(none)"}`);
+      out(`  Includes  ${schedule.categories.join(", ")}`);
+      out(
+        `  Keep      ${schedule.keepDaily} daily, ${schedule.keepWeekly} weekly, ${schedule.keepMonthly} monthly${schedule.sizeCapGb ? `, at most ${schedule.sizeCapGb} GB` : ""}`
+      );
+    }
+    out(`Task  ${t.uri}  ${q.exists ? (q.state ?? "registered") : "not registered"}`);
+    if (q.exists) {
+      out(
+        `  Last run  ${q.lastRunTime ? `${formatLocal(q.lastRunTime)}, result ${q.lastTaskResult}` : "never"}`
+      );
+      out(`  Next run  ${q.nextRunTime ? formatLocal(q.nextRunTime) : "none"}`);
+    }
+  }
+  if (problems.length) {
+    out("Out of sync with the settings saved in OpenWhispr:");
+    for (const p of problems) out(`  - ${p}`);
+    out("Save the nightly backup in Settings > Backups to register it again.");
+    return EXIT.failed;
+  }
+  if (sub === "check") out(`${t.uri}: in sync`);
+  return EXIT.ok;
+}
+
 function cmdExport(args, { spawn, launcher, env, err }) {
   const { command, prefix, dev } = launcher;
   if (dev) {
@@ -263,8 +368,14 @@ async function main(argv, deps = {}) {
     case "list":
       return cmdList(args, { out, err, env, dev: deps.dev ?? !isPackagedNodeMode({ env }) });
     case "schedule":
-      err("Nightly backups aren't available yet.");
-      return EXIT.failed;
+      return cmdSchedule(args, {
+        out,
+        err,
+        env,
+        dev: deps.dev ?? !isPackagedNodeMode({ env }),
+        task: deps.task,
+        exePath: deps.exePath ?? process.execPath,
+      });
     default:
       err(`Unknown command "${command}".\n\n${HELP}`);
       return EXIT.failed;

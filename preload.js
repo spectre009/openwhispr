@@ -1085,6 +1085,18 @@ contextBridge.exposeInMainWorld("electronAPI", {
   backupChooseDestination: () => ipcRenderer.invoke("backup-choose-destination"),
   backupVerify: () => ipcRenderer.invoke("backup-verify"),
   backupShowInFolder: (archive) => ipcRenderer.invoke("backup-show-in-folder", archive),
+  // The Nightly card: saving registers the Windows task (main checks the sender).
+  backupScheduleGet: () => ipcRenderer.invoke("backup-schedule-get"),
+  backupScheduleSave: (input) => ipcRenderer.invoke("backup-schedule-save", input),
+  backupScheduleChooseDestination: (current) =>
+    ipcRenderer.invoke("backup-schedule-choose-destination", current),
+  backupScheduleRunNow: () => ipcRenderer.invoke("backup-schedule-run-now"),
+  backupScheduleOpenTaskScheduler: () => ipcRenderer.invoke("backup-schedule-open-task-scheduler"),
+  backupHealthGet: () => ipcRenderer.invoke("backup-health-get"),
+  onBackupHealthChanged: registerListener(
+    "backup-health-changed",
+    (callback) => (_event, health) => callback(health)
+  ),
   onBackupProgress: registerListener(
     "backup-progress",
     (callback) => (_event, payload) => callback(payload)

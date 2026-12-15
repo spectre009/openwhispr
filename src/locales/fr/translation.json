@@ -75,7 +75,13 @@
       "title": "L'accélération graphique est désactivée",
       "restart": "Redémarrer pour utiliser la carte graphique",
       "restartAfterRecording": "Redémarrer après cet enregistrement"
-    }
+    },
+    "backupOverdue": {
+      "title_one": "Dernière sauvegarde il y a {{count, number}} jour",
+      "title_other": "Dernière sauvegarde il y a {{count, number}} jours",
+      "never": "Aucune sauvegarde pour l'instant"
+    },
+    "backupOverdueTooltip": "OpenWhispr · Les sauvegardes sont en retard. Ouvrez le menu pour savoir pourquoi."
   },
   "menu": {
     "appLabel": "OpenWhispr",
@@ -9916,6 +9922,14 @@
       "bootstrapUnreadable": "OpenWhispr ne peut pas lire le fichier d’amorçage. Demandez à l’équipe informatique de le rendre lisible par votre compte.",
       "bootstrapMismatch": "Le fichier d’amorçage ne correspond pas à votre compte, à cet espace de travail ou à ses identifiants configurés.",
       "testLinkOtherWorkspace": "Ce lien de test concerne un autre espace de travail. Passez à cet espace de travail et rouvrez le lien."
+    }
+  },
+  "backupHealth": {
+    "notification": {
+      "title": "Les sauvegardes d'OpenWhispr sont en retard",
+      "body_one": "La dernière sauvegarde date de {{count, number}} jour. Cliquez pour savoir pourquoi.",
+      "body_other": "La dernière sauvegarde date de {{count, number}} jours. Cliquez pour savoir pourquoi.",
+      "bodyNever": "Aucune sauvegarde n'a abouti depuis l'activation de la sauvegarde nocturne. Cliquez pour savoir pourquoi."
     }
   }
 }

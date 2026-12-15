@@ -75,7 +75,13 @@
       "title": "La aceleración gráfica está desactivada",
       "restart": "Reiniciar para usar la tarjeta gráfica",
       "restartAfterRecording": "Reiniciar después de esta grabación"
-    }
+    },
+    "backupOverdue": {
+      "title_one": "Última copia de seguridad hace {{count, number}} día",
+      "title_other": "Última copia de seguridad hace {{count, number}} días",
+      "never": "Aún no hay copia de seguridad"
+    },
+    "backupOverdueTooltip": "OpenWhispr · Las copias de seguridad están atrasadas. Abre el menú para ver por qué."
   },
   "menu": {
     "appLabel": "OpenWhispr",
@@ -9909,6 +9915,14 @@
       "bootstrapUnreadable": "OpenWhispr no puede leer el archivo de arranque. Pide a TI que tu cuenta pueda leerlo.",
       "bootstrapMismatch": "El archivo de arranque no coincide con tu cuenta, este espacio de trabajo o sus credenciales configuradas.",
       "testLinkOtherWorkspace": "Este enlace de prueba es para otro espacio de trabajo. Cambia a ese espacio de trabajo y vuelve a abrir el enlace."
+    }
+  },
+  "backupHealth": {
+    "notification": {
+      "title": "Las copias de seguridad de OpenWhispr están atrasadas",
+      "body_one": "La última copia de seguridad tiene {{count, number}} día. Haz clic para ver por qué.",
+      "body_other": "La última copia de seguridad tiene {{count, number}} días. Haz clic para ver por qué.",
+      "bodyNever": "No se ha completado ninguna copia de seguridad desde que se activó la copia nocturna. Haz clic para ver por qué."
     }
   }
 }

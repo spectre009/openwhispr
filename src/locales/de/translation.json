@@ -75,7 +75,13 @@
       "title": "Die Grafikbeschleunigung ist aus",
       "restart": "Neu starten, um die Grafikkarte zu nutzen",
       "restartAfterRecording": "Nach dieser Aufnahme neu starten"
-    }
+    },
+    "backupOverdue": {
+      "title_one": "Letzte Sicherung vor {{count, number}} Tag",
+      "title_other": "Letzte Sicherung vor {{count, number}} Tagen",
+      "never": "Noch keine Sicherung"
+    },
+    "backupOverdueTooltip": "OpenWhispr · Sicherungen sind überfällig. Öffne das Menü, um den Grund zu sehen."
   },
   "menu": {
     "appLabel": "OpenWhispr",
@@ -9838,6 +9844,14 @@
       "bootstrapUnreadable": "OpenWhispr kann die Bootstrap-Datei nicht lesen. Bitten Sie die IT, sie für Ihr Konto lesbar zu machen.",
       "bootstrapMismatch": "Die Bootstrap-Datei passt nicht zu Ihrem Konto, diesem Workspace oder seinen konfigurierten Zugangsdaten.",
       "testLinkOtherWorkspace": "Dieser Testlink gilt für einen anderen Workspace. Wechseln Sie zu diesem Workspace und öffnen Sie den Link erneut."
+    }
+  },
+  "backupHealth": {
+    "notification": {
+      "title": "OpenWhispr-Sicherungen sind überfällig",
+      "body_one": "Die letzte Sicherung ist {{count, number}} Tag alt. Klicke, um den Grund zu sehen.",
+      "body_other": "Die letzte Sicherung ist {{count, number}} Tage alt. Klicke, um den Grund zu sehen.",
+      "bodyNever": "Seit die nächtliche Sicherung eingeschaltet ist, wurde keine Sicherung fertig. Klicke, um den Grund zu sehen."
     }
   }
 }

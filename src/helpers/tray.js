@@ -12,12 +12,15 @@ const { windowsTrayIdentity } = require("../../package.json");
 const GRAPHICS_WARNING_ACCENT = "#f5a524";
 // Settings › System › Diagnostics, at its graphics warning.
 const GRAPHICS_SETTINGS_DESTINATION = "system#system.diagnostics.graphics";
+// Settings › Data › Backups, at the Nightly card.
+const BACKUP_SETTINGS_DESTINATION = "backups#backups.nightly";
 // Badged bitmaps kept, one per size and color: the recording dot and the
 // graphics warning take turns without redrawing.
 const BADGE_CACHE_LIMIT = 4;
 const BADGE_LOG = {
   recording: { shown: "Tray recording badge shown", removed: "Tray recording badge removed" },
   graphics: { shown: "Tray graphics warning shown", removed: "Tray graphics warning removed" },
+  backup: { shown: "Tray backup warning shown", removed: "Tray backup warning removed" },
 };
 
 // Permanent identity for signed production Windows builds; keep across releases.
@@ -356,6 +359,7 @@ class TrayManager {
 
     return [
       ...this._graphicsWarningItems(restartBlocked),
+      ...this._backupWarningItems(),
       {
         label: dictating
           ? i18nMain.t("app.commandMenu.stopListening")
@@ -435,6 +439,39 @@ class TrayManager {
       },
       { type: "separator" },
     ];
+  }
+
+  // While the nightly backup is overdue (backupHealth.js): how old the last one is, opening the
+  // Nightly card, which says why.
+  _backupWarningItems() {
+    const health = this._backupHealth;
+    if (!health?.overdue) return [];
+    return [
+      {
+        label: `⚠ ${
+          health.lastGoodAt
+            ? i18nMain.t("tray.backupOverdue.title", { count: health.days })
+            : i18nMain.t("tray.backupOverdue.never")
+        }`,
+        click: () => void this._openBackupSettings(),
+      },
+      { type: "separator" },
+    ];
+  }
+
+  async _openBackupSettings() {
+    try {
+      await this.windowManager?.openSettings?.(BACKUP_SETTINGS_DESTINATION);
+    } catch (error) {
+      debugLogger.error("Failed to open backup settings", { error: error?.message }, "tray");
+    }
+  }
+
+  // backupHealth.js reports a change: the menu item, the dot and the tooltip follow it.
+  setBackupHealth(health) {
+    this._backupHealth = health;
+    this.updateTrayMenu();
+    this.updateTrayIcon();
   }
 
   async _openGraphicsSettings() {
@@ -543,6 +580,7 @@ class TrayManager {
           : "tray.graphicsFallbackTooltip"
       );
     }
+    if (this._backupHealth?.overdue) return i18nMain.t("tray.backupOverdueTooltip");
     return i18nMain.t("tray.tooltip");
   }
 
@@ -553,6 +591,7 @@ class TrayManager {
     const { enabled, color } = this._recordingIndicatorWanted();
     if (enabled) return { kind: "recording", color };
     if (this._graphicsFallback()) return { kind: "graphics", color: GRAPHICS_WARNING_ACCENT };
+    if (this._backupHealth?.overdue) return { kind: "backup", color: GRAPHICS_WARNING_ACCENT };
     return null;
   }
 

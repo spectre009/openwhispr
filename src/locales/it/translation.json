@@ -75,7 +75,13 @@
       "title": "L'accelerazione grafica è disattivata",
       "restart": "Riavvia per usare la scheda grafica",
       "restartAfterRecording": "Riavvia dopo questa registrazione"
-    }
+    },
+    "backupOverdue": {
+      "title_one": "Ultimo backup {{count, number}} giorno fa",
+      "title_other": "Ultimo backup {{count, number}} giorni fa",
+      "never": "Nessun backup finora"
+    },
+    "backupOverdueTooltip": "OpenWhispr · I backup sono in ritardo. Apri il menu per vedere perché."
   },
   "menu": {
     "appLabel": "OpenWhispr",
@@ -9909,6 +9915,14 @@
       "bootstrapUnreadable": "OpenWhispr non riesce a leggere il file di bootstrap. Chiedi all'IT di renderlo leggibile dal tuo account.",
       "bootstrapMismatch": "Il file di bootstrap non corrisponde al tuo account, a questo workspace o alle credenziali configurate.",
       "testLinkOtherWorkspace": "Questo link di test è per un altro workspace. Passa a quel workspace e apri di nuovo il link."
+    }
+  },
+  "backupHealth": {
+    "notification": {
+      "title": "I backup di OpenWhispr sono in ritardo",
+      "body_one": "L'ultimo backup risale a {{count, number}} giorno fa. Fai clic per vedere perché.",
+      "body_other": "L'ultimo backup risale a {{count, number}} giorni fa. Fai clic per vedere perché.",
+      "bodyNever": "Nessun backup è stato completato da quando hai attivato il backup notturno. Fai clic per vedere perché."
     }
   }
 }

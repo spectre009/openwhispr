@@ -6879,7 +6879,12 @@ class IPCHandlers {
         errors.push(`DB file: ${e.message}`);
       }
 
-      // Delete device-wide settings and encrypted credentials.
+      // Delete device-wide settings and encrypted credentials; the nightly task goes with them.
+      try {
+        await this.backupScheduleSettings?.removeTask();
+      } catch (e) {
+        errors.push(`Backup task: ${e.message}`);
+      }
       try {
         await this.environmentManager?.clearAllPersistedData();
       } catch (e) {
@@ -17600,7 +17605,10 @@ class IPCHandlers {
       audioDir: this.audioStorageManager?.getAudioDir?.(),
       logger: debugLogger,
       isDictationBusy: () => Boolean(this.windowManager?.isDictationBusy?.()),
-      broadcast: broadcastToWindows,
+      broadcast: (channel, payload) => {
+        broadcastToWindows(channel, payload);
+        if (channel === "backup-finished") this.backupHealth?.refresh();
+      },
       guard: backupGuard,
     });
     registerBackupIpc({
@@ -17621,13 +17629,83 @@ class IPCHandlers {
             ? path.join(process.resourcesPath, "bin", "openwhispr-data.cmd")
             : null,
       }),
+      scheduleSettings: this._createBackupScheduleSettings(),
+      openTaskScheduler: () =>
+        shell.openPath(
+          path.join(process.env.SystemRoot || "C:\\Windows", "System32", "taskschd.msc")
+        ),
+      getHealth: () => this.backupHealth?.get() ?? null,
     });
+    this._createBackupHealth();
     // A request written while the app was starting, or before it was running.
     setImmediate(() => {
       this.backupService.scanRequests().catch((error) => {
         debugLogger.warn("Backup request scan failed", { error: error?.message }, "backup");
       });
     });
+  }
+
+  // The Nightly card's settings and its Windows task. A task runs the installed exe, so only an
+  // installed Windows build can schedule; elsewhere the card says why.
+  _createBackupScheduleSettings() {
+    const { createScheduleSettings } = require("./backup/scheduleSettings");
+    const { createScheduleTask } = require("./backup/scheduleTask");
+    const { taskName } = require("./backup/schedule");
+    const available = process.platform === "win32" && app.isPackaged;
+    this.backupScheduleSettings = createScheduleSettings({
+      userData: app.getPath("userData"),
+      task: createScheduleTask({ name: taskName(process.env.OPENWHISPR_CHANNEL) }),
+      inventory: this.backupService.inventory,
+      readEnv: () => process.env,
+      writeEnv: async (values) => {
+        await this.environmentManager.saveBackupSchedule(values);
+        setImmediate(() => this.backupHealth?.refresh());
+      },
+      exePath: process.execPath,
+      available,
+      unavailableReason: process.platform !== "win32" ? "unsupported" : "development",
+      log: (message, details) => debugLogger.info(message, details, "backup"),
+    });
+    return this.backupScheduleSettings;
+  }
+
+  // Whether the nightly backup is falling behind: the tray's warning, the Backups nav dot and one
+  // notification a day. Starts a minute after launch, when the tray exists.
+  _createBackupHealth() {
+    const { createBackupHealth } = require("./backup/backupHealth");
+    const { scheduleFromEnv } = require("./backup/schedule");
+    this.backupHealth = createBackupHealth({
+      userData: app.getPath("userData"),
+      readSchedule: () => scheduleFromEnv(process.env).schedule,
+      inventory: this.backupService.inventory,
+      onChange: (health) => {
+        this.getTrayManager?.()?.setBackupHealth?.(health);
+        broadcastToWindows("backup-health-changed", health);
+      },
+      notify: (health) => this._notifyBackupOverdue(health),
+      log: (message, details) => debugLogger.warn(message, details, "backup"),
+    });
+    const timer = setTimeout(() => this.backupHealth.start(), 60_000);
+    timer.unref?.();
+  }
+
+  _notifyBackupOverdue(health) {
+    try {
+      const { Notification } = require("electron");
+      if (!Notification.isSupported()) return;
+      const notification = new Notification({
+        title: i18nMain.t("backupHealth.notification.title"),
+        body: health.lastGoodAt
+          ? i18nMain.t("backupHealth.notification.body", { count: health.days })
+          : i18nMain.t("backupHealth.notification.bodyNever"),
+      });
+      notification.on("click", () => {
+        void this.windowManager?.openSettings?.("backups#backups.nightly");
+      });
+      notification.show();
+    } catch (error) {
+      debugLogger.warn("Backup notification failed", { error: error?.message }, "backup");
+    }
   }
 
   async deleteTranscriptionInternal(id) {

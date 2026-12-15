@@ -4,11 +4,18 @@ export type BackupCategory = "history" | "recordings" | "settings" | "logs" | "k
 export type BackupCategories = Record<BackupCategory, boolean>;
 
 export type BackupOutcome =
-  "complete" | "omissions" | "failed" | "busy" | "destination" | "interrupted" | "cancelled";
+  | "complete"
+  | "omissions"
+  | "failed"
+  | "busy"
+  | "destination"
+  | "interrupted"
+  | "cancelled"
+  | "skipped";
 
 export interface BackupProgress {
   jobId?: string;
-  phase: "starting" | "snapshot" | "settings" | "database" | "writing" | "verifying";
+  phase: "starting" | "snapshot" | "settings" | "database" | "writing" | "verifying" | "pruning";
   done?: number;
   total?: number;
   paused?: boolean;
@@ -26,6 +33,14 @@ export interface BackupReceipt {
   omissions?: number;
   omissionSummary?: Record<string, number>;
   reconciled?: boolean;
+  trigger?: "manual" | "cli" | "scheduled";
+  setId?: string;
+  startedAt?: string;
+  snapshotAt?: string;
+  degraded?: boolean;
+  pruned?: { file: string; reason: "count" | "cap" | "degraded" }[];
+  warnings?: { code: string; file?: string }[];
+  reason?: string;
   error?: { code: string; message: string };
 }
 
@@ -64,4 +79,95 @@ export interface BackupVerifyResult {
   keys?: number;
   rowCounts?: Record<string, number> | null;
   error?: { code: string; message: string };
+}
+
+// The Nightly card (src/helpers/backup/scheduleSettings.js).
+
+export type BackupDay = "sun" | "mon" | "tue" | "wed" | "thu" | "fri" | "sat";
+export type BackupScheduleCategory = "history" | "settings" | "recordings" | "logs";
+
+export interface BackupSchedule {
+  enabled: boolean;
+  days: BackupDay[];
+  time: string;
+  destination: string;
+  categories: BackupScheduleCategory[];
+  keepDaily: number;
+  keepWeekly: number;
+  keepMonthly: number;
+  sizeCapGb: number | null;
+  setId: string;
+  revisedAt: string | null;
+}
+
+export type BackupScheduleInput = Pick<
+  BackupSchedule,
+  | "enabled"
+  | "days"
+  | "time"
+  | "destination"
+  | "categories"
+  | "keepDaily"
+  | "keepWeekly"
+  | "keepMonthly"
+  | "sizeCapGb"
+>;
+
+export interface BackupTaskState {
+  available: boolean;
+  reason?: string | null;
+  readable?: boolean;
+  error?: string;
+  uri?: string;
+  exists?: boolean;
+  state?: string | null;
+  lastRunTime?: string | null;
+  lastTaskResult?: number | null;
+  nextRunTime?: string | null;
+  ownedByOther?: boolean;
+  /** Differences from the saved settings; [] when in sync. */
+  problems?: string[];
+}
+
+export interface BackupSlot {
+  slot: string;
+  status: "ok" | "omissions" | "failed" | "missed" | "pending";
+  exitCode?: number;
+  jobId?: string;
+  degraded?: boolean;
+}
+
+export interface BackupScheduleState {
+  available: boolean;
+  reason?: string | null;
+  schedule?: BackupSchedule;
+  nextSlot?: string | null;
+  task?: BackupTaskState;
+  history?: BackupSlot[];
+  set?: { count: number; bytes: number; newestBytes: number | null };
+  destination?: {
+    exists: boolean;
+    freeBytes: number | null;
+    disk: { disk: number; diskName: string; label: string; bus: string } | null;
+    sameDiskAsData: boolean | null;
+  } | null;
+}
+
+/** main's backupHealth.js evaluateHealth(). */
+export interface BackupHealth {
+  enabled: boolean;
+  overdue: boolean;
+  lastGoodAt?: string | null;
+  days?: number;
+  thresholdDays?: number;
+  lastFailure?: { exitCode: number; at: string } | null;
+}
+
+export interface BackupScheduleSaveResult {
+  success: boolean;
+  code?: string;
+  errors?: string[];
+  problems?: string[];
+  message?: string;
+  state?: BackupScheduleState;
 }

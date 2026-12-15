@@ -333,6 +333,44 @@ function isDue({ now, schedule, publications = [], attempts = [] }) {
   return { due: true, reason: "due", slot };
 }
 
+/**
+ * One entry per scheduled slot in the last `days` days (oldest first), for the card's strip:
+ * ok / omissions (a backup of the set taken between this slot and the next), failed (the task's
+ * attempt failed), missed (nothing, and the slot is over 2 hours old), pending.
+ */
+function slotHistory({ now, schedule, publications = [], attempts = [], days = 14 }) {
+  if (!schedule.setId) return [];
+  const from = new Date(now.getTime() - days * 86_400_000);
+  const slots = slotsBetween(from, now, schedule.days, schedule.time);
+  return slots.map((slot, i) => {
+    const end = i + 1 < slots.length ? slots[i + 1].getTime() : Infinity;
+    const pub = publications
+      .filter((p) => countsForSchedule(p, schedule, now))
+      .filter((p) => {
+        const at = Date.parse(p.snapshotAt);
+        return at >= slot.getTime() && at < end;
+      })
+      .sort((a, b) => Date.parse(b.snapshotAt) - Date.parse(a.snapshotAt))[0];
+    const key = slot.toISOString();
+    if (pub)
+      return {
+        slot: key,
+        status: pub.omissions?.length ? "omissions" : "ok",
+        jobId: pub.jobId,
+        degraded: Boolean(pub.degraded),
+      };
+    const attempt = attempts
+      .filter((a) => a.slot === key && a.setId === schedule.setId)
+      .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
+    if (attempt && attempt.exitCode !== 0 && attempt.exitCode !== 2)
+      return { slot: key, status: "failed", exitCode: attempt.exitCode };
+    return {
+      slot: key,
+      status: now.getTime() - slot.getTime() > 2 * 3600_000 ? "missed" : "pending",
+    };
+  });
+}
+
 // ---------------------------------------------------------------------------------------------- //
 // The Windows task
 // ---------------------------------------------------------------------------------------------- //
@@ -560,6 +598,7 @@ module.exports = {
   countsForSchedule,
   coveringPublication,
   isDue,
+  slotHistory,
   renderTaskXml,
   verifyTaskXml,
   taskOwner,

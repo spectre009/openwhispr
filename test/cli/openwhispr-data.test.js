@@ -215,7 +215,8 @@ test("the launcher is the packaged exe in Node mode, else the repository's Elect
 });
 
 test("the profile folder follows main.js's channel rule", () => {
-  assert.equal(backupUserData({ env: { APPDATA: "C:\\A" } }), path.join("C:\\A", "OpenWhispr"));
+  // Production keeps Electron's default folder, named after package.json's "name".
+  assert.equal(backupUserData({ env: { APPDATA: "C:\\A" } }), path.join("C:\\A", "open-whispr"));
   assert.equal(
     backupUserData({ env: { APPDATA: "C:\\A" }, dev: true }),
     path.join("C:\\A", "OpenWhispr-development")
@@ -226,7 +227,7 @@ test("the profile folder follows main.js's channel rule", () => {
   );
 });
 
-test("help, unknown commands and the not-yet nightly schedule", async () => {
+test("help and unknown commands", async () => {
   const help = capture();
   assert.equal(await main(["--help"], help.deps), 0);
   assert.match(help.lines.out[0], /^Usage:/);
@@ -236,5 +237,46 @@ test("help, unknown commands and the not-yet nightly schedule", async () => {
   assert.equal(await main(["import"], unknown.deps), 1);
   assert.match(unknown.lines.err[0], /Unknown command "import"/);
   const schedule = capture();
-  assert.equal(await main(["schedule", "show"], schedule.deps), 1);
+  assert.equal(await main(["schedule", "sideways"], schedule.deps), 1);
+  assert.match(schedule.lines.err[0], /schedule show \| check \| run/);
+});
+
+test("schedule check compares the task with the settings saved in the app", async (t) => {
+  const s = require("../../src/helpers/backup/schedule");
+  const appData = tempDir(t);
+  const userData = path.join(appData, "open-whispr");
+  fs.mkdirSync(userData);
+  const env = { APPDATA: appData, ELECTRON_RUN_AS_NODE: "1" };
+  const exePath = "C:\\Programs\\OpenWhispr\\OpenWhispr.exe";
+  const SID = "S-1-12-1-1111111111-2222222222-3333333333-4444444444";
+  const saved = { ...s.DEFAULT_SCHEDULE, enabled: true, destination: "E:\\Backups\\openwhispr", setId: "nightly-0123456789abcdef0123456789abcdef", revisedAt: "2026-12-01T00:00:00.000Z" };
+  fs.writeFileSync(path.join(userData, ".env"), Object.entries(s.scheduleToEnv(saved)).map(([k, v]) => `${k}=${v}`).join("\n"));
+  const uri = "\\Cortex\\openwhispr backup";
+  const xml = s.renderTaskXml({ sid: SID, command: exePath, schedule: saved, uri, startDate: new Date(2026, 11, 1) });
+  let started = 0;
+  const fakeTask = (registered) => ({
+    uri,
+    query: async () => ({ sid: SID, account: "CONTOSO\\user", exists: Boolean(registered), state: "Ready", xml: registered }),
+    start: async () => {
+      started++;
+    },
+  });
+  const run = async (sub, registered) => {
+    const c = capture();
+    const code = await main(["schedule", sub], { ...c.deps, env, dev: false, exePath, task: fakeTask(registered) });
+    return { code, out: c.lines.out.join("\n") };
+  };
+
+  assert.deepEqual(await run("check", xml), { code: 0, out: `${uri}: in sync` });
+  const drifted = await run("check", xml.replace("T02:00:00", "T05:00:00"));
+  assert.equal(drifted.code, 1);
+  assert.match(drifted.out, /Time: expected 02:00, found 05:00/);
+  const missing = await run("check", null);
+  assert.equal(missing.code, 1);
+  assert.match(missing.out, /isn't registered/);
+  const shown = await run("show", xml);
+  assert.equal(shown.code, 0);
+  assert.match(shown.out, /Nightly backup {2}on[\s\S]*Keep {6}7 daily, 4 weekly, 6 monthly/);
+  assert.equal((await run("run", xml)).code, 0);
+  assert.equal(started, 1);
 });
