@@ -79,6 +79,19 @@ test("consent: disabling local history stops pending Insights uploads", async ()
   assert.equal(resolveSyncConsent({ ...SIGNED_IN, dataRetentionEnabled: false }).analytics, false);
 });
 
+test("consent: a restore's sync hold stops every pass until it's undone", async () => {
+  const { resolveSyncConsent, RESTORE_SYNC_HOLD_KEY } = await load();
+  assert.deepEqual(resolveSyncConsent({ ...SIGNED_IN, restoreHold: true }), {
+    shared: false,
+    backup: false,
+    analytics: false,
+  });
+  assert.equal(resolveSyncConsent({ ...SIGNED_IN, restoreHold: false }).backup, true);
+  // The key the restore session sets (restorePlan.js) is the one consent reads.
+  const { SYNC_HOLD_KEY } = require("../../src/helpers/backup/restorePlan.js");
+  assert.equal(RESTORE_SYNC_HOLD_KEY, SYNC_HOLD_KEY);
+});
+
 // --- canOfferAnalyticsClaim -------------------------------------------------
 // Account-scope bootstrap can leave rows unattributed while the local setting
 // is on, so those counters can still need a claim after sign-in.

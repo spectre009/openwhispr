@@ -9991,5 +9991,45 @@
       "body_other": "上次备份已是 {{count, number}} 天前。点击查看原因。",
       "bodyNever": "开启夜间备份后还没有完成过备份。点击查看原因。"
     }
+  },
+  "restoreBanner": {
+    "title": "已从 {{date}} 的备份恢复（{{computer}}）",
+    "titleNoComputer": "已从 {{date}} 的备份恢复",
+    "restored": "已恢复：{{list}}。",
+    "parts": {
+      "dictations_one": "{{count, number}} 条听写",
+      "dictations_other": "{{count, number}} 条听写",
+      "recordings_one": "{{count, number}} 段录音",
+      "recordings_other": "{{count, number}} 段录音",
+      "settings": "设置",
+      "keys_one": "{{count, number}} 个 API 密钥",
+      "keys_other": "{{count, number}} 个 API 密钥"
+    },
+    "reconnect": "请在“集成”中重新连接日历和连接器。搜索索引会在使用过程中重建。",
+    "openIntegrations": "打开集成",
+    "syncHold": "在撤销恢复之前，此电脑上的云同步保持关闭。",
+    "retention": {
+      "dictations_one": "你的设置将转录保留 {{period}}：关闭此提示后，将删除 {{count, number}} 条更早的听写。",
+      "dictations_other": "你的设置将转录保留 {{period}}：关闭此提示后，将删除 {{count, number}} 条更早的听写。",
+      "recordings_one": "你的设置将录音保留 {{period}}：关闭此提示后，将删除 {{count, number}} 段更早的录音。",
+      "recordings_other": "你的设置将录音保留 {{period}}：关闭此提示后，将删除 {{count, number}} 段更早的录音。"
+    },
+    "dismiss": "关闭",
+    "dismissAndClean": "关闭并应用保留期限",
+    "undo": "撤销恢复（截至 {{date}}）",
+    "undoConfirm": {
+      "title": "撤销恢复？",
+      "description": "OpenWhispr 会重启并放回恢复前的数据。恢复后听写的内容会单独保留 7 天。",
+      "button": "撤销恢复"
+    },
+    "errors": {
+      "dismiss": "无法关闭，请重试。",
+      "FAILED": "无法开始撤销。请改为运行 openwhispr-data restore --undo。",
+      "TOO_OLD": "此恢复已超过 7 天，无法撤销。",
+      "BACKUP_RUNNING": "正在进行备份，请在完成后再撤销。",
+      "DEVELOPMENT": "开发环境中无法在应用内撤销。请运行 openwhispr-data restore --undo。",
+      "NOTHING_TO_UNDO": "没有可撤销的恢复。",
+      "NOT_ALLOWED": "请在主窗口中撤销恢复。"
+    }
   }
 }

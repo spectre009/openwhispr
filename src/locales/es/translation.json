@@ -10062,5 +10062,50 @@
       "body_other": "La última copia de seguridad tiene {{count, number}} días. Haz clic para ver por qué.",
       "bodyNever": "No se ha completado ninguna copia de seguridad desde que se activó la copia nocturna. Haz clic para ver por qué."
     }
+  },
+  "restoreBanner": {
+    "title": "Restaurado desde la copia de seguridad del {{date}} ({{computer}})",
+    "titleNoComputer": "Restaurado desde la copia de seguridad del {{date}}",
+    "restored": "Restaurado: {{list}}.",
+    "parts": {
+      "dictations_one": "{{count, number}} dictado",
+      "dictations_many": "{{count, number}} de dictados",
+      "dictations_other": "{{count, number}} dictados",
+      "recordings_one": "{{count, number}} grabación",
+      "recordings_many": "{{count, number}} de grabaciones",
+      "recordings_other": "{{count, number}} grabaciones",
+      "settings": "ajustes",
+      "keys_one": "{{count, number}} clave de API",
+      "keys_many": "{{count, number}} de claves de API",
+      "keys_other": "{{count, number}} claves de API"
+    },
+    "reconnect": "Vuelve a conectar los calendarios y conectores en Integraciones. El índice de búsqueda se reconstruye a medida que lo usas.",
+    "openIntegrations": "Abrir Integraciones",
+    "syncHold": "La sincronización en la nube sigue desactivada en este equipo hasta que se deshaga la restauración.",
+    "retention": {
+      "dictations_one": "Tus ajustes conservan las transcripciones {{period}}: {{count, number}} dictado anterior se eliminará cuando cierres esto.",
+      "dictations_many": "Tus ajustes conservan las transcripciones {{period}}: {{count, number}} de dictados anteriores se eliminarán cuando cierres esto.",
+      "dictations_other": "Tus ajustes conservan las transcripciones {{period}}: {{count, number}} dictados anteriores se eliminarán cuando cierres esto.",
+      "recordings_one": "Tus ajustes conservan las grabaciones {{period}}: {{count, number}} grabación anterior se eliminará cuando cierres esto.",
+      "recordings_many": "Tus ajustes conservan las grabaciones {{period}}: {{count, number}} de grabaciones anteriores se eliminarán cuando cierres esto.",
+      "recordings_other": "Tus ajustes conservan las grabaciones {{period}}: {{count, number}} grabaciones anteriores se eliminarán cuando cierres esto."
+    },
+    "dismiss": "Cerrar",
+    "dismissAndClean": "Cerrar y aplicar la retención",
+    "undo": "Deshacer la restauración (hasta el {{date}})",
+    "undoConfirm": {
+      "title": "¿Deshacer la restauración?",
+      "description": "OpenWhispr se reinicia y recupera los datos que había antes de la restauración. Lo que hayas dictado desde entonces se guarda aparte durante 7 días.",
+      "button": "Deshacer la restauración"
+    },
+    "errors": {
+      "dismiss": "No se pudo cerrar. Inténtalo de nuevo.",
+      "FAILED": "No se pudo iniciar la acción de deshacer. Ejecuta openwhispr-data restore --undo.",
+      "TOO_OLD": "Esta restauración tiene más de 7 días y no se puede deshacer.",
+      "BACKUP_RUNNING": "Hay una copia de seguridad en curso. Deshaz cuando termine.",
+      "DEVELOPMENT": "No disponible desde la app en desarrollo. Ejecuta openwhispr-data restore --undo.",
+      "NOTHING_TO_UNDO": "No hay ninguna restauración que deshacer.",
+      "NOT_ALLOWED": "Deshaz la restauración desde la ventana principal."
+    }
   }
 }

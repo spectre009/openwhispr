@@ -884,6 +884,7 @@ function parseSessionArgs(argv) {
         .filter(Boolean);
     else if (a === "--keys") opts.keys = true;
     else if (a === "--no-start") opts.start = false;
+    else if (a === "--wait-lock") opts.waitLock = true;
     else if (!a.startsWith("--")) opts.zip = a;
   }
   if (opts.job !== undefined && !JOB_PATTERN.test(opts.job)) opts.invalid = "bad --job";

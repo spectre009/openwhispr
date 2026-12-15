@@ -2418,6 +2418,8 @@ if (gotSingleInstanceLock) {
       service?.handleRequest(backupJob).catch(() => {});
       return;
     }
+    // A restore or Undo waiting for this app to quit (restoreLaunch.js): nothing to open.
+    if (typeof additionalData?.restoreJob === "string") return;
     if (BACKUP_SESSION) {
       // Opened during a backup-only launch: it becomes the app once the backup is done.
       backupSessionForegroundIntent = true;

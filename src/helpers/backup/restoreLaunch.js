@@ -166,7 +166,7 @@ function handleRestoreLaunch({ app, argv, userData, appArgs }) {
     return true;
   }
 
-  if (!app.requestSingleInstanceLock({ restoreJob: job })) {
+  const refuse = () => {
     if (recovery) app.exit(0);
     else
       finish({
@@ -174,93 +174,116 @@ function handleRestoreLaunch({ app, argv, userData, appArgs }) {
         outcome: "refused",
         message: "OpenWhispr is running. Quit it from the tray, then run the restore again.",
       });
-    return true;
+  };
+
+  if (app.requestSingleInstanceLock({ restoreJob: job })) {
+    runSession();
+  } else if (opts.waitLock) {
+    // The banner's Undo: the app that started this session is still quitting.
+    const deadline = Date.now() + LOCK_WAIT_MS;
+    const retry = () => {
+      if (app.requestSingleInstanceLock({ restoreJob: job })) runSession();
+      else if (Date.now() >= deadline) refuse();
+      else setTimeout(retry, LOCK_RETRY_MS);
+    };
+    setTimeout(retry, LOCK_RETRY_MS);
+  } else {
+    refuse();
   }
-  app.on("second-instance", (_event, _argv, _cwd, data) => {
-    if (data && (data.backupJob || data.restoreJob)) return;
-    openAfter = true;
-  });
-  // The settings window is the only window; closing it must not end the session.
-  app.on("window-all-closed", () => {});
-
-  const kind = opts.mode === "undo" ? "undo" : "restore";
-  const progress = createProgress(fs, path.join(out, "progress.json"), {
-    kind,
-    phases: kind === "undo" ? UNDO_PHASES : RESTORE_PHASES,
-    now,
-  });
-
-  app.whenReady().then(async () => {
-    let runner;
-    try {
-      runner = createRestoreRunner(electronDeps({ app, userData, log, progress }));
-    } catch (error) {
-      log("error", "Restore session couldn't start", { error: error?.message });
-      finish({ code: EXIT.FAILED, outcome: "failed", message: error?.message ?? String(error) });
-      return;
-    }
-    const startArgs = () => [...appArgs()];
-    try {
-      if (opts.mode === "status") {
-        const pending = runner.pendingJournal();
-        finish({
-          code: EXIT.OK,
-          outcome: "status",
-          state: runner.readState(),
-          pending: pending ? { kind: pending.kind, phase: pending.phase } : null,
-        });
-        return;
-      }
-      let result;
-      if (opts.mode === "apply") {
-        result = await runner.apply({
-          job,
-          zip: opts.zip,
-          digest: opts.digest,
-          include: opts.include,
-          passphrase,
-        });
-      } else if (opts.mode === "undo") {
-        result = await runner.undo({ job });
-      } else {
-        result = (await runner.resume()) ?? {
-          code: EXIT.OK,
-          outcome: "nothing",
-          message: "nothing to finish",
-        };
-      }
-      if (result.code === EXIT.CONTINUE) {
-        // Check in a fresh process: it proves the settings reached the disk.
-        progress.handoff();
-        const args = [...appArgs(), "--restore-session", "--resume", "--job", job, "--out", out];
-        if (!opts.start && !openAfter) args.push("--no-start");
-        log("info", "Handing over to the checking process", {});
-        app.relaunch({ args });
-        app.quit();
-        return;
-      }
-      progress.clearHandoff();
-      const start = (opts.start || openAfter) && result.code === EXIT.OK;
-      const restartAfterRecovery = recovery && result.code !== EXIT.ROLLED_BACK;
-      finish(result, { relaunch: start || restartAfterRecovery ? startArgs() : null });
-    } catch (error) {
-      log("error", "Restore session failed", { error: error?.message, code: error?.code });
-      if (recovery) {
-        const { dialog } = require("electron");
-        dialog.showErrorBox(
-          "OpenWhispr couldn't finish an interrupted restore",
-          `${error?.message ?? error}\n\nYour data is in ${path.join(userData, "restore-originals")}. Details: ${logFile}`
-        );
-      }
-      finish({
-        code: error?.exit ?? EXIT.FAILED,
-        outcome: "failed",
-        message: error?.message ?? String(error),
-        errorCode: error?.code,
-      });
-    }
-  });
   return true;
+
+  function runSession() {
+    app.on("second-instance", (_event, _argv, _cwd, data) => {
+      if (data && (data.backupJob || data.restoreJob)) return;
+      openAfter = true;
+    });
+    // The settings window is the only window; closing it must not end the session.
+    app.on("window-all-closed", () => {});
+    startRunner();
+  }
+
+  function startRunner() {
+    const kind = opts.mode === "undo" ? "undo" : "restore";
+    const progress = createProgress(fs, path.join(out, "progress.json"), {
+      kind,
+      phases: kind === "undo" ? UNDO_PHASES : RESTORE_PHASES,
+      now,
+    });
+
+    app.whenReady().then(async () => {
+      let runner;
+      try {
+        runner = createRestoreRunner(electronDeps({ app, userData, log, progress }));
+      } catch (error) {
+        log("error", "Restore session couldn't start", { error: error?.message });
+        finish({ code: EXIT.FAILED, outcome: "failed", message: error?.message ?? String(error) });
+        return;
+      }
+      const startArgs = () => [...appArgs()];
+      try {
+        if (opts.mode === "status") {
+          const pending = runner.pendingJournal();
+          finish({
+            code: EXIT.OK,
+            outcome: "status",
+            state: runner.readState(),
+            pending: pending ? { kind: pending.kind, phase: pending.phase } : null,
+          });
+          return;
+        }
+        let result;
+        if (opts.mode === "apply") {
+          result = await runner.apply({
+            job,
+            zip: opts.zip,
+            digest: opts.digest,
+            include: opts.include,
+            passphrase,
+          });
+        } else if (opts.mode === "undo") {
+          result = await runner.undo({ job });
+        } else {
+          result = (await runner.resume()) ?? {
+            code: EXIT.OK,
+            outcome: "nothing",
+            message: "nothing to finish",
+          };
+        }
+        if (result.code === EXIT.CONTINUE) {
+          // Check in a fresh process: it proves the settings reached the disk.
+          progress.handoff();
+          const args = [...appArgs(), "--restore-session", "--resume", "--job", job, "--out", out];
+          if (!opts.start && !openAfter) args.push("--no-start");
+          log("info", "Handing over to the checking process", {});
+          app.relaunch({ args });
+          app.quit();
+          return;
+        }
+        progress.clearHandoff();
+        const start = (opts.start || openAfter) && result.code === EXIT.OK;
+        const restartAfterRecovery = recovery && result.code !== EXIT.ROLLED_BACK;
+        finish(result, { relaunch: start || restartAfterRecovery ? startArgs() : null });
+      } catch (error) {
+        log("error", "Restore session failed", { error: error?.message, code: error?.code });
+        if (recovery) {
+          const { dialog } = require("electron");
+          dialog.showErrorBox(
+            "OpenWhispr couldn't finish an interrupted restore",
+            `${error?.message ?? error}\n\nYour data is in ${path.join(userData, "restore-originals")}. Details: ${logFile}`
+          );
+        }
+        finish({
+          code: error?.exit ?? EXIT.FAILED,
+          outcome: "failed",
+          message: error?.message ?? String(error),
+          errorCode: error?.code,
+        });
+      }
+    });
+  }
 }
+
+const LOCK_WAIT_MS = 30_000;
+const LOCK_RETRY_MS = 500;
 
 module.exports = { handleRestoreLaunch, hasPendingJournal };

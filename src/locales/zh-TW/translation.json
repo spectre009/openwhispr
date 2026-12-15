@@ -9991,5 +9991,45 @@
       "body_other": "上次備份已是 {{count, number}} 天前。點選查看原因。",
       "bodyNever": "開啟夜間備份後還沒有完成過備份。點選查看原因。"
     }
+  },
+  "restoreBanner": {
+    "title": "已從 {{date}} 的備份還原（{{computer}}）",
+    "titleNoComputer": "已從 {{date}} 的備份還原",
+    "restored": "已還原：{{list}}。",
+    "parts": {
+      "dictations_one": "{{count, number}} 則聽寫",
+      "dictations_other": "{{count, number}} 則聽寫",
+      "recordings_one": "{{count, number}} 段錄音",
+      "recordings_other": "{{count, number}} 段錄音",
+      "settings": "設定",
+      "keys_one": "{{count, number}} 個 API 金鑰",
+      "keys_other": "{{count, number}} 個 API 金鑰"
+    },
+    "reconnect": "請在「整合」中重新連接行事曆和連接器。搜尋索引會在使用時重建。",
+    "openIntegrations": "開啟整合",
+    "syncHold": "在復原還原之前，這台電腦上的雲端同步會保持關閉。",
+    "retention": {
+      "dictations_one": "你的設定會保留逐字稿 {{period}}：關閉此提示後，會刪除 {{count, number}} 則較舊的聽寫。",
+      "dictations_other": "你的設定會保留逐字稿 {{period}}：關閉此提示後，會刪除 {{count, number}} 則較舊的聽寫。",
+      "recordings_one": "你的設定會保留錄音 {{period}}：關閉此提示後，會刪除 {{count, number}} 段較舊的錄音。",
+      "recordings_other": "你的設定會保留錄音 {{period}}：關閉此提示後，會刪除 {{count, number}} 段較舊的錄音。"
+    },
+    "dismiss": "關閉",
+    "dismissAndClean": "關閉並套用保留期限",
+    "undo": "復原還原（至 {{date}}）",
+    "undoConfirm": {
+      "title": "要復原還原嗎？",
+      "description": "OpenWhispr 會重新啟動，放回還原前的資料。還原後聽寫的內容會另外保留 7 天。",
+      "button": "復原還原"
+    },
+    "errors": {
+      "dismiss": "無法關閉，請再試一次。",
+      "FAILED": "無法開始復原。請改為執行 openwhispr-data restore --undo。",
+      "TOO_OLD": "此還原已超過 7 天，無法復原。",
+      "BACKUP_RUNNING": "正在進行備份，請在完成後再復原。",
+      "DEVELOPMENT": "開發環境中無法從應用程式復原。請執行 openwhispr-data restore --undo。",
+      "NOTHING_TO_UNDO": "沒有可復原的還原。",
+      "NOT_ALLOWED": "請在主視窗中復原還原。"
+    }
   }
 }

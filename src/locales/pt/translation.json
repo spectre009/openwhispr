@@ -10069,5 +10069,50 @@
       "body_other": "O último backup tem {{count, number}} dias. Clique para ver o motivo.",
       "bodyNever": "Nenhum backup foi concluído desde que o backup noturno foi ativado. Clique para ver o motivo."
     }
+  },
+  "restoreBanner": {
+    "title": "Restaurado do backup de {{date}} ({{computer}})",
+    "titleNoComputer": "Restaurado do backup de {{date}}",
+    "restored": "Restaurado: {{list}}.",
+    "parts": {
+      "dictations_one": "{{count, number}} ditado",
+      "dictations_many": "{{count, number}} de ditados",
+      "dictations_other": "{{count, number}} ditados",
+      "recordings_one": "{{count, number}} gravação",
+      "recordings_many": "{{count, number}} de gravações",
+      "recordings_other": "{{count, number}} gravações",
+      "settings": "as configurações",
+      "keys_one": "{{count, number}} chave de API",
+      "keys_many": "{{count, number}} de chaves de API",
+      "keys_other": "{{count, number}} chaves de API"
+    },
+    "reconnect": "Reconecte calendários e conectores em Integrações. O índice de pesquisa é reconstruído conforme você usa.",
+    "openIntegrations": "Abrir Integrações",
+    "syncHold": "A sincronização na nuvem fica desativada neste computador até que a restauração seja desfeita.",
+    "retention": {
+      "dictations_one": "Suas configurações mantêm transcrições por {{period}}: {{count, number}} ditado mais antigo será excluído quando você fechar este aviso.",
+      "dictations_many": "Suas configurações mantêm transcrições por {{period}}: {{count, number}} de ditados mais antigos serão excluídos quando você fechar este aviso.",
+      "dictations_other": "Suas configurações mantêm transcrições por {{period}}: {{count, number}} ditados mais antigos serão excluídos quando você fechar este aviso.",
+      "recordings_one": "Suas configurações mantêm gravações por {{period}}: {{count, number}} gravação mais antiga será excluída quando você fechar este aviso.",
+      "recordings_many": "Suas configurações mantêm gravações por {{period}}: {{count, number}} de gravações mais antigas serão excluídas quando você fechar este aviso.",
+      "recordings_other": "Suas configurações mantêm gravações por {{period}}: {{count, number}} gravações mais antigas serão excluídas quando você fechar este aviso."
+    },
+    "dismiss": "Fechar",
+    "dismissAndClean": "Fechar e aplicar a retenção",
+    "undo": "Desfazer a restauração (até {{date}})",
+    "undoConfirm": {
+      "title": "Desfazer a restauração?",
+      "description": "O OpenWhispr reinicia e devolve os dados que estavam aqui antes da restauração. O que você ditou desde então fica guardado à parte por 7 dias.",
+      "button": "Desfazer a restauração"
+    },
+    "errors": {
+      "dismiss": "Não foi possível fechar. Tente novamente.",
+      "FAILED": "Não foi possível iniciar o desfazer. Execute openwhispr-data restore --undo.",
+      "TOO_OLD": "Esta restauração tem mais de 7 dias e não pode ser desfeita.",
+      "BACKUP_RUNNING": "Um backup está em andamento. Desfaça quando terminar.",
+      "DEVELOPMENT": "Indisponível no app em desenvolvimento. Execute openwhispr-data restore --undo.",
+      "NOTHING_TO_UNDO": "Não há restauração para desfazer.",
+      "NOT_ALLOWED": "Desfaça a restauração na janela principal."
+    }
   }
 }

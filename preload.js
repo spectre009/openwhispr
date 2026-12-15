@@ -1093,6 +1093,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
   backupScheduleRunNow: () => ipcRenderer.invoke("backup-schedule-run-now"),
   backupScheduleOpenTaskScheduler: () => ipcRenderer.invoke("backup-schedule-open-task-scheduler"),
   backupHealthGet: () => ipcRenderer.invoke("backup-health-get"),
+  restoreGetState: () => ipcRenderer.invoke("restore-get-state"),
+  restoreDismiss: () => ipcRenderer.invoke("restore-dismiss"),
+  restoreUndo: () => ipcRenderer.invoke("restore-undo"),
   onBackupHealthChanged: registerListener(
     "backup-health-changed",
     (callback) => (_event, health) => callback(health)

@@ -10893,5 +10893,65 @@
       "body_other": "عمر آخر نسخة احتياطية {{count, number}} يوم. انقر لمعرفة السبب.",
       "bodyNever": "لم تكتمل أي نسخة احتياطية منذ تشغيل النسخ الاحتياطي الليلي. انقر لمعرفة السبب."
     }
+  },
+  "restoreBanner": {
+    "title": "تمت الاستعادة من النسخة الاحتياطية بتاريخ {{date}} ({{computer}})",
+    "titleNoComputer": "تمت الاستعادة من النسخة الاحتياطية بتاريخ {{date}}",
+    "restored": "تمت استعادة: {{list}}.",
+    "parts": {
+      "dictations_zero": "{{count, number}} إملاء",
+      "dictations_one": "إملاء واحد ({{count, number}})",
+      "dictations_two": "إملاءان ({{count, number}})",
+      "dictations_few": "{{count, number}} إملاءات",
+      "dictations_many": "{{count, number}} إملاءً",
+      "dictations_other": "{{count, number}} إملاء",
+      "recordings_zero": "{{count, number}} تسجيل",
+      "recordings_one": "تسجيل واحد ({{count, number}})",
+      "recordings_two": "تسجيلان ({{count, number}})",
+      "recordings_few": "{{count, number}} تسجيلات",
+      "recordings_many": "{{count, number}} تسجيلًا",
+      "recordings_other": "{{count, number}} تسجيل",
+      "settings": "الإعدادات",
+      "keys_zero": "{{count, number}} مفتاح API",
+      "keys_one": "مفتاح API واحد ({{count, number}})",
+      "keys_two": "مفتاحا API ({{count, number}})",
+      "keys_few": "{{count, number}} مفاتيح API",
+      "keys_many": "{{count, number}} مفتاحًا لـ API",
+      "keys_other": "{{count, number}} مفتاح API"
+    },
+    "reconnect": "أعد ربط التقويمات والموصلات في التكاملات. يُعاد بناء فهرس البحث أثناء الاستخدام.",
+    "openIntegrations": "فتح التكاملات",
+    "syncHold": "تبقى المزامنة السحابية متوقفة على هذا الكمبيوتر حتى يتم التراجع عن الاستعادة.",
+    "retention": {
+      "dictations_zero": "تحتفظ إعداداتك بالنصوص {{period}}: سيُحذف {{count, number}} إملاء أقدم عند إغلاق هذا.",
+      "dictations_one": "تحتفظ إعداداتك بالنصوص {{period}}: سيُحذف إملاء أقدم واحد ({{count, number}}) عند إغلاق هذا.",
+      "dictations_two": "تحتفظ إعداداتك بالنصوص {{period}}: سيُحذف إملاءان أقدم ({{count, number}}) عند إغلاق هذا.",
+      "dictations_few": "تحتفظ إعداداتك بالنصوص {{period}}: ستُحذف {{count, number}} إملاءات أقدم عند إغلاق هذا.",
+      "dictations_many": "تحتفظ إعداداتك بالنصوص {{period}}: سيُحذف {{count, number}} إملاءً أقدم عند إغلاق هذا.",
+      "dictations_other": "تحتفظ إعداداتك بالنصوص {{period}}: سيُحذف {{count, number}} إملاء أقدم عند إغلاق هذا.",
+      "recordings_zero": "تحتفظ إعداداتك بالتسجيلات {{period}}: سيُحذف {{count, number}} تسجيل أقدم عند إغلاق هذا.",
+      "recordings_one": "تحتفظ إعداداتك بالتسجيلات {{period}}: سيُحذف تسجيل أقدم واحد ({{count, number}}) عند إغلاق هذا.",
+      "recordings_two": "تحتفظ إعداداتك بالتسجيلات {{period}}: سيُحذف تسجيلان أقدم ({{count, number}}) عند إغلاق هذا.",
+      "recordings_few": "تحتفظ إعداداتك بالتسجيلات {{period}}: ستُحذف {{count, number}} تسجيلات أقدم عند إغلاق هذا.",
+      "recordings_many": "تحتفظ إعداداتك بالتسجيلات {{period}}: سيُحذف {{count, number}} تسجيلًا أقدم عند إغلاق هذا.",
+      "recordings_other": "تحتفظ إعداداتك بالتسجيلات {{period}}: سيُحذف {{count, number}} تسجيل أقدم عند إغلاق هذا."
+    },
+    "dismiss": "إغلاق",
+    "dismissAndClean": "إغلاق وتطبيق مدة الاحتفاظ",
+    "undo": "التراجع عن الاستعادة (حتى {{date}})",
+    "undoConfirm": {
+      "title": "التراجع عن الاستعادة؟",
+      "description": "يُعاد تشغيل OpenWhispr ويُرجع البيانات التي كانت هنا قبل الاستعادة. ما أمليته منذ الاستعادة يُحفظ جانبًا لمدة 7 أيام.",
+      "button": "التراجع عن الاستعادة"
+    },
+    "errors": {
+      "dismiss": "تعذّر الإغلاق. حاول مرة أخرى.",
+      "FAILED": "تعذّر بدء التراجع. شغّل openwhispr-data restore --undo بدلًا من ذلك.",
+      "TOO_OLD": "مضى على هذه الاستعادة أكثر من 7 أيام ولا يمكن التراجع عنها.",
+      "BACKUP_RUNNING": "يجري نسخ احتياطي الآن. تراجع بعد انتهائه.",
+      "DEVELOPMENT": "غير متاح من التطبيق أثناء التطوير. شغّل openwhispr-data restore --undo.",
+      "NOTHING_TO_UNDO": "لا توجد استعادة للتراجع عنها.",
+      "NOT_ALLOWED": "تراجع عن الاستعادة من النافذة الرئيسية."
+    }
   }
 }

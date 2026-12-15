@@ -10069,5 +10069,50 @@
       "body_other": "La dernière sauvegarde date de {{count, number}} jours. Cliquez pour savoir pourquoi.",
       "bodyNever": "Aucune sauvegarde n'a abouti depuis l'activation de la sauvegarde nocturne. Cliquez pour savoir pourquoi."
     }
+  },
+  "restoreBanner": {
+    "title": "Restauré depuis la sauvegarde du {{date}} ({{computer}})",
+    "titleNoComputer": "Restauré depuis la sauvegarde du {{date}}",
+    "restored": "Restauré : {{list}}.",
+    "parts": {
+      "dictations_one": "{{count, number}} dictée",
+      "dictations_many": "{{count, number}} de dictées",
+      "dictations_other": "{{count, number}} dictées",
+      "recordings_one": "{{count, number}} enregistrement",
+      "recordings_many": "{{count, number}} d’enregistrements",
+      "recordings_other": "{{count, number}} enregistrements",
+      "settings": "les paramètres",
+      "keys_one": "{{count, number}} clé d’API",
+      "keys_many": "{{count, number}} de clés d’API",
+      "keys_other": "{{count, number}} clés d’API"
+    },
+    "reconnect": "Reconnectez les calendriers et les connecteurs dans Intégrations. L’index de recherche se reconstruit au fil de l’utilisation.",
+    "openIntegrations": "Ouvrir Intégrations",
+    "syncHold": "La synchronisation cloud reste désactivée sur cet ordinateur jusqu’à l’annulation de la restauration.",
+    "retention": {
+      "dictations_one": "Vos paramètres conservent les transcriptions {{period}} : {{count, number}} dictée plus ancienne sera supprimée quand vous fermerez ceci.",
+      "dictations_many": "Vos paramètres conservent les transcriptions {{period}} : {{count, number}} de dictées plus anciennes seront supprimées quand vous fermerez ceci.",
+      "dictations_other": "Vos paramètres conservent les transcriptions {{period}} : {{count, number}} dictées plus anciennes seront supprimées quand vous fermerez ceci.",
+      "recordings_one": "Vos paramètres conservent les enregistrements {{period}} : {{count, number}} enregistrement plus ancien sera supprimé quand vous fermerez ceci.",
+      "recordings_many": "Vos paramètres conservent les enregistrements {{period}} : {{count, number}} d’enregistrements plus anciens seront supprimés quand vous fermerez ceci.",
+      "recordings_other": "Vos paramètres conservent les enregistrements {{period}} : {{count, number}} enregistrements plus anciens seront supprimés quand vous fermerez ceci."
+    },
+    "dismiss": "Fermer",
+    "dismissAndClean": "Fermer et appliquer la conservation",
+    "undo": "Annuler la restauration (jusqu’au {{date}})",
+    "undoConfirm": {
+      "title": "Annuler la restauration ?",
+      "description": "OpenWhispr redémarre et remet les données présentes avant la restauration. Ce que vous avez dicté depuis est mis de côté pendant 7 jours.",
+      "button": "Annuler la restauration"
+    },
+    "errors": {
+      "dismiss": "Impossible de fermer. Réessayez.",
+      "FAILED": "Impossible de lancer l’annulation. Exécutez plutôt openwhispr-data restore --undo.",
+      "TOO_OLD": "Cette restauration date de plus de 7 jours et ne peut pas être annulée.",
+      "BACKUP_RUNNING": "Une sauvegarde est en cours. Annulez une fois terminée.",
+      "DEVELOPMENT": "Indisponible depuis l’app en développement. Exécutez openwhispr-data restore --undo.",
+      "NOTHING_TO_UNDO": "Il n’y a aucune restauration à annuler.",
+      "NOT_ALLOWED": "Annulez la restauration depuis la fenêtre principale."
+    }
   }
 }

@@ -1,6 +1,9 @@
 // Pure decision logic for sync passes, kept out of SyncService so the
 // node --test suite can cover it (the cloudSyncGuards.js precedent, #1290).
 
+/** Set by a restore that replaced History (helpers/backup/restorePlan.js SYNC_HOLD_KEY). */
+export const RESTORE_SYNC_HOLD_KEY = "restoreSyncHold";
+
 export interface SyncConsent {
   /** Backup of everything the user has NOT explicitly shared. */
   backup: boolean;
@@ -31,7 +34,10 @@ export function resolveSyncConsent(state: {
   backupAllowedByPolicy: boolean;
   dataRetentionEnabled: boolean;
   insightsSyncEnabled: boolean;
+  /** A restore replaced History here (`restoreSyncHold`): nothing syncs until it's undone. */
+  restoreHold?: boolean;
 }): SyncConsent {
+  if (state.restoreHold) return { shared: false, backup: false, analytics: false };
   const shared = state.authValidated && state.signedIn;
   return {
     shared,

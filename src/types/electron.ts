@@ -21,6 +21,7 @@ import type {
   BackupStartResult,
   BackupState,
   BackupVerifyResult,
+  RestoreBannerState,
 } from "./backup";
 import type { SettingsTarget } from "./agentInteractions";
 import type {
@@ -5040,6 +5041,10 @@ declare global {
       backupScheduleOpenTaskScheduler?: () => Promise<{ success: boolean }>;
       backupHealthGet?: () => Promise<BackupHealth | null>;
       onBackupHealthChanged?: (callback: (health: BackupHealth) => void) => () => void;
+      // The restore banner (helpers/backup/restoreIpc.js).
+      restoreGetState?: () => Promise<RestoreBannerState | null>;
+      restoreDismiss?: () => Promise<{ success: boolean; code?: string }>;
+      restoreUndo?: () => Promise<{ success: boolean; code?: string }>;
       // The model catalog's updates from the signed registry (#3081).
       getModelRegistryUpdates?: () => Promise<boolean>;
       setModelRegistryUpdates?: (enabled: boolean) => Promise<{ success: boolean; error?: string }>;

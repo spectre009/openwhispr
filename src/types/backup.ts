@@ -163,6 +163,30 @@ export interface BackupHealth {
   lastFailure?: { exitCode: number; at: string } | null;
 }
 
+/** main's restoreIpc.js `restore-get-state`: the banner after a restore. */
+export interface RestoreBannerState {
+  job: string;
+  restoredAt: string;
+  undoUntil: string;
+  canUndo: boolean;
+  from: { name: string; computer?: string; createdAt?: string; appVersion?: string } | null;
+  categories: Partial<Record<"history" | "recordings" | "settings" | "keys" | "logs", boolean>>;
+  counts: {
+    dictations?: number | null;
+    recordings?: number;
+    keys?: number;
+    settings?: boolean;
+    skills?: boolean;
+  };
+  retentionPaused: boolean;
+  impact: {
+    dictations: number;
+    recordings: number;
+    transcriptDays: number;
+    sweepDays: number;
+  } | null;
+}
+
 export interface BackupScheduleSaveResult {
   success: boolean;
   code?: string;

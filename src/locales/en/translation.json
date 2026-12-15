@@ -9991,5 +9991,45 @@
       "body_other": "The last backup is {{count, number}} days old. Click to see why.",
       "bodyNever": "No backup has finished since the nightly backup was turned on. Click to see why."
     }
+  },
+  "restoreBanner": {
+    "title": "Restored from the backup of {{date}} ({{computer}})",
+    "titleNoComputer": "Restored from the backup of {{date}}",
+    "restored": "Restored: {{list}}.",
+    "parts": {
+      "dictations_one": "{{count, number}} dictation",
+      "dictations_other": "{{count, number}} dictations",
+      "recordings_one": "{{count, number}} recording",
+      "recordings_other": "{{count, number}} recordings",
+      "settings": "settings",
+      "keys_one": "{{count, number}} API key",
+      "keys_other": "{{count, number}} API keys"
+    },
+    "reconnect": "Reconnect calendars and connectors in Integrations. The search index rebuilds as you use it.",
+    "openIntegrations": "Open Integrations",
+    "syncHold": "Cloud sync stays off on this computer until the restore is undone.",
+    "retention": {
+      "dictations_one": "Your settings keep transcripts for {{period}}: {{count, number}} older dictation will be deleted when you dismiss this.",
+      "dictations_other": "Your settings keep transcripts for {{period}}: {{count, number}} older dictations will be deleted when you dismiss this.",
+      "recordings_one": "Your settings keep recordings for {{period}}: {{count, number}} older recording will be deleted when you dismiss this.",
+      "recordings_other": "Your settings keep recordings for {{period}}: {{count, number}} older recordings will be deleted when you dismiss this."
+    },
+    "dismiss": "Dismiss",
+    "dismissAndClean": "Dismiss and apply retention",
+    "undo": "Undo restore (until {{date}})",
+    "undoConfirm": {
+      "title": "Undo the restore?",
+      "description": "OpenWhispr restarts and puts back the data that was here before the restore. Anything you dictated since the restore is set aside for 7 days.",
+      "button": "Undo restore"
+    },
+    "errors": {
+      "dismiss": "Couldn't dismiss this. Try again.",
+      "FAILED": "Couldn't start the Undo. Run openwhispr-data restore --undo instead.",
+      "TOO_OLD": "This restore is more than 7 days old and can't be undone.",
+      "BACKUP_RUNNING": "A backup is running. Undo once it's done.",
+      "DEVELOPMENT": "Undo from the app isn't available in development. Run openwhispr-data restore --undo.",
+      "NOTHING_TO_UNDO": "There's no restore to undo.",
+      "NOT_ALLOWED": "Undo restore from the main window."
+    }
   }
 }

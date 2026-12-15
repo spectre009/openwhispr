@@ -98,6 +98,7 @@ const { registerProcessInventoryIpc } = require("./processInventory");
 const { logText } = require("../utils/logText.js");
 const { mergeBitrateFor } = require("../utils/recordingQuality.js");
 const { recordingSweepDays } = require("../utils/retentionPeriods.js");
+const { isRetentionPausedByRestore } = require("./backup/restoreState");
 const { getBuildInfo } = require("./buildInfo");
 // The renderer's ModelRegistry is not main-loadable; the route resolver only
 // needs {id, baseUrl} per provider. registryData.js carries the providers the
@@ -2056,6 +2057,15 @@ class IPCHandlers {
   }
 
   _runRetentionCleanup() {
+    // After a restore the sweep waits for its banner, which says what it would delete.
+    if (isRetentionPausedByRestore(app.getPath("userData"))) {
+      debugLogger.info(
+        "Retention cleanup paused until the restore banner is dismissed",
+        {},
+        "audio-storage"
+      );
+      return;
+    }
     // A running backup copies recordings its snapshot named; the sweep waits for it to end.
     if (backupGuard.isHeld()) {
       backupGuard.runOrDefer("retention", () => this._runRetentionCleanup());
@@ -17636,12 +17646,46 @@ class IPCHandlers {
         ),
       getHealth: () => this.backupHealth?.get() ?? null,
     });
+    this._registerRestoreIpc();
     this._createBackupHealth();
     // A request written while the app was starting, or before it was running.
     setImmediate(() => {
       this.backupService.scanRequests().catch((error) => {
         debugLogger.warn("Backup request scan failed", { error: error?.message }, "backup");
       });
+    });
+  }
+
+  // The restore banner (restoreIpc.js): its state, Dismiss (which lets retention run again)
+  // and Undo, which restarts the app as an Undo session.
+  _registerRestoreIpc() {
+    const { registerRestoreIpc } = require("./backup/restoreIpc");
+    registerRestoreIpc({
+      ipcMain,
+      userData: app.getPath("userData"),
+      isControlPanelFrame: (event) => {
+        const panel = this.windowManager?.controlPanelWindow?.webContents;
+        return Boolean(panel) && event.sender === panel && event.senderFrame === panel.mainFrame;
+      },
+      getDatabase: () => this.databaseManager?.db ?? null,
+      audioDir: this.audioStorageManager?.getAudioDir?.(),
+      retention: () => {
+        const { audioRetentionDays, transcriptRetentionDays } = this._retentionSettings;
+        return {
+          transcriptDays: transcriptRetentionDays,
+          sweepDays: recordingSweepDays(audioRetentionDays, transcriptRetentionDays),
+        };
+      },
+      isBackupRunning: () => backupGuard.isHeld(),
+      onDismissed: () => {
+        if (this._retentionSettingsSynced) this._runRetentionCleanup();
+      },
+      relaunchForUndo: (args) => {
+        this.updateManager?.deferInstallOnQuit?.();
+        app.relaunch({ args });
+        app.quit();
+      },
+      logger: debugLogger,
     });
   }
 

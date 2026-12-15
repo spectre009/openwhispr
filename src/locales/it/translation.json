@@ -10062,5 +10062,50 @@
       "body_other": "L'ultimo backup risale a {{count, number}} giorni fa. Fai clic per vedere perché.",
       "bodyNever": "Nessun backup è stato completato da quando hai attivato il backup notturno. Fai clic per vedere perché."
     }
+  },
+  "restoreBanner": {
+    "title": "Ripristinato dal backup del {{date}} ({{computer}})",
+    "titleNoComputer": "Ripristinato dal backup del {{date}}",
+    "restored": "Ripristinato: {{list}}.",
+    "parts": {
+      "dictations_one": "{{count, number}} dettatura",
+      "dictations_many": "{{count, number}} di dettature",
+      "dictations_other": "{{count, number}} dettature",
+      "recordings_one": "{{count, number}} registrazione",
+      "recordings_many": "{{count, number}} di registrazioni",
+      "recordings_other": "{{count, number}} registrazioni",
+      "settings": "le impostazioni",
+      "keys_one": "{{count, number}} chiave API",
+      "keys_many": "{{count, number}} di chiavi API",
+      "keys_other": "{{count, number}} chiavi API"
+    },
+    "reconnect": "Ricollega calendari e connettori in Integrazioni. L’indice di ricerca si ricostruisce mentre usi l’app.",
+    "openIntegrations": "Apri Integrazioni",
+    "syncHold": "La sincronizzazione cloud resta disattivata su questo computer finché il ripristino non viene annullato.",
+    "retention": {
+      "dictations_one": "Le tue impostazioni conservano le trascrizioni {{period}}: {{count, number}} dettatura più vecchia verrà eliminata quando chiudi questo avviso.",
+      "dictations_many": "Le tue impostazioni conservano le trascrizioni {{period}}: {{count, number}} di dettature più vecchie verranno eliminate quando chiudi questo avviso.",
+      "dictations_other": "Le tue impostazioni conservano le trascrizioni {{period}}: {{count, number}} dettature più vecchie verranno eliminate quando chiudi questo avviso.",
+      "recordings_one": "Le tue impostazioni conservano le registrazioni {{period}}: {{count, number}} registrazione più vecchia verrà eliminata quando chiudi questo avviso.",
+      "recordings_many": "Le tue impostazioni conservano le registrazioni {{period}}: {{count, number}} di registrazioni più vecchie verranno eliminate quando chiudi questo avviso.",
+      "recordings_other": "Le tue impostazioni conservano le registrazioni {{period}}: {{count, number}} registrazioni più vecchie verranno eliminate quando chiudi questo avviso."
+    },
+    "dismiss": "Chiudi",
+    "dismissAndClean": "Chiudi e applica la conservazione",
+    "undo": "Annulla il ripristino (fino al {{date}})",
+    "undoConfirm": {
+      "title": "Annullare il ripristino?",
+      "description": "OpenWhispr si riavvia e rimette i dati presenti prima del ripristino. Ciò che hai dettato da allora viene messo da parte per 7 giorni.",
+      "button": "Annulla il ripristino"
+    },
+    "errors": {
+      "dismiss": "Impossibile chiudere. Riprova.",
+      "FAILED": "Impossibile avviare l’annullamento. Esegui openwhispr-data restore --undo.",
+      "TOO_OLD": "Questo ripristino ha più di 7 giorni e non può essere annullato.",
+      "BACKUP_RUNNING": "È in corso un backup. Annulla quando è terminato.",
+      "DEVELOPMENT": "Non disponibile dall’app in sviluppo. Esegui openwhispr-data restore --undo.",
+      "NOTHING_TO_UNDO": "Non c’è alcun ripristino da annullare.",
+      "NOT_ALLOWED": "Annulla il ripristino dalla finestra principale."
+    }
   }
 }

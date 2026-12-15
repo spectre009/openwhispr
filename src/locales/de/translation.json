@@ -9991,5 +9991,45 @@
       "body_other": "Die letzte Sicherung ist {{count, number}} Tage alt. Klicke, um den Grund zu sehen.",
       "bodyNever": "Seit die nächtliche Sicherung eingeschaltet ist, wurde keine Sicherung fertig. Klicke, um den Grund zu sehen."
     }
+  },
+  "restoreBanner": {
+    "title": "Aus der Sicherung vom {{date}} wiederhergestellt ({{computer}})",
+    "titleNoComputer": "Aus der Sicherung vom {{date}} wiederhergestellt",
+    "restored": "Wiederhergestellt: {{list}}.",
+    "parts": {
+      "dictations_one": "{{count, number}} Diktat",
+      "dictations_other": "{{count, number}} Diktate",
+      "recordings_one": "{{count, number}} Aufnahme",
+      "recordings_other": "{{count, number}} Aufnahmen",
+      "settings": "Einstellungen",
+      "keys_one": "{{count, number}} API-Schlüssel",
+      "keys_other": "{{count, number}} API-Schlüssel"
+    },
+    "reconnect": "Verbinde Kalender und Connectors unter Integrationen neu. Der Suchindex wird bei der Nutzung neu aufgebaut.",
+    "openIntegrations": "Integrationen öffnen",
+    "syncHold": "Die Cloud-Synchronisierung bleibt auf diesem Computer aus, bis die Wiederherstellung rückgängig gemacht wird.",
+    "retention": {
+      "dictations_one": "Deine Einstellungen behalten Transkripte {{period}} lang: {{count, number}} älteres Diktat wird gelöscht, wenn du dies schließt.",
+      "dictations_other": "Deine Einstellungen behalten Transkripte {{period}} lang: {{count, number}} ältere Diktate werden gelöscht, wenn du dies schließt.",
+      "recordings_one": "Deine Einstellungen behalten Aufnahmen {{period}} lang: {{count, number}} ältere Aufnahme wird gelöscht, wenn du dies schließt.",
+      "recordings_other": "Deine Einstellungen behalten Aufnahmen {{period}} lang: {{count, number}} ältere Aufnahmen werden gelöscht, wenn du dies schließt."
+    },
+    "dismiss": "Schließen",
+    "dismissAndClean": "Schließen und Aufbewahrung anwenden",
+    "undo": "Wiederherstellung rückgängig machen (bis {{date}})",
+    "undoConfirm": {
+      "title": "Wiederherstellung rückgängig machen?",
+      "description": "OpenWhispr startet neu und stellt die Daten von vor der Wiederherstellung wieder her. Alles, was du seitdem diktiert hast, wird 7 Tage lang beiseitegelegt.",
+      "button": "Rückgängig machen"
+    },
+    "errors": {
+      "dismiss": "Konnte nicht geschlossen werden. Versuche es erneut.",
+      "FAILED": "Das Rückgängigmachen konnte nicht gestartet werden. Führe stattdessen openwhispr-data restore --undo aus.",
+      "TOO_OLD": "Diese Wiederherstellung ist älter als 7 Tage und kann nicht rückgängig gemacht werden.",
+      "BACKUP_RUNNING": "Eine Sicherung läuft. Mache es rückgängig, wenn sie fertig ist.",
+      "DEVELOPMENT": "In der Entwicklung nicht aus der App verfügbar. Führe openwhispr-data restore --undo aus.",
+      "NOTHING_TO_UNDO": "Es gibt keine Wiederherstellung zum Rückgängigmachen.",
+      "NOT_ALLOWED": "Mache die Wiederherstellung im Hauptfenster rückgängig."
+    }
   }
 }

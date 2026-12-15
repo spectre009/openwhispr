@@ -9991,5 +9991,45 @@
       "body_other": "最後のバックアップは{{count, number}}日前です。クリックすると理由がわかります。",
       "bodyNever": "夜間バックアップをオンにしてから、完了したバックアップがありません。クリックすると理由がわかります。"
     }
+  },
+  "restoreBanner": {
+    "title": "{{date}} のバックアップから復元しました（{{computer}}）",
+    "titleNoComputer": "{{date}} のバックアップから復元しました",
+    "restored": "復元した内容: {{list}}。",
+    "parts": {
+      "dictations_one": "{{count, number}} 件のディクテーション",
+      "dictations_other": "{{count, number}} 件のディクテーション",
+      "recordings_one": "{{count, number}} 件の録音",
+      "recordings_other": "{{count, number}} 件の録音",
+      "settings": "設定",
+      "keys_one": "{{count, number}} 個の API キー",
+      "keys_other": "{{count, number}} 個の API キー"
+    },
+    "reconnect": "カレンダーとコネクタを「連携」で接続し直してください。検索インデックスは使用中に再構築されます。",
+    "openIntegrations": "連携を開く",
+    "syncHold": "復元を元に戻すまで、このコンピューターではクラウド同期がオフのままです。",
+    "retention": {
+      "dictations_one": "設定ではトランスクリプトを {{period}}保持します。これを閉じると、それより古いディクテーション {{count, number}} 件が削除されます。",
+      "dictations_other": "設定ではトランスクリプトを {{period}}保持します。これを閉じると、それより古いディクテーション {{count, number}} 件が削除されます。",
+      "recordings_one": "設定では録音を {{period}}保持します。これを閉じると、それより古い録音 {{count, number}} 件が削除されます。",
+      "recordings_other": "設定では録音を {{period}}保持します。これを閉じると、それより古い録音 {{count, number}} 件が削除されます。"
+    },
+    "dismiss": "閉じる",
+    "dismissAndClean": "閉じて保持期間を適用",
+    "undo": "復元を元に戻す（{{date}} まで）",
+    "undoConfirm": {
+      "title": "復元を元に戻しますか？",
+      "description": "OpenWhispr が再起動し、復元前のデータに戻します。復元後にディクテーションした内容は 7 日間別に保管されます。",
+      "button": "復元を元に戻す"
+    },
+    "errors": {
+      "dismiss": "閉じられませんでした。もう一度お試しください。",
+      "FAILED": "元に戻す処理を開始できませんでした。openwhispr-data restore --undo を実行してください。",
+      "TOO_OLD": "この復元から 7 日以上経過しているため、元に戻せません。",
+      "BACKUP_RUNNING": "バックアップを実行中です。終了後に元に戻してください。",
+      "DEVELOPMENT": "開発中はアプリから使用できません。openwhispr-data restore --undo を実行してください。",
+      "NOTHING_TO_UNDO": "元に戻す復元はありません。",
+      "NOT_ALLOWED": "メインウィンドウから復元を元に戻してください。"
+    }
   }
 }

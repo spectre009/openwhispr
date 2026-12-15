@@ -96,6 +96,7 @@ import {
   resolvePulledNoteFolderId,
   resolvePullCursorAdvance,
   resolveSyncConsent,
+  RESTORE_SYNC_HOLD_KEY,
   shouldRunAmbientTeamOnlyPass,
   revokedNoteForkUpdate,
   shouldSetOwnerFromCloud,
@@ -692,6 +693,7 @@ export class SyncService {
         localStorage.getItem("dataRetentionEnabled") !== "false"
       ),
       insightsSyncEnabled: localStorage.getItem("insightsSyncEnabled") === "true",
+      restoreHold: localStorage.getItem(RESTORE_SYNC_HOLD_KEY) === "1",
     });
   }
 
