@@ -15,6 +15,47 @@ class VerifyError extends Error {
   }
 }
 
+function openArchive(filePath, limits) {
+  try {
+    return ZipReader.open(filePath, limits);
+  } catch (error) {
+    if (error instanceof ZipError)
+      throw new VerifyError(`not a valid backup archive: ${error.message}`, "BACKUP_NOT_ZIP");
+    throw new VerifyError(
+      `can't read the file: ${error.code || error.message}`,
+      "BACKUP_UNREADABLE"
+    );
+  }
+}
+
+async function readManifestFrom(reader) {
+  const manifestEntry = reader.get(MANIFEST_NAME);
+  if (!manifestEntry)
+    throw new VerifyError("no manifest.json: not an OpenWhispr backup", "BACKUP_NO_MANIFEST");
+  try {
+    return parseManifest(await reader.read(manifestEntry, { maxBytes: MAX_MANIFEST_BYTES }));
+  } catch (error) {
+    if (error instanceof ManifestError)
+      throw new VerifyError(`manifest: ${error.message}`, error.code);
+    if (error instanceof ZipError)
+      throw new VerifyError(`manifest: ${error.message}`, "BACKUP_MANIFEST_INVALID");
+    throw error;
+  }
+}
+
+/**
+ * Only the manifest, through the same structural checks (no member is hashed): what a listing
+ * shows. Rejects with the VerifyError codes below.
+ */
+async function readArchiveManifest(filePath, { limits } = {}) {
+  const reader = openArchive(filePath, limits);
+  try {
+    return await readManifestFrom(reader);
+  } finally {
+    reader.close();
+  }
+}
+
 /**
  * Verify the archive at `filePath`. Resolves `{ manifest, members, bytes }` (bytes = the members'
  * uncompressed total) or rejects with a VerifyError whose code is one of BACKUP_UNREADABLE,
@@ -24,31 +65,9 @@ class VerifyError extends Error {
  * reports bytes checked.
  */
 async function verifyArchive(filePath, { gate, onProgress, limits } = {}) {
-  let reader;
+  const reader = openArchive(filePath, limits);
   try {
-    reader = ZipReader.open(filePath, limits);
-  } catch (error) {
-    if (error instanceof ZipError)
-      throw new VerifyError(`not a valid backup archive: ${error.message}`, "BACKUP_NOT_ZIP");
-    throw new VerifyError(
-      `can't read the file: ${error.code || error.message}`,
-      "BACKUP_UNREADABLE"
-    );
-  }
-  try {
-    const manifestEntry = reader.get(MANIFEST_NAME);
-    if (!manifestEntry)
-      throw new VerifyError("no manifest.json: not an OpenWhispr backup", "BACKUP_NO_MANIFEST");
-    let manifest;
-    try {
-      manifest = parseManifest(await reader.read(manifestEntry, { maxBytes: MAX_MANIFEST_BYTES }));
-    } catch (error) {
-      if (error instanceof ManifestError)
-        throw new VerifyError(`manifest: ${error.message}`, error.code);
-      if (error instanceof ZipError)
-        throw new VerifyError(`manifest: ${error.message}`, "BACKUP_MANIFEST_INVALID");
-      throw error;
-    }
+    const manifest = await readManifestFrom(reader);
 
     // Exactly the manifest's members (by exact name), plus the manifest itself.
     const expected = new Map(manifest.members.map((m) => [m.path, m]));
@@ -106,4 +125,4 @@ async function verifyArchive(filePath, { gate, onProgress, limits } = {}) {
   }
 }
 
-module.exports = { verifyArchive, VerifyError };
+module.exports = { verifyArchive, readArchiveManifest, VerifyError };

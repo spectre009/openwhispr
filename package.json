@@ -81,6 +81,7 @@
     "lint": "eslint . && cd src && eslint .",
     "test": "node --import tsx --require ./test/setup/noSystemBrowser.cjs --test \"test/**/*.test.js\"",
     "test:electron": "node scripts/test-electron.js",
+    "openwhispr-data": "node src/cli/openwhispr-data.js",
     "typecheck": "cd src && tsc --noEmit",
     "quality-check": "npm run model-registry:verify && npm run format:check && npm run typecheck",
     "i18n:check": "node scripts/check-i18n.js",
