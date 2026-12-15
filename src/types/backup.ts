@@ -33,6 +33,10 @@ export interface BackupState {
   running: (BackupProgress & { jobId: string; trigger: string }) | null;
   receipts: BackupReceipt[];
   destination: string | null;
+  /** The root of the drive OpenWhispr's data is on ("C:\\"), to warn about a same-drive copy. */
+  dataRoot?: string | null;
+  /** The installed openwhispr-data.cmd; null when running from source or off Windows. */
+  cliPath?: string | null;
 }
 
 export interface BackupStartResult {

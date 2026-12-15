@@ -2349,6 +2349,10 @@
         "title": "ストレージ",
         "description": "OpenWhispr がこのコンピューターに保存しているもの、その場所、サイズ、保存期間。"
       },
+      "backups": {
+        "title": "バックアップ",
+        "description": "履歴、設定、録音、ログを検証済みの 1 つの ZIP にまとめ、選んだドライブに保存します。"
+      },
       "processes": {
         "title": "プロセスとリソース",
         "description": "OpenWhispr が今実行しているすべてのプログラムと、それぞれの役割、使用しているリソース。"
@@ -4316,6 +4320,176 @@
         "clearDescription": "Chromium のウェブとコードのキャッシュを消去します。設定、履歴、サインインには影響しません。キャッシュが再び溜まるまで、アプリが少し遅くなることがあります。",
         "cleared": "アプリのキャッシュを消去しました。",
         "clearFailed": "アプリのキャッシュを消去できませんでした。"
+      }
+    },
+    "backups": {
+      "runningRefusal": "バックアップの実行中です。終わってからもう一度お試しください。",
+      "showInFolder": "フォルダーに表示",
+      "omission": "{{category}}: {{reason}}（{{n}}）",
+      "create": "バックアップを作成",
+      "estimate": "約 {{size}}。保存する前にファイルを検証します。",
+      "notIncluded": "バックアップしないもの: ローカルモデル（{{models}}、再ダウンロードされます）と検索インデックス（自動で再構築されます）。",
+      "status": {
+        "title": "最後のバックアップ",
+        "loading": "読み込み中…",
+        "unavailable": "現在バックアップは使えません。バックアップサービスが起動しませんでした。理由はログに記録されています。",
+        "none": "まだバックアップはありません。",
+        "last": "{{ago}} · {{size}}",
+        "latestFailed": "最後の試行（{{ago}}）: {{outcome}}。{{reason}}",
+        "recent": "最近の実行"
+      },
+      "outcome": {
+        "complete": "完了",
+        "omissions_one": "完了（{{count, number}} 件を除外）",
+        "omissions_other": "完了（{{count, number}} 件を除外）",
+        "failed": "失敗",
+        "busy": "スキップ: 別のバックアップが実行中でした",
+        "destination": "バックアップフォルダーを使用できません",
+        "interrupted": "中断",
+        "cancelled": "キャンセル"
+      },
+      "now": {
+        "title": "今すぐバックアップ",
+        "description": "含める内容を選びます。API キー以外はすべて選択済みです。API キーにはパスフレーズが必要です。"
+      },
+      "categories": {
+        "title": "バックアップする内容",
+        "history": {
+          "label": "履歴とメモ",
+          "description": "ディクテーションとその手順・レビュー、メモ、チャット、辞書、用語集、スニペット、テストケース、Insights。",
+          "descriptionCount_one": "{{count, number}} 件のディクテーションとその手順・レビュー、メモ、チャット、辞書、用語集、スニペット、テストケース、Insights。",
+          "descriptionCount_other": "{{count, number}} 件のディクテーションとその手順・レビュー、メモ、チャット、辞書、用語集、スニペット、テストケース、Insights。"
+        },
+        "settings": {
+          "label": "設定",
+          "description": "ホットキー、プロンプト、スタイル、トーン、接続（キーを除く）、スキル。ウィンドウの位置と画面の選択はこのコンピューターに残ります。"
+        },
+        "recordings": {
+          "label": "録音",
+          "description": "ディクテーションの録音（再生と再文字起こし用）。履歴とメモと一緒に保存されます。",
+          "descriptionCount_one": "{{count, number}} 件の録音（再生と再文字起こし用）。履歴とメモと一緒に保存されます。",
+          "descriptionCount_other": "{{count, number}} 件の録音（再生と再文字起こし用）。履歴とメモと一緒に保存されます。"
+        },
+        "logs": {
+          "label": "ログ",
+          "description": "トラブルシューティング用。ディクテーションのテキストを含むログは除外されます。",
+          "descriptionCount_one": "{{count, number}} 個のファイル（トラブルシューティング用）。ディクテーションのテキストを含むログは除外されます。",
+          "descriptionCount_other": "{{count, number}} 個のファイル（トラブルシューティング用）。ディクテーションのテキストを含むログは除外されます。"
+        },
+        "keys": {
+          "label": "API キーとサインイン",
+          "badge": "パスフレーズが必要",
+          "description": "API キーと GitHub Copilot のサインインをパスフレーズで保護して保存します。このコンピューターのキーはここでしか開けないためです。復元後はカレンダーとコネクタの再接続が必要です。"
+        }
+      },
+      "passphrase": {
+        "label": "パスフレーズ",
+        "placeholder": "{{min}} 文字以上",
+        "help": "保存されません。このコンピューター以外の場所に控えてください。忘れるとキーは復元できません。",
+        "show": "パスフレーズを表示",
+        "hide": "パスフレーズを隠す"
+      },
+      "destination": {
+        "label": "保存先",
+        "description": "外付け SSD など、別のドライブ上のフォルダー。",
+        "none": "フォルダーが選ばれていません",
+        "choose": "選択…",
+        "change": "変更…",
+        "sameDrive": "{{drive}} はデータがあるドライブです。そこへのコピーは、そのドライブが故障すると失われます。"
+      },
+      "blocked": {
+        "running": "バックアップの実行中です。",
+        "noDestination": "バックアップの保存先フォルダーを選んでください。",
+        "nothingSelected": "バックアップする内容を 1 つ以上選んでください。",
+        "passphraseTooShort": "パスフレーズは {{min}} 文字以上必要です。"
+      },
+      "progress": {
+        "phase": {
+          "starting": "開始しています…",
+          "snapshot": "履歴データベースをコピーしています…",
+          "settings": "設定を読み込んでいます…",
+          "writing": "バックアップを書き込んでいます…",
+          "database": "履歴データベースを追加しています…",
+          "verifying": "バックアップを検証しています…"
+        },
+        "paused": "ディクテーション中は一時停止",
+        "bytes": "{{done}} / {{total}}",
+        "cancel": "キャンセル",
+        "cancelling": "キャンセルしています…",
+        "trigger": {
+          "cli": "コマンドラインから開始されました。",
+          "scheduled": "夜間バックアップです。"
+        }
+      },
+      "result": {
+        "complete": "バックアップを保存しました: {{name}}（{{size}}）",
+        "omissions_one": "バックアップを保存しました（{{count, number}} 件を除外）: {{name}}（{{size}}）",
+        "omissions_other": "バックアップを保存しました（{{count, number}} 件を除外）: {{name}}（{{size}}）",
+        "failed": "バックアップに失敗しました。{{reason}}",
+        "cancelled": "バックアップをキャンセルしました。何も保存されていません。"
+      },
+      "omissionReasons": {
+        "settings-unavailable": "読み取れませんでした",
+        "missing": "ファイルがありません",
+        "unreadable": "読み取れませんでした",
+        "changed-while-copied": "コピー中に変更されました",
+        "unsupported-name": "想定外のファイル名",
+        "skill-changed": "コピー中に変更されました",
+        "skill-unreadable": "読み取れませんでした",
+        "too-large": "大きすぎます",
+        "no-keys": "バックアップする API キーがありません",
+        "temporary-credentials": "一時的な認証情報はバックアップしません"
+      },
+      "errors": {
+        "generic": "問題が発生しました（{{code}}）。",
+        "BACKUP_DESTINATION_MISSING": "バックアップフォルダーを使用できません。ドライブは接続されていますか？",
+        "BACKUP_DESTINATION_READONLY": "OpenWhispr はバックアップフォルダーに書き込めません。",
+        "BACKUP_DESTINATION_FULL": "バックアップフォルダーの空き容量が足りません。",
+        "BACKUP_RUNNING": "別のバックアップが実行中です。",
+        "BACKUP_CANCELLED": "バックアップはキャンセルされました。",
+        "BACKUP_INTERRUPTED": "バックアップが終わる前に OpenWhispr が終了しました。",
+        "BACKUP_EXISTS": "同じ名前のバックアップがすでにあります。",
+        "KEYS_PASSPHRASE_REQUIRED": "API キーにはパスフレーズが必要です。",
+        "KEYS_PASSPHRASE_TOO_SHORT": "パスフレーズが短すぎます。",
+        "BACKUP_NOT_ZIP": "このファイルは ZIP アーカイブではありません。",
+        "BACKUP_NO_MANIFEST": "この ZIP は OpenWhispr のバックアップではありません。",
+        "BACKUP_MANIFEST_INVALID": "このバックアップのマニフェストが壊れています。",
+        "BACKUP_SCHEMA_UNSUPPORTED": "このバックアップは新しいバージョンの OpenWhispr で作成されています。",
+        "BACKUP_MEMBERS_MISMATCH": "このバックアップのファイルがマニフェストと一致しません。",
+        "BACKUP_MEMBER_CORRUPT": "このバックアップ内のファイルが壊れています。",
+        "BACKUP_UNREADABLE": "ファイルを読み取れませんでした。"
+      },
+      "privacy": {
+        "title": "バックアップは日記のように扱ってください。",
+        "body": "ディクテーションした内容とすべての録音が含まれます。信頼できるドライブに保管してください。BitLocker To Go で外付けドライブを暗号化できます。"
+      },
+      "verify": {
+        "title": "バックアップを検証",
+        "description": "バックアップ内のすべてのファイルをマニフェストと照合し、復元できるかを確認します。",
+        "hint": "検証するバックアップファイルを選んでください。",
+        "choose": "バックアップを選択…",
+        "checking": "検証しています…",
+        "checkingPercent": "検証しています… {{percent}}%",
+        "ok_one": "問題なし: {{count, number}} 個のファイル、{{size}}。",
+        "ok_other": "問題なし: {{count, number}} 個のファイル、{{size}}。",
+        "made": "{{when}} に {{computer}} で作成（OpenWhispr {{version}}）。",
+        "contains": "内容: {{list}}",
+        "dictations_one": "{{count, number}} 件のディクテーション",
+        "dictations_other": "{{count, number}} 件のディクテーション",
+        "incomplete_one": "作成時に {{count, number}} 件が除外されました。",
+        "incomplete_other": "作成時に {{count, number}} 件が除外されました。",
+        "failed": "このファイルはバックアップとして使えません。{{reason}}"
+      },
+      "commandLine": {
+        "title": "コマンドライン",
+        "description": "openwhispr-data は、ターミナルやスクリプトからバックアップの作成、検証、一覧表示を行います。バックアップは OpenWhispr が実行し、閉じている場合はバックグラウンドで起動します。",
+        "copied": "コピーしました",
+        "fromSource": "ソースから実行中です。リポジトリで npm run openwhispr-data -- を使ってください。インストール版では openwhispr-data.cmd が resources\\bin フォルダーにあります。",
+        "exitCodes": "終了コード: 0 完了、2 一部を除外して完了、3 別のバックアップが実行中、4 バックアップフォルダーを使用できない、5 中断、6 実行中、1 失敗。API キーはここからパスフレーズ付きでのみバックアップされます。"
+      },
+      "storageLink": {
+        "text": "これらすべてのコピーを別のドライブに保管しましょう。",
+        "action": "バックアップ"
       }
     },
     "processes": {

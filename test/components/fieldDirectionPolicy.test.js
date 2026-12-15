@@ -182,6 +182,8 @@ const EXPECTED_NATIVE_FIELD_DIRECTIONS = {
   "src/components/onboarding/DemoStep.tsx": ["auto"],
   "src/components/onboarding/LanguageSelectionStep.tsx": ["auto"],
   "src/components/onboarding/UseCaseStep.tsx": ["auto"],
+  // The keys passphrase in Backups: words in any script.
+  "src/components/settings/backups/BackupNowSection.tsx": ["auto"],
   "src/components/settings/ProfileSection.tsx": ["inherit"],
   // The custom recording color: a color value, no text.
   "src/components/settings/RecordingIndicatorRows.tsx": ["inherit"],

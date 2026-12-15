@@ -2443,6 +2443,10 @@
         "title": "Speicher",
         "description": "Was OpenWhispr auf diesem Computer aufbewahrt, wo es liegt, wie groß es ist und wie lange es bleibt."
       },
+      "backups": {
+        "title": "Sicherungen",
+        "description": "Eine geprüfte ZIP-Datei mit deinem Verlauf, deinen Einstellungen, Aufnahmen und Protokollen, auf einem Laufwerk deiner Wahl."
+      },
       "processes": {
         "title": "Prozesse & Ressourcen",
         "description": "Jedes Programm, das OpenWhispr gerade ausführt, was es tut und was es kostet."
@@ -4410,6 +4414,176 @@
         "clearDescription": "Leert die Web- und Code-Caches von Chromium. Einstellungen, Verlauf und Anmeldungen bleiben unberührt; die App kann etwas langsamer sein, bis sich die Caches wieder füllen.",
         "cleared": "App-Cache geleert.",
         "clearFailed": "Der App-Cache konnte nicht geleert werden."
+      }
+    },
+    "backups": {
+      "runningRefusal": "Eine Sicherung läuft. Versuche es erneut, wenn sie fertig ist.",
+      "showInFolder": "Im Ordner anzeigen",
+      "omission": "{{category}}: {{reason}} ({{n}})",
+      "create": "Sicherung erstellen",
+      "estimate": "Etwa {{size}}. Die Datei wird geprüft, bevor sie behalten wird.",
+      "notIncluded": "Nicht gesichert: lokale Modelle ({{models}}, sie werden erneut heruntergeladen) und der Suchindex (er baut sich selbst neu auf).",
+      "status": {
+        "title": "Letzte Sicherung",
+        "loading": "Wird gelesen…",
+        "unavailable": "Sicherungen sind gerade nicht verfügbar: Der Sicherungsdienst wurde nicht gestartet. Das Protokoll nennt den Grund.",
+        "none": "Noch keine Sicherung.",
+        "last": "{{ago}} · {{size}}",
+        "latestFailed": "Letzter Versuch, {{ago}}: {{outcome}}. {{reason}}",
+        "recent": "Letzte Läufe"
+      },
+      "outcome": {
+        "complete": "Vollständig",
+        "omissions_one": "Vollständig, {{count, number}} Element ausgelassen",
+        "omissions_other": "Vollständig, {{count, number}} Elemente ausgelassen",
+        "failed": "Fehlgeschlagen",
+        "busy": "Übersprungen: Eine andere Sicherung lief",
+        "destination": "Sicherungsordner nicht verfügbar",
+        "interrupted": "Unterbrochen",
+        "cancelled": "Abgebrochen"
+      },
+      "now": {
+        "title": "Jetzt sichern",
+        "description": "Wähle aus, was hineinkommt. Alles außer API-Schlüsseln ist ausgewählt; API-Schlüssel brauchen eine Passphrase."
+      },
+      "categories": {
+        "title": "Was gesichert wird",
+        "history": {
+          "label": "Verlauf & Notizen",
+          "description": "Diktate mit ihren Schritten und Bewertungen, Notizen, Chats, Wörterbuch, Glossar, Textbausteine, Testfälle und Insights.",
+          "descriptionCount_one": "{{count, number}} Diktat mit seinen Schritten und Bewertungen, Notizen, Chats, Wörterbuch, Glossar, Textbausteine, Testfälle und Insights.",
+          "descriptionCount_other": "{{count, number}} Diktate mit ihren Schritten und Bewertungen, Notizen, Chats, Wörterbuch, Glossar, Textbausteine, Testfälle und Insights."
+        },
+        "settings": {
+          "label": "Einstellungen",
+          "description": "Tastenkürzel, Prompts, Stile, Tonfall, Verbindungen (ohne Schlüssel) und Skills. Fensterpositionen und Bildschirmauswahl bleiben auf diesem Computer."
+        },
+        "recordings": {
+          "label": "Aufnahmen",
+          "description": "Die Aufnahmen deiner Diktate, zum Abspielen und erneuten Transkribieren. Sie gehören zu Verlauf & Notizen.",
+          "descriptionCount_one": "{{count, number}} Aufnahme, zum Abspielen und erneuten Transkribieren. Sie gehört zu Verlauf & Notizen.",
+          "descriptionCount_other": "{{count, number}} Aufnahmen, zum Abspielen und erneuten Transkribieren. Sie gehören zu Verlauf & Notizen."
+        },
+        "logs": {
+          "label": "Protokolle",
+          "description": "Zur Fehlersuche. Protokolle mit diktiertem Text werden ausgelassen.",
+          "descriptionCount_one": "{{count, number}} Datei, zur Fehlersuche. Ein Protokoll mit diktiertem Text wird ausgelassen.",
+          "descriptionCount_other": "{{count, number}} Dateien, zur Fehlersuche. Protokolle mit diktiertem Text werden ausgelassen."
+        },
+        "keys": {
+          "label": "API-Schlüssel & Anmeldungen",
+          "badge": "braucht eine Passphrase",
+          "description": "Deine API-Schlüssel und deine GitHub Copilot-Anmeldung, mit einer Passphrase verschlossen, weil die Schlüssel auf diesem Computer nur hier geöffnet werden können. Kalender und Konnektoren müssen nach einer Wiederherstellung neu verbunden werden."
+        }
+      },
+      "passphrase": {
+        "label": "Passphrase",
+        "placeholder": "Mindestens {{min}} Zeichen",
+        "help": "Wird nicht gespeichert. Bewahre sie außerhalb dieses Computers auf: Ohne sie lassen sich die Schlüssel nicht wiederherstellen.",
+        "show": "Passphrase anzeigen",
+        "hide": "Passphrase verbergen"
+      },
+      "destination": {
+        "label": "Speichern in",
+        "description": "Ein Ordner auf einem anderen Laufwerk, etwa einer externen SSD.",
+        "none": "Kein Ordner ausgewählt",
+        "choose": "Auswählen…",
+        "change": "Ändern…",
+        "sameDrive": "{{drive}} ist das Laufwerk mit deinen Daten: Eine Kopie dort übersteht keinen Ausfall dieses Laufwerks."
+      },
+      "blocked": {
+        "running": "Eine Sicherung läuft.",
+        "noDestination": "Wähle einen Ordner für die Sicherung.",
+        "nothingSelected": "Wähle mindestens eine Sache zum Sichern.",
+        "passphraseTooShort": "Die Passphrase braucht mindestens {{min}} Zeichen."
+      },
+      "progress": {
+        "phase": {
+          "starting": "Wird gestartet…",
+          "snapshot": "Verlaufsdatenbank wird kopiert…",
+          "settings": "Einstellungen werden gelesen…",
+          "writing": "Sicherung wird geschrieben…",
+          "database": "Verlaufsdatenbank wird hinzugefügt…",
+          "verifying": "Sicherung wird geprüft…"
+        },
+        "paused": "Pausiert, während du diktierst",
+        "bytes": "{{done}} von {{total}}",
+        "cancel": "Abbrechen",
+        "cancelling": "Wird abgebrochen…",
+        "trigger": {
+          "cli": "Über die Befehlszeile gestartet.",
+          "scheduled": "Die nächtliche Sicherung."
+        }
+      },
+      "result": {
+        "complete": "Sicherung gespeichert: {{name}} ({{size}})",
+        "omissions_one": "Sicherung gespeichert, {{count, number}} Element ausgelassen: {{name}} ({{size}})",
+        "omissions_other": "Sicherung gespeichert, {{count, number}} Elemente ausgelassen: {{name}} ({{size}})",
+        "failed": "Die Sicherung ist fehlgeschlagen. {{reason}}",
+        "cancelled": "Die Sicherung wurde abgebrochen. Nichts wurde gespeichert."
+      },
+      "omissionReasons": {
+        "settings-unavailable": "konnten nicht gelesen werden",
+        "missing": "Datei fehlt",
+        "unreadable": "konnte nicht gelesen werden",
+        "changed-while-copied": "hat sich beim Kopieren geändert",
+        "unsupported-name": "unerwarteter Dateiname",
+        "skill-changed": "hat sich beim Kopieren geändert",
+        "skill-unreadable": "konnte nicht gelesen werden",
+        "too-large": "zu groß",
+        "no-keys": "keine API-Schlüssel zum Sichern",
+        "temporary-credentials": "temporäre Zugangsdaten werden nicht gesichert"
+      },
+      "errors": {
+        "generic": "Etwas ist schiefgelaufen ({{code}}).",
+        "BACKUP_DESTINATION_MISSING": "Der Sicherungsordner ist nicht verfügbar. Ist das Laufwerk angeschlossen?",
+        "BACKUP_DESTINATION_READONLY": "OpenWhispr kann nicht in den Sicherungsordner schreiben.",
+        "BACKUP_DESTINATION_FULL": "Im Sicherungsordner ist nicht genug Speicherplatz frei.",
+        "BACKUP_RUNNING": "Eine andere Sicherung läuft.",
+        "BACKUP_CANCELLED": "Die Sicherung wurde abgebrochen.",
+        "BACKUP_INTERRUPTED": "OpenWhispr wurde beendet, bevor die Sicherung fertig war.",
+        "BACKUP_EXISTS": "Dort gibt es bereits eine Sicherung mit demselben Namen.",
+        "KEYS_PASSPHRASE_REQUIRED": "API-Schlüssel brauchen eine Passphrase.",
+        "KEYS_PASSPHRASE_TOO_SHORT": "Die Passphrase ist zu kurz.",
+        "BACKUP_NOT_ZIP": "Diese Datei ist kein ZIP-Archiv.",
+        "BACKUP_NO_MANIFEST": "Diese ZIP-Datei ist keine OpenWhispr-Sicherung.",
+        "BACKUP_MANIFEST_INVALID": "Das Manifest dieser Sicherung ist beschädigt.",
+        "BACKUP_SCHEMA_UNSUPPORTED": "Diese Sicherung wurde mit einer neueren OpenWhispr-Version erstellt.",
+        "BACKUP_MEMBERS_MISMATCH": "Die Dateien dieser Sicherung passen nicht zu ihrem Manifest.",
+        "BACKUP_MEMBER_CORRUPT": "Eine Datei in dieser Sicherung ist beschädigt.",
+        "BACKUP_UNREADABLE": "Die Datei konnte nicht gelesen werden."
+      },
+      "privacy": {
+        "title": "Behandle eine Sicherung wie dein Tagebuch.",
+        "body": "Sie enthält alles, was du diktiert hast, und jede Aufnahme. Bewahre sie auf einem Laufwerk auf, dem du vertraust; BitLocker To Go verschlüsselt ein externes Laufwerk."
+      },
+      "verify": {
+        "title": "Sicherung prüfen",
+        "description": "Prüft jede Datei einer Sicherung anhand ihres Manifests, damit du weißt, dass sie sich wiederherstellen lässt.",
+        "hint": "Wähle eine Sicherungsdatei zum Prüfen.",
+        "choose": "Sicherung auswählen…",
+        "checking": "Wird geprüft…",
+        "checkingPercent": "Wird geprüft… {{percent}} %",
+        "ok_one": "Intakt: {{count, number}} Datei, {{size}}.",
+        "ok_other": "Intakt: {{count, number}} Dateien, {{size}}.",
+        "made": "Erstellt {{when}} auf {{computer}}, OpenWhispr {{version}}.",
+        "contains": "Enthält {{list}}",
+        "dictations_one": "{{count, number}} Diktat",
+        "dictations_other": "{{count, number}} Diktate",
+        "incomplete_one": "{{count, number}} Element wurde beim Erstellen ausgelassen.",
+        "incomplete_other": "{{count, number}} Elemente wurden beim Erstellen ausgelassen.",
+        "failed": "Diese Datei kann nicht als Sicherung verwendet werden. {{reason}}"
+      },
+      "commandLine": {
+        "title": "Befehlszeile",
+        "description": "openwhispr-data erstellt, prüft und listet Sicherungen aus einem Terminal oder Skript. Die Sicherung läuft über OpenWhispr, das im Hintergrund startet, wenn es geschlossen ist.",
+        "copied": "Kopiert",
+        "fromSource": "Aus dem Quellcode gestartet: Verwende npm run openwhispr-data -- im Repository. Die installierte App legt openwhispr-data.cmd in ihrem Ordner resources\\bin ab.",
+        "exitCodes": "Exit-Codes: 0 fertig, 2 fertig mit Auslassungen, 3 eine andere Sicherung läuft, 4 Sicherungsordner nicht verfügbar, 5 unterbrochen, 6 läuft noch, 1 fehlgeschlagen. API-Schlüssel werden nur von hier gesichert, mit einer Passphrase."
+      },
+      "storageLink": {
+        "text": "Bewahre eine Kopie von allem auf einem anderen Laufwerk auf.",
+        "action": "Sichern"
       }
     },
     "processes": {

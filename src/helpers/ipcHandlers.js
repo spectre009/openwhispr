@@ -17614,6 +17614,13 @@ class IPCHandlers {
       dialog: electron.dialog,
       getWindow: () => this.windowManager?.controlPanelWindow ?? undefined,
       shell,
+      extraState: () => ({
+        dataRoot: path.parse(app.getPath("userData")).root || null,
+        cliPath:
+          app.isPackaged && process.platform === "win32"
+            ? path.join(process.resourcesPath, "bin", "openwhispr-data.cmd")
+            : null,
+      }),
     });
     // A request written while the app was starting, or before it was running.
     setImmediate(() => {

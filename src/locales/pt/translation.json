@@ -2328,6 +2328,10 @@
         "title": "Armazenamento",
         "description": "O que o OpenWhispr guarda neste computador: onde fica, quanto ocupa e por quanto tempo."
       },
+      "backups": {
+        "title": "Backups",
+        "description": "Um ZIP verificado do seu histórico, configurações, gravações e logs, na unidade que você escolher."
+      },
       "processes": {
         "title": "Processos e recursos",
         "description": "Todos os programas que o OpenWhispr está executando agora, o que cada um faz e quanto custa."
@@ -4302,6 +4306,176 @@
         "clearDescription": "Limpa os caches web e de código do Chromium. Configurações, histórico e logins não são afetados; o app pode ficar um pouco mais lento enquanto os caches se enchem de novo.",
         "cleared": "Cache do app limpo.",
         "clearFailed": "Não foi possível limpar o cache do app."
+      }
+    },
+    "backups": {
+      "runningRefusal": "Um backup está em andamento. Tente de novo quando ele terminar.",
+      "showInFolder": "Mostrar na pasta",
+      "omission": "{{category}}: {{reason}} ({{n}})",
+      "create": "Criar backup",
+      "estimate": "Cerca de {{size}}. O arquivo é verificado antes de ser mantido.",
+      "notIncluded": "Fora do backup: os modelos locais ({{models}}, eles são baixados de novo) e o índice de pesquisa (ele se reconstrói sozinho).",
+      "status": {
+        "title": "Último backup",
+        "loading": "Lendo…",
+        "unavailable": "Os backups não estão disponíveis agora: o serviço de backup não foi iniciado. O log mostra o motivo.",
+        "none": "Ainda não há nenhum backup.",
+        "last": "{{ago}} · {{size}}",
+        "latestFailed": "Última tentativa, {{ago}}: {{outcome}}. {{reason}}",
+        "recent": "Execuções recentes"
+      },
+      "outcome": {
+        "complete": "Concluído",
+        "omissions_one": "Concluído, {{count, number}} item deixado de fora",
+        "omissions_other": "Concluído, {{count, number}} itens deixados de fora",
+        "failed": "Falhou",
+        "busy": "Ignorado: outro backup estava em andamento",
+        "destination": "Pasta de backup indisponível",
+        "interrupted": "Interrompido",
+        "cancelled": "Cancelado"
+      },
+      "now": {
+        "title": "Fazer backup agora",
+        "description": "Escolha o que entra. Tudo está selecionado, exceto as chaves de API; as chaves de API precisam de uma senha longa."
+      },
+      "categories": {
+        "title": "O que entra no backup",
+        "history": {
+          "label": "Histórico e notas",
+          "description": "Ditados com suas etapas e avaliações, notas, conversas, dicionário, glossário, trechos, casos de teste e Insights.",
+          "descriptionCount_one": "{{count, number}} ditado com suas etapas e avaliações, notas, conversas, dicionário, glossário, trechos, casos de teste e Insights.",
+          "descriptionCount_other": "{{count, number}} ditados com suas etapas e avaliações, notas, conversas, dicionário, glossário, trechos, casos de teste e Insights."
+        },
+        "settings": {
+          "label": "Configurações",
+          "description": "Atalhos, prompts, estilos, tom, conexões (sem chaves) e skills. As posições das janelas e as escolhas de tela ficam neste computador."
+        },
+        "recordings": {
+          "label": "Gravações",
+          "description": "As gravações dos seus ditados, para reproduzir e transcrever de novo. Elas acompanham o histórico e as notas.",
+          "descriptionCount_one": "{{count, number}} gravação, para reproduzir e transcrever de novo. Ela acompanha o histórico e as notas.",
+          "descriptionCount_other": "{{count, number}} gravações, para reproduzir e transcrever de novo. Elas acompanham o histórico e as notas."
+        },
+        "logs": {
+          "label": "Logs",
+          "description": "Para solucionar problemas. Logs que contêm texto ditado ficam de fora.",
+          "descriptionCount_one": "{{count, number}} arquivo, para solucionar problemas. Um log que contém texto ditado fica de fora.",
+          "descriptionCount_other": "{{count, number}} arquivos, para solucionar problemas. Logs que contêm texto ditado ficam de fora."
+        },
+        "keys": {
+          "label": "Chaves de API e logins",
+          "badge": "precisa de uma senha longa",
+          "description": "Suas chaves de API e seu login do GitHub Copilot, protegidos por uma senha longa, porque as chaves deste computador só abrem aqui. Calendários e conectores precisam ser reconectados após uma restauração."
+        }
+      },
+      "passphrase": {
+        "label": "Senha longa",
+        "placeholder": "Pelo menos {{min}} caracteres",
+        "help": "Não é salva. Guarde-a fora deste computador: sem ela, as chaves não podem ser restauradas.",
+        "show": "Mostrar a senha longa",
+        "hide": "Ocultar a senha longa"
+      },
+      "destination": {
+        "label": "Salvar em",
+        "description": "Uma pasta em outra unidade, como um SSD externo.",
+        "none": "Nenhuma pasta escolhida",
+        "choose": "Escolher…",
+        "change": "Alterar…",
+        "sameDrive": "{{drive}} é a unidade onde estão seus dados: uma cópia ali não sobreviveria a uma falha dessa unidade."
+      },
+      "blocked": {
+        "running": "Um backup está em andamento.",
+        "noDestination": "Escolha uma pasta para salvar o backup.",
+        "nothingSelected": "Escolha pelo menos uma coisa para o backup.",
+        "passphraseTooShort": "A senha longa precisa de pelo menos {{min}} caracteres."
+      },
+      "progress": {
+        "phase": {
+          "starting": "Iniciando…",
+          "snapshot": "Copiando o banco de dados do histórico…",
+          "settings": "Lendo as configurações…",
+          "writing": "Gravando o backup…",
+          "database": "Adicionando o banco de dados do histórico…",
+          "verifying": "Verificando o backup…"
+        },
+        "paused": "Pausado enquanto você dita",
+        "bytes": "{{done}} de {{total}}",
+        "cancel": "Cancelar",
+        "cancelling": "Cancelando…",
+        "trigger": {
+          "cli": "Iniciado pela linha de comando.",
+          "scheduled": "O backup noturno."
+        }
+      },
+      "result": {
+        "complete": "Backup salvo: {{name}} ({{size}})",
+        "omissions_one": "Backup salvo com {{count, number}} item deixado de fora: {{name}} ({{size}})",
+        "omissions_other": "Backup salvo com {{count, number}} itens deixados de fora: {{name}} ({{size}})",
+        "failed": "O backup falhou. {{reason}}",
+        "cancelled": "O backup foi cancelado. Nada foi salvo."
+      },
+      "omissionReasons": {
+        "settings-unavailable": "não puderam ser lidas",
+        "missing": "arquivo ausente",
+        "unreadable": "não pôde ser lido",
+        "changed-while-copied": "mudou durante a cópia",
+        "unsupported-name": "nome de arquivo inesperado",
+        "skill-changed": "mudou durante a cópia",
+        "skill-unreadable": "não pôde ser lida",
+        "too-large": "grande demais",
+        "no-keys": "nenhuma chave de API para o backup",
+        "temporary-credentials": "credenciais temporárias não entram no backup"
+      },
+      "errors": {
+        "generic": "Algo deu errado ({{code}}).",
+        "BACKUP_DESTINATION_MISSING": "A pasta de backup não está disponível. A unidade está conectada?",
+        "BACKUP_DESTINATION_READONLY": "O OpenWhispr não consegue gravar na pasta de backup.",
+        "BACKUP_DESTINATION_FULL": "Não há espaço livre suficiente na pasta de backup.",
+        "BACKUP_RUNNING": "Outro backup está em andamento.",
+        "BACKUP_CANCELLED": "O backup foi cancelado.",
+        "BACKUP_INTERRUPTED": "O OpenWhispr parou antes de o backup terminar.",
+        "BACKUP_EXISTS": "Já existe um backup com o mesmo nome ali.",
+        "KEYS_PASSPHRASE_REQUIRED": "As chaves de API precisam de uma senha longa.",
+        "KEYS_PASSPHRASE_TOO_SHORT": "A senha longa é curta demais.",
+        "BACKUP_NOT_ZIP": "Este arquivo não é um ZIP.",
+        "BACKUP_NO_MANIFEST": "Este ZIP não é um backup do OpenWhispr.",
+        "BACKUP_MANIFEST_INVALID": "O manifesto deste backup está danificado.",
+        "BACKUP_SCHEMA_UNSUPPORTED": "Este backup foi feito por uma versão mais nova do OpenWhispr.",
+        "BACKUP_MEMBERS_MISMATCH": "Os arquivos deste backup não correspondem ao manifesto.",
+        "BACKUP_MEMBER_CORRUPT": "Um arquivo deste backup está danificado.",
+        "BACKUP_UNREADABLE": "Não foi possível ler o arquivo."
+      },
+      "privacy": {
+        "title": "Trate um backup como o seu diário.",
+        "body": "Ele contém tudo o que você ditou e cada gravação. Guarde-o em uma unidade em que você confia; o BitLocker To Go criptografa uma unidade externa."
+      },
+      "verify": {
+        "title": "Verificar um backup",
+        "description": "Confere cada arquivo de um backup com o manifesto, para você saber que ele pode ser restaurado.",
+        "hint": "Escolha um arquivo de backup para verificar.",
+        "choose": "Escolher um backup…",
+        "checking": "Verificando…",
+        "checkingPercent": "Verificando… {{percent}}%",
+        "ok_one": "Íntegro: {{count, number}} arquivo, {{size}}.",
+        "ok_other": "Íntegro: {{count, number}} arquivos, {{size}}.",
+        "made": "Criado {{when}} em {{computer}}, OpenWhispr {{version}}.",
+        "contains": "Contém {{list}}",
+        "dictations_one": "{{count, number}} ditado",
+        "dictations_other": "{{count, number}} ditados",
+        "incomplete_one": "{{count, number}} item ficou de fora quando ele foi criado.",
+        "incomplete_other": "{{count, number}} itens ficaram de fora quando ele foi criado.",
+        "failed": "Este arquivo não pode ser usado como backup. {{reason}}"
+      },
+      "commandLine": {
+        "title": "Linha de comando",
+        "description": "O openwhispr-data cria, verifica e lista backups em um terminal ou script. O backup é feito pelo OpenWhispr, que é iniciado em segundo plano se estiver fechado.",
+        "copied": "Copiado",
+        "fromSource": "Executando pelo código-fonte: use npm run openwhispr-data -- no repositório. O app instalado mantém o openwhispr-data.cmd na pasta resources\\bin.",
+        "exitCodes": "Códigos de saída: 0 concluído, 2 concluído com itens de fora, 3 outro backup em andamento, 4 pasta de backup indisponível, 5 interrompido, 6 ainda em andamento, 1 falhou. As chaves de API só entram no backup feito daqui, com uma senha longa."
+      },
+      "storageLink": {
+        "text": "Mantenha uma cópia de tudo isso em outra unidade.",
+        "action": "Fazer backup"
       }
     },
     "processes": {

@@ -2401,6 +2401,10 @@
         "title": "Almacenamiento",
         "description": "Lo que OpenWhispr guarda en este equipo: dónde está, cuánto ocupa y cuánto tiempo se conserva."
       },
+      "backups": {
+        "title": "Copias de seguridad",
+        "description": "Un ZIP verificado de tu historial, ajustes, grabaciones y registros, en la unidad que elijas."
+      },
       "processes": {
         "title": "Procesos y recursos",
         "description": "Todos los programas que OpenWhispr está ejecutando ahora, qué hace cada uno y cuánto cuesta."
@@ -4368,6 +4372,176 @@
         "clearDescription": "Vacía las cachés web y de código de Chromium. No toca los ajustes, el historial ni los inicios de sesión; la app puede ir algo más lenta mientras se vuelven a llenar.",
         "cleared": "Caché de la app vaciada.",
         "clearFailed": "No se pudo vaciar la caché de la app."
+      }
+    },
+    "backups": {
+      "runningRefusal": "Hay una copia de seguridad en curso. Vuelve a intentarlo cuando termine.",
+      "showInFolder": "Mostrar en la carpeta",
+      "omission": "{{category}}: {{reason}} ({{n}})",
+      "create": "Crear copia de seguridad",
+      "estimate": "Unos {{size}}. El archivo se comprueba antes de guardarlo.",
+      "notIncluded": "No se copian: los modelos locales ({{models}}, se vuelven a descargar) y el índice de búsqueda (se reconstruye solo).",
+      "status": {
+        "title": "Última copia de seguridad",
+        "loading": "Leyendo…",
+        "unavailable": "Las copias de seguridad no están disponibles ahora: el servicio de copias no se inició. El registro indica el motivo.",
+        "none": "Todavía no hay ninguna copia de seguridad.",
+        "last": "{{ago}} · {{size}}",
+        "latestFailed": "Último intento, {{ago}}: {{outcome}}. {{reason}}",
+        "recent": "Ejecuciones recientes"
+      },
+      "outcome": {
+        "complete": "Completa",
+        "omissions_one": "Completa, {{count, number}} elemento omitido",
+        "omissions_other": "Completa, {{count, number}} elementos omitidos",
+        "failed": "Fallida",
+        "busy": "Omitida: había otra copia en curso",
+        "destination": "Carpeta de copias no disponible",
+        "interrupted": "Interrumpida",
+        "cancelled": "Cancelada"
+      },
+      "now": {
+        "title": "Copiar ahora",
+        "description": "Elige qué se incluye. Todo está seleccionado salvo las claves de API; las claves de API necesitan una frase de contraseña."
+      },
+      "categories": {
+        "title": "Qué se copia",
+        "history": {
+          "label": "Historial y notas",
+          "description": "Dictados con sus pasos y revisiones, notas, chats, diccionario, glosario, fragmentos, casos de prueba e Insights.",
+          "descriptionCount_one": "{{count, number}} dictado con sus pasos y revisiones, notas, chats, diccionario, glosario, fragmentos, casos de prueba e Insights.",
+          "descriptionCount_other": "{{count, number}} dictados con sus pasos y revisiones, notas, chats, diccionario, glosario, fragmentos, casos de prueba e Insights."
+        },
+        "settings": {
+          "label": "Ajustes",
+          "description": "Atajos, prompts, estilos, tono, conexiones (sin claves) y habilidades. Las posiciones de las ventanas y la elección de pantalla se quedan en este equipo."
+        },
+        "recordings": {
+          "label": "Grabaciones",
+          "description": "Las grabaciones de tus dictados, para reproducirlas y volver a transcribir. Van con el historial y las notas.",
+          "descriptionCount_one": "{{count, number}} grabación, para reproducirla y volver a transcribir. Va con el historial y las notas.",
+          "descriptionCount_other": "{{count, number}} grabaciones, para reproducirlas y volver a transcribir. Van con el historial y las notas."
+        },
+        "logs": {
+          "label": "Registros",
+          "description": "Para solucionar problemas. Se omiten los registros que contienen texto dictado.",
+          "descriptionCount_one": "{{count, number}} archivo, para solucionar problemas. Se omite un registro que contenga texto dictado.",
+          "descriptionCount_other": "{{count, number}} archivos, para solucionar problemas. Se omiten los registros que contienen texto dictado."
+        },
+        "keys": {
+          "label": "Claves de API e inicios de sesión",
+          "badge": "necesita una frase de contraseña",
+          "description": "Tus claves de API y tu inicio de sesión de GitHub Copilot, protegidos con una frase de contraseña, porque las claves de este equipo solo se abren aquí. Los calendarios y conectores deberán volver a conectarse tras una restauración."
+        }
+      },
+      "passphrase": {
+        "label": "Frase de contraseña",
+        "placeholder": "Al menos {{min}} caracteres",
+        "help": "No se guarda. Guárdala fuera de este equipo: sin ella, las claves no se pueden restaurar.",
+        "show": "Mostrar la frase de contraseña",
+        "hide": "Ocultar la frase de contraseña"
+      },
+      "destination": {
+        "label": "Guardar en",
+        "description": "Una carpeta en otra unidad, como un SSD externo.",
+        "none": "No se ha elegido ninguna carpeta",
+        "choose": "Elegir…",
+        "change": "Cambiar…",
+        "sameDrive": "{{drive}} es la unidad donde están tus datos: una copia ahí no sobreviviría a un fallo de esa unidad."
+      },
+      "blocked": {
+        "running": "Hay una copia de seguridad en curso.",
+        "noDestination": "Elige una carpeta donde guardar la copia.",
+        "nothingSelected": "Elige al menos una cosa que copiar.",
+        "passphraseTooShort": "La frase de contraseña necesita al menos {{min}} caracteres."
+      },
+      "progress": {
+        "phase": {
+          "starting": "Iniciando…",
+          "snapshot": "Copiando la base de datos del historial…",
+          "settings": "Leyendo los ajustes…",
+          "writing": "Escribiendo la copia…",
+          "database": "Añadiendo la base de datos del historial…",
+          "verifying": "Comprobando la copia…"
+        },
+        "paused": "En pausa mientras dictas",
+        "bytes": "{{done}} de {{total}}",
+        "cancel": "Cancelar",
+        "cancelling": "Cancelando…",
+        "trigger": {
+          "cli": "Iniciada desde la línea de comandos.",
+          "scheduled": "La copia nocturna."
+        }
+      },
+      "result": {
+        "complete": "Copia guardada: {{name}} ({{size}})",
+        "omissions_one": "Copia guardada con {{count, number}} elemento omitido: {{name}} ({{size}})",
+        "omissions_other": "Copia guardada con {{count, number}} elementos omitidos: {{name}} ({{size}})",
+        "failed": "La copia de seguridad falló. {{reason}}",
+        "cancelled": "La copia de seguridad se canceló. No se guardó nada."
+      },
+      "omissionReasons": {
+        "settings-unavailable": "no se pudieron leer",
+        "missing": "falta el archivo",
+        "unreadable": "no se pudo leer",
+        "changed-while-copied": "cambió mientras se copiaba",
+        "unsupported-name": "nombre de archivo inesperado",
+        "skill-changed": "cambió mientras se copiaba",
+        "skill-unreadable": "no se pudo leer",
+        "too-large": "demasiado grande",
+        "no-keys": "no hay claves de API que copiar",
+        "temporary-credentials": "las credenciales temporales no se copian"
+      },
+      "errors": {
+        "generic": "Algo salió mal ({{code}}).",
+        "BACKUP_DESTINATION_MISSING": "La carpeta de copias no está disponible. ¿Está conectada la unidad?",
+        "BACKUP_DESTINATION_READONLY": "OpenWhispr no puede escribir en la carpeta de copias.",
+        "BACKUP_DESTINATION_FULL": "No hay suficiente espacio libre en la carpeta de copias.",
+        "BACKUP_RUNNING": "Hay otra copia de seguridad en curso.",
+        "BACKUP_CANCELLED": "La copia de seguridad se canceló.",
+        "BACKUP_INTERRUPTED": "OpenWhispr se detuvo antes de que terminara la copia.",
+        "BACKUP_EXISTS": "Ya hay una copia con el mismo nombre.",
+        "KEYS_PASSPHRASE_REQUIRED": "Las claves de API necesitan una frase de contraseña.",
+        "KEYS_PASSPHRASE_TOO_SHORT": "La frase de contraseña es demasiado corta.",
+        "BACKUP_NOT_ZIP": "Este archivo no es un ZIP.",
+        "BACKUP_NO_MANIFEST": "Este ZIP no es una copia de seguridad de OpenWhispr.",
+        "BACKUP_MANIFEST_INVALID": "El manifiesto de esta copia está dañado.",
+        "BACKUP_SCHEMA_UNSUPPORTED": "Esta copia se hizo con una versión más reciente de OpenWhispr.",
+        "BACKUP_MEMBERS_MISMATCH": "Los archivos de esta copia no coinciden con su manifiesto.",
+        "BACKUP_MEMBER_CORRUPT": "Un archivo de esta copia está dañado.",
+        "BACKUP_UNREADABLE": "No se pudo leer el archivo."
+      },
+      "privacy": {
+        "title": "Trata una copia de seguridad como tu diario.",
+        "body": "Contiene todo lo que has dictado y cada grabación. Guárdala en una unidad de confianza; BitLocker To Go cifra una unidad externa."
+      },
+      "verify": {
+        "title": "Verificar una copia",
+        "description": "Comprueba cada archivo de una copia con su manifiesto, para que sepas que se puede restaurar.",
+        "hint": "Elige un archivo de copia para comprobarlo.",
+        "choose": "Elegir una copia…",
+        "checking": "Comprobando…",
+        "checkingPercent": "Comprobando… {{percent}} %",
+        "ok_one": "Intacta: {{count, number}} archivo, {{size}}.",
+        "ok_other": "Intacta: {{count, number}} archivos, {{size}}.",
+        "made": "Creada {{when}} en {{computer}}, OpenWhispr {{version}}.",
+        "contains": "Contiene {{list}}",
+        "dictations_one": "{{count, number}} dictado",
+        "dictations_other": "{{count, number}} dictados",
+        "incomplete_one": "Se omitió {{count, number}} elemento al crearla.",
+        "incomplete_other": "Se omitieron {{count, number}} elementos al crearla.",
+        "failed": "Este archivo no se puede usar como copia de seguridad. {{reason}}"
+      },
+      "commandLine": {
+        "title": "Línea de comandos",
+        "description": "openwhispr-data crea, comprueba y enumera copias desde una terminal o un script. La copia se hace a través de OpenWhispr, que se inicia en segundo plano si está cerrado.",
+        "copied": "Copiado",
+        "fromSource": "Ejecutando desde el código fuente: usa npm run openwhispr-data -- en el repositorio. La aplicación instalada guarda openwhispr-data.cmd en su carpeta resources\\bin.",
+        "exitCodes": "Códigos de salida: 0 hecho, 2 hecho con omisiones, 3 hay otra copia en curso, 4 carpeta de copias no disponible, 5 interrumpido, 6 aún en curso, 1 fallido. Las claves de API solo se copian desde aquí, con una frase de contraseña."
+      },
+      "storageLink": {
+        "text": "Guarda una copia de todo esto en otra unidad.",
+        "action": "Copiar"
       }
     },
     "processes": {

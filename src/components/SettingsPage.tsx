@@ -91,6 +91,8 @@ import { Toggle } from "./ui/toggle";
 import DiagnosticsSection from "./settings/DiagnosticsSection";
 import StoragePage from "./settings/StoragePage";
 import ProcessesPage from "./settings/ProcessesPage";
+import BackupsPage from "./settings/BackupsPage";
+import { isBackupRunning } from "./settings/backups/backupRunning";
 import PrivacyStorageSummary from "./settings/PrivacyStorageSummary";
 import { retentionPeriodLabel } from "./settings/storageFormat";
 import { transcriptRetentionChoices } from "../utils/retentionPeriods.js";
@@ -1590,6 +1592,14 @@ export default function SettingsPage({
       showAlertDialog({
         title: t("settingsPage.account.deleteAccount.failedTitle"),
         description: t("settingsPage.account.deleteAccount.failedDescription"),
+      });
+      return;
+    }
+    // Before anything is deleted: erasing this device is refused while a backup runs.
+    if (await isBackupRunning()) {
+      showAlertDialog({
+        title: t("settingsPage.account.deleteAccount.failedTitle"),
+        description: t("settingsPage.backups.runningRefusal"),
       });
       return;
     }
@@ -4499,6 +4509,14 @@ EOF`,
                             title: t("settingsPage.developer.resetAll.title"),
                             description: t("settingsPage.developer.resetAll.description"),
                             onConfirm: async () => {
+                              // Checked before signing out: main refuses the reset meanwhile.
+                              if (await isBackupRunning()) {
+                                showAlertDialog({
+                                  title: t("settingsPage.developer.resetAll.failedTitle"),
+                                  description: t("settingsPage.backups.runningRefusal"),
+                                });
+                                return;
+                              }
                               resetChatForAccountChange();
                               try {
                                 try {
@@ -4720,6 +4738,9 @@ EOF`,
 
       case "storage":
         return <StoragePage showing={page === "storage"} />;
+
+      case "backups":
+        return <BackupsPage showing={page === "backups"} />;
 
       case "processes":
         // Subscribes to live samples only while it shows.

@@ -2349,6 +2349,10 @@
         "title": "儲存空間",
         "description": "OpenWhispr 在這台電腦上保存了什麼、存放在哪裡、占用多大空間、保留多久。"
       },
+      "backups": {
+        "title": "備份",
+        "description": "將你的歷史記錄、設定、錄音和記錄檔打包成一個經過驗證的 ZIP，儲存到你選擇的磁碟機。"
+      },
       "processes": {
         "title": "處理程序與資源",
         "description": "OpenWhispr 目前執行的每個程式、各自的用途與資源用量。"
@@ -4316,6 +4320,176 @@
         "clearDescription": "清除 Chromium 的網頁和程式碼快取。不會影響設定、歷史記錄和登入；在快取重新填滿之前，應用程式可能會稍慢一些。",
         "cleared": "已清除應用程式快取。",
         "clearFailed": "無法清除應用程式快取。"
+      }
+    },
+    "backups": {
+      "runningRefusal": "正在進行備份。請在完成後再試一次。",
+      "showInFolder": "在資料夾中顯示",
+      "omission": "{{category}}：{{reason}}（{{n}}）",
+      "create": "建立備份",
+      "estimate": "約 {{size}}。檔案在保留前會先經過驗證。",
+      "notIncluded": "不備份：本機模型（{{models}}，會重新下載）和搜尋索引（會自動重建）。",
+      "status": {
+        "title": "上次備份",
+        "loading": "讀取中…",
+        "unavailable": "目前無法使用備份：備份服務沒有啟動。原因記錄在記錄檔中。",
+        "none": "還沒有備份。",
+        "last": "{{ago}} · {{size}}",
+        "latestFailed": "最近一次嘗試（{{ago}}）：{{outcome}}。{{reason}}",
+        "recent": "最近執行"
+      },
+      "outcome": {
+        "complete": "完成",
+        "omissions_one": "完成，略過 {{count, number}} 項",
+        "omissions_other": "完成，略過 {{count, number}} 項",
+        "failed": "失敗",
+        "busy": "已略過：另一個備份正在進行",
+        "destination": "備份資料夾無法使用",
+        "interrupted": "已中斷",
+        "cancelled": "已取消"
+      },
+      "now": {
+        "title": "立即備份",
+        "description": "選擇要包含的內容。除 API 金鑰外皆已選取；API 金鑰需要通關密語。"
+      },
+      "categories": {
+        "title": "備份內容",
+        "history": {
+          "label": "歷史記錄與筆記",
+          "description": "聽寫及其步驟與評閱、筆記、聊天、字典、詞彙表、片段、測試案例和 Insights。",
+          "descriptionCount_one": "{{count, number}} 筆聽寫及其步驟與評閱、筆記、聊天、字典、詞彙表、片段、測試案例和 Insights。",
+          "descriptionCount_other": "{{count, number}} 筆聽寫及其步驟與評閱、筆記、聊天、字典、詞彙表、片段、測試案例和 Insights。"
+        },
+        "settings": {
+          "label": "設定",
+          "description": "快速鍵、提示詞、風格、語氣、連線（不含金鑰）和技能。視窗位置和螢幕選擇會留在這台電腦上。"
+        },
+        "recordings": {
+          "label": "錄音",
+          "description": "聽寫的錄音，用於播放和重新轉寫。它們會與歷史記錄與筆記一起備份。",
+          "descriptionCount_one": "{{count, number}} 段錄音，用於播放和重新轉寫。與歷史記錄與筆記一起備份。",
+          "descriptionCount_other": "{{count, number}} 段錄音，用於播放和重新轉寫。與歷史記錄與筆記一起備份。"
+        },
+        "logs": {
+          "label": "記錄檔",
+          "description": "用於疑難排解。包含聽寫文字的記錄檔不會備份。",
+          "descriptionCount_one": "{{count, number}} 個檔案，用於疑難排解。包含聽寫文字的記錄檔不會備份。",
+          "descriptionCount_other": "{{count, number}} 個檔案，用於疑難排解。包含聽寫文字的記錄檔不會備份。"
+        },
+        "keys": {
+          "label": "API 金鑰與登入",
+          "badge": "需要通關密語",
+          "description": "你的 API 金鑰和 GitHub Copilot 登入，以通關密語加密，因為這台電腦上的金鑰只能在這裡開啟。還原後需要重新連接行事曆和連接器。"
+        }
+      },
+      "passphrase": {
+        "label": "通關密語",
+        "placeholder": "至少 {{min}} 個字元",
+        "help": "不會儲存。請把它記在這台電腦以外的地方：沒有它就無法還原金鑰。",
+        "show": "顯示通關密語",
+        "hide": "隱藏通關密語"
+      },
+      "destination": {
+        "label": "儲存至",
+        "description": "另一個磁碟機上的資料夾，例如外接 SSD。",
+        "none": "未選擇資料夾",
+        "choose": "選擇…",
+        "change": "變更…",
+        "sameDrive": "{{drive}} 是你的資料所在的磁碟機：放在那裡的副本無法在該磁碟機故障時保住。"
+      },
+      "blocked": {
+        "running": "正在進行備份。",
+        "noDestination": "請選擇備份的儲存資料夾。",
+        "nothingSelected": "請至少選擇一項要備份的內容。",
+        "passphraseTooShort": "通關密語至少需要 {{min}} 個字元。"
+      },
+      "progress": {
+        "phase": {
+          "starting": "正在開始…",
+          "snapshot": "正在複製歷史記錄資料庫…",
+          "settings": "正在讀取設定…",
+          "writing": "正在寫入備份…",
+          "database": "正在加入歷史記錄資料庫…",
+          "verifying": "正在驗證備份…"
+        },
+        "paused": "聽寫時已暫停",
+        "bytes": "{{done}} / {{total}}",
+        "cancel": "取消",
+        "cancelling": "正在取消…",
+        "trigger": {
+          "cli": "從命令列啟動。",
+          "scheduled": "夜間備份。"
+        }
+      },
+      "result": {
+        "complete": "備份已儲存：{{name}}（{{size}}）",
+        "omissions_one": "備份已儲存，略過 {{count, number}} 項：{{name}}（{{size}}）",
+        "omissions_other": "備份已儲存，略過 {{count, number}} 項：{{name}}（{{size}}）",
+        "failed": "備份失敗。{{reason}}",
+        "cancelled": "備份已取消。沒有儲存任何內容。"
+      },
+      "omissionReasons": {
+        "settings-unavailable": "無法讀取",
+        "missing": "檔案遺失",
+        "unreadable": "無法讀取",
+        "changed-while-copied": "複製時被修改",
+        "unsupported-name": "非預期的檔名",
+        "skill-changed": "複製時被修改",
+        "skill-unreadable": "無法讀取",
+        "too-large": "太大",
+        "no-keys": "沒有可備份的 API 金鑰",
+        "temporary-credentials": "暫時性認證不會備份"
+      },
+      "errors": {
+        "generic": "發生問題（{{code}}）。",
+        "BACKUP_DESTINATION_MISSING": "備份資料夾無法使用。磁碟機已連接嗎？",
+        "BACKUP_DESTINATION_READONLY": "OpenWhispr 無法寫入備份資料夾。",
+        "BACKUP_DESTINATION_FULL": "備份資料夾的可用空間不足。",
+        "BACKUP_RUNNING": "另一個備份正在進行。",
+        "BACKUP_CANCELLED": "備份已取消。",
+        "BACKUP_INTERRUPTED": "備份完成前 OpenWhispr 已停止。",
+        "BACKUP_EXISTS": "那裡已有同名的備份。",
+        "KEYS_PASSPHRASE_REQUIRED": "API 金鑰需要通關密語。",
+        "KEYS_PASSPHRASE_TOO_SHORT": "通關密語太短。",
+        "BACKUP_NOT_ZIP": "此檔案不是 ZIP 壓縮檔。",
+        "BACKUP_NO_MANIFEST": "此 ZIP 不是 OpenWhispr 備份。",
+        "BACKUP_MANIFEST_INVALID": "此備份的資訊清單已損毀。",
+        "BACKUP_SCHEMA_UNSUPPORTED": "此備份由較新版本的 OpenWhispr 建立。",
+        "BACKUP_MEMBERS_MISMATCH": "此備份的檔案與其資訊清單不符。",
+        "BACKUP_MEMBER_CORRUPT": "此備份中的一個檔案已損毀。",
+        "BACKUP_UNREADABLE": "無法讀取該檔案。"
+      },
+      "privacy": {
+        "title": "像對待日記一樣對待備份。",
+        "body": "它包含你聽寫的所有內容和每一段錄音。請保存在你信任的磁碟機上；BitLocker To Go 可以加密外接磁碟機。"
+      },
+      "verify": {
+        "title": "驗證備份",
+        "description": "將備份中的每個檔案與資訊清單核對，確認它可以還原。",
+        "hint": "選擇要驗證的備份檔案。",
+        "choose": "選擇備份…",
+        "checking": "正在驗證…",
+        "checkingPercent": "正在驗證… {{percent}}%",
+        "ok_one": "完好：{{count, number}} 個檔案，{{size}}。",
+        "ok_other": "完好：{{count, number}} 個檔案，{{size}}。",
+        "made": "{{when}} 在 {{computer}} 上建立，OpenWhispr {{version}}。",
+        "contains": "包含 {{list}}",
+        "dictations_one": "{{count, number}} 筆聽寫",
+        "dictations_other": "{{count, number}} 筆聽寫",
+        "incomplete_one": "建立時略過了 {{count, number}} 項。",
+        "incomplete_other": "建立時略過了 {{count, number}} 項。",
+        "failed": "此檔案無法用作備份。{{reason}}"
+      },
+      "commandLine": {
+        "title": "命令列",
+        "description": "openwhispr-data 可在終端機或指令碼中建立、驗證和列出備份。備份由 OpenWhispr 執行；如果它已關閉，會在背景啟動。",
+        "copied": "已複製",
+        "fromSource": "正在從原始碼執行：請在存放庫中使用 npm run openwhispr-data --。安裝版會把 openwhispr-data.cmd 放在 resources\\bin 資料夾中。",
+        "exitCodes": "結束代碼：0 完成，2 完成但有略過，3 另一個備份正在進行，4 備份資料夾無法使用，5 已中斷，6 仍在執行，1 失敗。API 金鑰只能從這裡搭配通關密語備份。"
+      },
+      "storageLink": {
+        "text": "把這些內容的副本保存在另一個磁碟機上。",
+        "action": "備份"
       }
     },
     "processes": {

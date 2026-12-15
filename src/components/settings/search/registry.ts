@@ -201,6 +201,7 @@ const NOTE_FILES = at("noteFiles");
 const HOTKEYS = at("hotkeys");
 const PRIVACY = at("privacyData");
 const STORAGE = at("storage");
+const BACKUPS = at("backups");
 const PROCESSES = at("processes");
 const SYSTEM = at("system");
 const CONNECTIONS = at("connections");
@@ -1570,6 +1571,42 @@ export const SETTINGS_SEARCH_DESCRIPTORS: readonly SettingDescriptor[] = [
     descriptionKey: "settingsPage.storage.items.cliBridge.description",
     groupKey: "settingsPage.storage.everythingElse.title",
     aliases: ["cli", "command line", "cli bridge", "token", "terminal"],
+  }),
+
+  // ── Backups ──────────────────────────────────────────────────────────────
+  page("page.backups", "backups", {
+    aliases: ["backup", "backups", "export", "copy my data", "disaster recovery", "zip", "archive"],
+  }),
+  row("backups.status", BACKUPS, "settingsPage.backups.status.title", {
+    aliases: ["last backup", "backup history", "recent backups", "when did i back up"],
+  }),
+  row("backups.now", BACKUPS, "settingsPage.backups.now.title", {
+    descriptionKey: "settingsPage.backups.now.description",
+    aliases: ["back up now", "create backup", "export data", "export everything", "backup zip"],
+  }),
+  row("backups.categories", BACKUPS, "settingsPage.backups.categories.title", {
+    groupKey: "settingsPage.backups.now.title",
+    aliases: ["what to back up", "include recordings", "include logs", "backup settings"],
+  }),
+  // The field shows once API keys are ticked; until then search lands on the list.
+  row("backups.passphrase", BACKUPS, "settingsPage.backups.passphrase.label", {
+    descriptionKey: "settingsPage.backups.passphrase.help",
+    groupKey: "settingsPage.backups.now.title",
+    fallbackAnchor: "backups.categories",
+    aliases: ["back up api keys", "export api keys", "backup password", "keys passphrase"],
+  }),
+  row("backups.destination", BACKUPS, "settingsPage.backups.destination.label", {
+    descriptionKey: "settingsPage.backups.destination.description",
+    groupKey: "settingsPage.backups.now.title",
+    aliases: ["backup folder", "backup location", "external drive", "where are my backups"],
+  }),
+  row("backups.verify", BACKUPS, "settingsPage.backups.verify.title", {
+    descriptionKey: "settingsPage.backups.verify.description",
+    aliases: ["verify backup", "check backup", "is my backup ok", "corrupt backup"],
+  }),
+  row("backups.commandLine", BACKUPS, "settingsPage.backups.commandLine.title", {
+    descriptionKey: "settingsPage.backups.commandLine.description",
+    aliases: ["openwhispr-data", "cli", "command line backup", "script backup", "task scheduler"],
   }),
 
   // ── Processes & resources ────────────────────────────────────────────────

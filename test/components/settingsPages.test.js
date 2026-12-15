@@ -642,13 +642,13 @@ test("Dictation › Overview comes first; Overview, Styles and Hotkeys lay out w
   assert.equal(SETTINGS_PAGES.cleanup.wide, undefined, "feature pages keep the reading width");
 });
 
-test("Storage sits in Data between Privacy & Data and Processes & resources, with its own title and icon", async () => {
+test("Storage sits in Data between Privacy & Data and Backups, with its own title and icon", async () => {
   const { SETTINGS_NAV, SETTINGS_PAGES, resolveSettingsDestination, settingsBreadcrumbKeys } =
     await load();
   const data = SETTINGS_NAV.find((group) => group.id === "data");
   assert.deepEqual(
     data.items.map((item) => item.kind === "page" && item.page),
-    ["privacyData", "storage", "processes", "system"]
+    ["privacyData", "storage", "backups", "processes", "system"]
   );
   assert.equal(SETTINGS_PAGES.storage.icon, "HardDrive");
   assert.deepEqual(settingsBreadcrumbKeys("storage"), [
@@ -658,6 +658,18 @@ test("Storage sits in Data between Privacy & Data and Processes & resources, wit
   // Visible whatever Cloud, sign-in and agent policy say.
   for (const ctx of [ALL, CLOUD_OFF, { ...ALL, agentAllowed: false }]) {
     assert.deepEqual(resolveSettingsDestination("storage", { ctx }), { page: "storage" });
+  }
+});
+
+test("Backups sits in Data after Storage, visible whatever Cloud, sign-in and policy say", async () => {
+  const { SETTINGS_PAGES, resolveSettingsDestination, settingsBreadcrumbKeys } = await load();
+  assert.equal(SETTINGS_PAGES.backups.icon, "Archive");
+  assert.deepEqual(settingsBreadcrumbKeys("backups"), [
+    "settingsNav.groups.data",
+    "settingsNav.pages.backups.title",
+  ]);
+  for (const ctx of [ALL, CLOUD_OFF, { ...ALL, agentAllowed: false }]) {
+    assert.deepEqual(resolveSettingsDestination("backups", { ctx }), { page: "backups" });
   }
 });
 

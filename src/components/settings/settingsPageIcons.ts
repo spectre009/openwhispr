@@ -1,5 +1,6 @@
 import type React from "react";
 import {
+  Archive,
   AudioLines,
   Blocks,
   BookOpen,
@@ -47,6 +48,7 @@ import {
 type IconComponent = React.ComponentType<{ className?: string }>;
 
 const ICONS: Record<SettingsIconName, IconComponent> = {
+  Archive,
   AudioLines,
   Blocks,
   BookOpen,

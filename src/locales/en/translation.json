@@ -2443,6 +2443,10 @@
         "title": "Storage",
         "description": "What OpenWhispr keeps on this computer, where it lives, how big it is and how long it stays."
       },
+      "backups": {
+        "title": "Backups",
+        "description": "One verified ZIP of your history, settings, recordings and logs, on a drive you choose."
+      },
       "processes": {
         "title": "Processes & resources",
         "description": "Every program OpenWhispr is running right now, what each one does and what it costs."
@@ -4410,6 +4414,176 @@
         "clearDescription": "Clears Chromium's web and code caches. Settings, history and sign-ins aren't touched; the app may be a little slower while the caches fill again.",
         "cleared": "App cache cleared.",
         "clearFailed": "Couldn't clear the app cache."
+      }
+    },
+    "backups": {
+      "runningRefusal": "A backup is running. Try again when it finishes.",
+      "showInFolder": "Show in folder",
+      "omission": "{{category}}: {{reason}} ({{n}})",
+      "create": "Create backup",
+      "estimate": "About {{size}}. The file is checked before it's kept.",
+      "notIncluded": "Not backed up: local models ({{models}}, they download again) and the search index (it rebuilds itself).",
+      "status": {
+        "title": "Last backup",
+        "loading": "Reading…",
+        "unavailable": "Backups aren't available right now: the backup service didn't start. The log says why.",
+        "none": "No backup yet.",
+        "last": "{{ago}} · {{size}}",
+        "latestFailed": "The latest attempt, {{ago}}: {{outcome}}. {{reason}}",
+        "recent": "Recent runs"
+      },
+      "outcome": {
+        "complete": "Complete",
+        "omissions_one": "Complete, {{count, number}} item left out",
+        "omissions_other": "Complete, {{count, number}} items left out",
+        "failed": "Failed",
+        "busy": "Skipped: another backup was running",
+        "destination": "Backup folder unavailable",
+        "interrupted": "Interrupted",
+        "cancelled": "Cancelled"
+      },
+      "now": {
+        "title": "Back up now",
+        "description": "Pick what goes in. Everything but API keys is selected; API keys need a passphrase."
+      },
+      "categories": {
+        "title": "What to back up",
+        "history": {
+          "label": "History & notes",
+          "description": "Dictations with their steps and reviews, notes, chats, dictionary, glossary, snippets, test cases and Insights.",
+          "descriptionCount_one": "{{count, number}} dictation with its steps and reviews, notes, chats, dictionary, glossary, snippets, test cases and Insights.",
+          "descriptionCount_other": "{{count, number}} dictations with their steps and reviews, notes, chats, dictionary, glossary, snippets, test cases and Insights."
+        },
+        "settings": {
+          "label": "Settings",
+          "description": "Hotkeys, prompts, styles, tone, connections (without keys) and skills. Window positions and display choices stay with this computer."
+        },
+        "recordings": {
+          "label": "Recordings",
+          "description": "The recordings of your dictations, for playback and Re-transcribe. They go with History & notes.",
+          "descriptionCount_one": "{{count, number}} recording, for playback and Re-transcribe. It goes with History & notes.",
+          "descriptionCount_other": "{{count, number}} recordings, for playback and Re-transcribe. They go with History & notes."
+        },
+        "logs": {
+          "label": "Logs",
+          "description": "For troubleshooting. Logs that contain dictated text are left out.",
+          "descriptionCount_one": "{{count, number}} file, for troubleshooting. A log that contains dictated text is left out.",
+          "descriptionCount_other": "{{count, number}} files, for troubleshooting. Logs that contain dictated text are left out."
+        },
+        "keys": {
+          "label": "API keys & sign-ins",
+          "badge": "needs a passphrase",
+          "description": "Your API keys and GitHub Copilot sign-in, locked with a passphrase, because the keys on this computer only open here. Calendars and connectors need reconnecting after a restore."
+        }
+      },
+      "passphrase": {
+        "label": "Passphrase",
+        "placeholder": "At least {{min}} characters",
+        "help": "Not saved. Keep it somewhere off this computer: without it the keys can't be restored.",
+        "show": "Show passphrase",
+        "hide": "Hide passphrase"
+      },
+      "destination": {
+        "label": "Save to",
+        "description": "A folder on another drive, such as an external SSD.",
+        "none": "No folder chosen",
+        "choose": "Choose…",
+        "change": "Change…",
+        "sameDrive": "{{drive}} is the drive your data is on: a copy there won't survive that drive failing."
+      },
+      "blocked": {
+        "running": "A backup is running.",
+        "noDestination": "Choose a folder to save the backup to.",
+        "nothingSelected": "Pick at least one thing to back up.",
+        "passphraseTooShort": "The passphrase needs at least {{min}} characters."
+      },
+      "progress": {
+        "phase": {
+          "starting": "Starting…",
+          "snapshot": "Copying the History database…",
+          "settings": "Reading settings…",
+          "writing": "Writing the backup…",
+          "database": "Adding the History database…",
+          "verifying": "Checking the backup…"
+        },
+        "paused": "Paused while you dictate",
+        "bytes": "{{done}} of {{total}}",
+        "cancel": "Cancel",
+        "cancelling": "Cancelling…",
+        "trigger": {
+          "cli": "Started from the command line.",
+          "scheduled": "The nightly backup."
+        }
+      },
+      "result": {
+        "complete": "Backup saved: {{name}} ({{size}})",
+        "omissions_one": "Backup saved with {{count, number}} item left out: {{name}} ({{size}})",
+        "omissions_other": "Backup saved with {{count, number}} items left out: {{name}} ({{size}})",
+        "failed": "The backup failed. {{reason}}",
+        "cancelled": "The backup was cancelled. Nothing was saved."
+      },
+      "omissionReasons": {
+        "settings-unavailable": "couldn't be read",
+        "missing": "file missing",
+        "unreadable": "couldn't be read",
+        "changed-while-copied": "changed while being copied",
+        "unsupported-name": "unexpected file name",
+        "skill-changed": "changed while being copied",
+        "skill-unreadable": "couldn't be read",
+        "too-large": "too large",
+        "no-keys": "no API keys to back up",
+        "temporary-credentials": "temporary credentials aren't backed up"
+      },
+      "errors": {
+        "generic": "Something went wrong ({{code}}).",
+        "BACKUP_DESTINATION_MISSING": "The backup folder isn't available. Is the drive connected?",
+        "BACKUP_DESTINATION_READONLY": "OpenWhispr can't write to the backup folder.",
+        "BACKUP_DESTINATION_FULL": "There isn't enough free space in the backup folder.",
+        "BACKUP_RUNNING": "Another backup is running.",
+        "BACKUP_CANCELLED": "The backup was cancelled.",
+        "BACKUP_INTERRUPTED": "OpenWhispr stopped before the backup finished.",
+        "BACKUP_EXISTS": "A backup with the same name is already there.",
+        "KEYS_PASSPHRASE_REQUIRED": "API keys need a passphrase.",
+        "KEYS_PASSPHRASE_TOO_SHORT": "The passphrase is too short.",
+        "BACKUP_NOT_ZIP": "This file isn't a ZIP archive.",
+        "BACKUP_NO_MANIFEST": "This ZIP isn't an OpenWhispr backup.",
+        "BACKUP_MANIFEST_INVALID": "This backup's manifest is damaged.",
+        "BACKUP_SCHEMA_UNSUPPORTED": "This backup was made by a newer OpenWhispr.",
+        "BACKUP_MEMBERS_MISMATCH": "This backup's files don't match its manifest.",
+        "BACKUP_MEMBER_CORRUPT": "A file in this backup is damaged.",
+        "BACKUP_UNREADABLE": "The file couldn't be read."
+      },
+      "privacy": {
+        "title": "Treat a backup like your diary.",
+        "body": "It holds everything you've dictated and every recording. Keep it on a drive you trust; BitLocker To Go encrypts an external drive."
+      },
+      "verify": {
+        "title": "Verify a backup",
+        "description": "Checks every file in a backup against its manifest, so you know it can be restored.",
+        "hint": "Pick a backup file to check.",
+        "choose": "Choose a backup…",
+        "checking": "Checking…",
+        "checkingPercent": "Checking… {{percent}}%",
+        "ok_one": "Intact: {{count, number}} file, {{size}}.",
+        "ok_other": "Intact: {{count, number}} files, {{size}}.",
+        "made": "Made {{when}} on {{computer}}, OpenWhispr {{version}}.",
+        "contains": "Contains {{list}}",
+        "dictations_one": "{{count, number}} dictation",
+        "dictations_other": "{{count, number}} dictations",
+        "incomplete_one": "{{count, number}} item was left out when it was made.",
+        "incomplete_other": "{{count, number}} items were left out when it was made.",
+        "failed": "This file can't be used as a backup. {{reason}}"
+      },
+      "commandLine": {
+        "title": "Command line",
+        "description": "openwhispr-data makes, checks and lists backups from a terminal or a script. It runs the backup through OpenWhispr, starting it in the background if it's closed.",
+        "copied": "Copied",
+        "fromSource": "Running from source: use npm run openwhispr-data -- in the repository. The installed app keeps openwhispr-data.cmd in its resources\\bin folder.",
+        "exitCodes": "Exit codes: 0 done, 2 done with something left out, 3 another backup is running, 4 backup folder unavailable, 5 interrupted, 6 still running, 1 failed. API keys are backed up only from here, with a passphrase."
+      },
+      "storageLink": {
+        "text": "Keep a copy of all this on another drive.",
+        "action": "Back up"
       }
     },
     "processes": {

@@ -8,6 +8,7 @@ import { SettingsPanel, SettingsPanelRow, SettingsRow } from "../ui/SettingsSect
 import { formatBytes } from "../../utils/formatBytes";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { usePolicySnapshot } from "../../hooks/usePolicy";
+import { isBackupRefusal } from "./backups/backupRunning";
 import {
   effectiveAudioRetentionDays,
   effectiveLocalHistoryEnabled,
@@ -98,6 +99,10 @@ export default function RecordingsSection({
     setNotice(null);
     try {
       const result = await window.electronAPI?.deleteAllAudio?.();
+      if (isBackupRefusal(result)) {
+        setNotice({ tone: "error", text: t("settingsPage.backups.runningRefusal") });
+        return;
+      }
       const remaining = await window.electronAPI?.getAudioStorageUsage?.();
       if (remaining && typeof remaining.fileCount === "number") setUsage(remaining);
       if (result && result.failed > 0) {

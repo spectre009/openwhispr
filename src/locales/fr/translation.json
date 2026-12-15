@@ -2443,6 +2443,10 @@
         "title": "Stockage",
         "description": "Ce qu'OpenWhispr conserve sur cet ordinateur : où, quelle taille et pour combien de temps."
       },
+      "backups": {
+        "title": "Sauvegardes",
+        "description": "Un ZIP vérifié de votre historique, de vos paramètres, enregistrements et journaux, sur le disque de votre choix."
+      },
       "processes": {
         "title": "Processus et ressources",
         "description": "Chaque programme qu'OpenWhispr exécute en ce moment, ce que fait chacun et ce qu'il coûte."
@@ -4417,6 +4421,176 @@
         "clearDescription": "Vide les caches web et de code de Chromium. Les paramètres, l’historique et les connexions ne sont pas touchés ; l’application peut être un peu plus lente le temps que les caches se remplissent.",
         "cleared": "Cache de l’application vidé.",
         "clearFailed": "Impossible de vider le cache de l’application."
+      }
+    },
+    "backups": {
+      "runningRefusal": "Une sauvegarde est en cours. Réessayez quand elle sera terminée.",
+      "showInFolder": "Afficher dans le dossier",
+      "omission": "{{category}} : {{reason}} ({{n}})",
+      "create": "Créer une sauvegarde",
+      "estimate": "Environ {{size}}. Le fichier est vérifié avant d'être conservé.",
+      "notIncluded": "Non sauvegardés : les modèles locaux ({{models}}, ils se téléchargent à nouveau) et l'index de recherche (il se reconstruit seul).",
+      "status": {
+        "title": "Dernière sauvegarde",
+        "loading": "Lecture…",
+        "unavailable": "Les sauvegardes ne sont pas disponibles pour l'instant : le service de sauvegarde n'a pas démarré. Le journal en donne la raison.",
+        "none": "Aucune sauvegarde pour l'instant.",
+        "last": "{{ago}} · {{size}}",
+        "latestFailed": "Dernière tentative, {{ago}} : {{outcome}}. {{reason}}",
+        "recent": "Exécutions récentes"
+      },
+      "outcome": {
+        "complete": "Terminée",
+        "omissions_one": "Terminée, {{count, number}} élément omis",
+        "omissions_other": "Terminée, {{count, number}} éléments omis",
+        "failed": "Échec",
+        "busy": "Ignorée : une autre sauvegarde était en cours",
+        "destination": "Dossier de sauvegarde indisponible",
+        "interrupted": "Interrompue",
+        "cancelled": "Annulée"
+      },
+      "now": {
+        "title": "Sauvegarder maintenant",
+        "description": "Choisissez ce qui est inclus. Tout est sélectionné sauf les clés API ; les clés API nécessitent une phrase secrète."
+      },
+      "categories": {
+        "title": "Ce qui est sauvegardé",
+        "history": {
+          "label": "Historique et notes",
+          "description": "Les dictées avec leurs étapes et évaluations, les notes, les discussions, le dictionnaire, le glossaire, les extraits, les cas de test et Insights.",
+          "descriptionCount_one": "{{count, number}} dictée avec ses étapes et évaluations, les notes, les discussions, le dictionnaire, le glossaire, les extraits, les cas de test et Insights.",
+          "descriptionCount_other": "{{count, number}} dictées avec leurs étapes et évaluations, les notes, les discussions, le dictionnaire, le glossaire, les extraits, les cas de test et Insights."
+        },
+        "settings": {
+          "label": "Paramètres",
+          "description": "Raccourcis, prompts, styles, ton, connexions (sans les clés) et compétences. Les positions des fenêtres et les choix d'écran restent sur cet ordinateur."
+        },
+        "recordings": {
+          "label": "Enregistrements",
+          "description": "Les enregistrements de vos dictées, pour la lecture et la retranscription. Ils accompagnent l'historique et les notes.",
+          "descriptionCount_one": "{{count, number}} enregistrement, pour la lecture et la retranscription. Il accompagne l'historique et les notes.",
+          "descriptionCount_other": "{{count, number}} enregistrements, pour la lecture et la retranscription. Ils accompagnent l'historique et les notes."
+        },
+        "logs": {
+          "label": "Journaux",
+          "description": "Pour le dépannage. Les journaux contenant du texte dicté sont omis.",
+          "descriptionCount_one": "{{count, number}} fichier, pour le dépannage. Un journal contenant du texte dicté est omis.",
+          "descriptionCount_other": "{{count, number}} fichiers, pour le dépannage. Les journaux contenant du texte dicté sont omis."
+        },
+        "keys": {
+          "label": "Clés API et connexions",
+          "badge": "phrase secrète requise",
+          "description": "Vos clés API et votre connexion GitHub Copilot, verrouillées par une phrase secrète, car les clés de cet ordinateur ne s'ouvrent qu'ici. Les calendriers et les connecteurs devront être reconnectés après une restauration."
+        }
+      },
+      "passphrase": {
+        "label": "Phrase secrète",
+        "placeholder": "Au moins {{min}} caractères",
+        "help": "Elle n'est pas enregistrée. Conservez-la hors de cet ordinateur : sans elle, les clés ne peuvent pas être restaurées.",
+        "show": "Afficher la phrase secrète",
+        "hide": "Masquer la phrase secrète"
+      },
+      "destination": {
+        "label": "Enregistrer dans",
+        "description": "Un dossier sur un autre disque, comme un SSD externe.",
+        "none": "Aucun dossier choisi",
+        "choose": "Choisir…",
+        "change": "Modifier…",
+        "sameDrive": "{{drive}} est le disque où se trouvent vos données : une copie à cet endroit ne survivrait pas à une panne de ce disque."
+      },
+      "blocked": {
+        "running": "Une sauvegarde est en cours.",
+        "noDestination": "Choisissez un dossier où enregistrer la sauvegarde.",
+        "nothingSelected": "Choisissez au moins un élément à sauvegarder.",
+        "passphraseTooShort": "La phrase secrète doit contenir au moins {{min}} caractères."
+      },
+      "progress": {
+        "phase": {
+          "starting": "Démarrage…",
+          "snapshot": "Copie de la base de l'historique…",
+          "settings": "Lecture des paramètres…",
+          "writing": "Écriture de la sauvegarde…",
+          "database": "Ajout de la base de l'historique…",
+          "verifying": "Vérification de la sauvegarde…"
+        },
+        "paused": "En pause pendant que vous dictez",
+        "bytes": "{{done}} sur {{total}}",
+        "cancel": "Annuler",
+        "cancelling": "Annulation…",
+        "trigger": {
+          "cli": "Lancée depuis la ligne de commande.",
+          "scheduled": "La sauvegarde nocturne."
+        }
+      },
+      "result": {
+        "complete": "Sauvegarde enregistrée : {{name}} ({{size}})",
+        "omissions_one": "Sauvegarde enregistrée avec {{count, number}} élément omis : {{name}} ({{size}})",
+        "omissions_other": "Sauvegarde enregistrée avec {{count, number}} éléments omis : {{name}} ({{size}})",
+        "failed": "La sauvegarde a échoué. {{reason}}",
+        "cancelled": "La sauvegarde a été annulée. Rien n'a été enregistré."
+      },
+      "omissionReasons": {
+        "settings-unavailable": "illisibles",
+        "missing": "fichier manquant",
+        "unreadable": "illisible",
+        "changed-while-copied": "modifié pendant la copie",
+        "unsupported-name": "nom de fichier inattendu",
+        "skill-changed": "modifiée pendant la copie",
+        "skill-unreadable": "illisible",
+        "too-large": "trop volumineux",
+        "no-keys": "aucune clé API à sauvegarder",
+        "temporary-credentials": "les identifiants temporaires ne sont pas sauvegardés"
+      },
+      "errors": {
+        "generic": "Un problème est survenu ({{code}}).",
+        "BACKUP_DESTINATION_MISSING": "Le dossier de sauvegarde n'est pas disponible. Le disque est-il branché ?",
+        "BACKUP_DESTINATION_READONLY": "OpenWhispr ne peut pas écrire dans le dossier de sauvegarde.",
+        "BACKUP_DESTINATION_FULL": "Il n'y a pas assez d'espace libre dans le dossier de sauvegarde.",
+        "BACKUP_RUNNING": "Une autre sauvegarde est en cours.",
+        "BACKUP_CANCELLED": "La sauvegarde a été annulée.",
+        "BACKUP_INTERRUPTED": "OpenWhispr s'est arrêté avant la fin de la sauvegarde.",
+        "BACKUP_EXISTS": "Une sauvegarde du même nom s'y trouve déjà.",
+        "KEYS_PASSPHRASE_REQUIRED": "Les clés API nécessitent une phrase secrète.",
+        "KEYS_PASSPHRASE_TOO_SHORT": "La phrase secrète est trop courte.",
+        "BACKUP_NOT_ZIP": "Ce fichier n'est pas une archive ZIP.",
+        "BACKUP_NO_MANIFEST": "Ce ZIP n'est pas une sauvegarde OpenWhispr.",
+        "BACKUP_MANIFEST_INVALID": "Le manifeste de cette sauvegarde est endommagé.",
+        "BACKUP_SCHEMA_UNSUPPORTED": "Cette sauvegarde a été créée par une version plus récente d'OpenWhispr.",
+        "BACKUP_MEMBERS_MISMATCH": "Les fichiers de cette sauvegarde ne correspondent pas à son manifeste.",
+        "BACKUP_MEMBER_CORRUPT": "Un fichier de cette sauvegarde est endommagé.",
+        "BACKUP_UNREADABLE": "Le fichier n'a pas pu être lu."
+      },
+      "privacy": {
+        "title": "Traitez une sauvegarde comme votre journal intime.",
+        "body": "Elle contient tout ce que vous avez dicté et chaque enregistrement. Gardez-la sur un disque de confiance ; BitLocker To Go chiffre un disque externe."
+      },
+      "verify": {
+        "title": "Vérifier une sauvegarde",
+        "description": "Vérifie chaque fichier d'une sauvegarde par rapport à son manifeste, pour savoir qu'elle pourra être restaurée.",
+        "hint": "Choisissez un fichier de sauvegarde à vérifier.",
+        "choose": "Choisir une sauvegarde…",
+        "checking": "Vérification…",
+        "checkingPercent": "Vérification… {{percent}} %",
+        "ok_one": "Intacte : {{count, number}} fichier, {{size}}.",
+        "ok_other": "Intacte : {{count, number}} fichiers, {{size}}.",
+        "made": "Créée {{when}} sur {{computer}}, OpenWhispr {{version}}.",
+        "contains": "Contient {{list}}",
+        "dictations_one": "{{count, number}} dictée",
+        "dictations_other": "{{count, number}} dictées",
+        "incomplete_one": "{{count, number}} élément a été omis lors de sa création.",
+        "incomplete_other": "{{count, number}} éléments ont été omis lors de sa création.",
+        "failed": "Ce fichier ne peut pas servir de sauvegarde. {{reason}}"
+      },
+      "commandLine": {
+        "title": "Ligne de commande",
+        "description": "openwhispr-data crée, vérifie et liste les sauvegardes depuis un terminal ou un script. La sauvegarde passe par OpenWhispr, qui démarre en arrière-plan s'il est fermé.",
+        "copied": "Copié",
+        "fromSource": "Exécution depuis les sources : utilisez npm run openwhispr-data -- dans le dépôt. L'application installée place openwhispr-data.cmd dans son dossier resources\\bin.",
+        "exitCodes": "Codes de sortie : 0 terminé, 2 terminé avec des omissions, 3 une autre sauvegarde est en cours, 4 dossier de sauvegarde indisponible, 5 interrompu, 6 toujours en cours, 1 échec. Les clés API ne sont sauvegardées que d'ici, avec une phrase secrète."
+      },
+      "storageLink": {
+        "text": "Gardez une copie de tout cela sur un autre disque.",
+        "action": "Sauvegarder"
       }
     },
     "processes": {

@@ -77,6 +77,7 @@ import { useControlPanelNavItems, type ControlPanelView } from "./controlPanelNa
 import { useSettingsLayerController } from "./settings/useSettingsLayerController";
 import { drainPendingSettingsSection } from "./settings/settingsNavigation";
 import { COMMAND_PALETTE_ATTRIBUTE } from "./settings/settingsLayerPolicy";
+import { isBackupRefusal } from "./settings/backups/backupRunning";
 import type { ElsewhereLocation } from "./settings/search/types";
 import {
   DEFAULT_INTEGRATIONS_SECTION,
@@ -841,7 +842,9 @@ export default function ControlPanel({ initialSettingsSection }: ControlPanelPro
             } else {
               showAlertDialog({
                 title: t("controlPanel.history.couldNotDeleteTitle"),
-                description: t("controlPanel.history.couldNotDeleteDescription"),
+                description: isBackupRefusal(result)
+                  ? t("settingsPage.backups.runningRefusal")
+                  : t("controlPanel.history.couldNotDeleteDescription"),
               });
             }
           } catch {
@@ -879,7 +882,9 @@ export default function ControlPanel({ initialSettingsSection }: ControlPanelPro
           } else {
             showAlertDialog({
               title: t("controlPanel.history.clearAllErrorTitle"),
-              description: t("controlPanel.history.clearAllErrorDescription"),
+              description: isBackupRefusal(result)
+                ? t("settingsPage.backups.runningRefusal")
+                : t("controlPanel.history.clearAllErrorDescription"),
             });
           }
         } catch {

@@ -1,4 +1,6 @@
+import { useTranslation } from "react-i18next";
 import LogsSection from "./LogsSection";
+import { SettingsLink } from "./ManageKeysLink";
 import RecordingsSection from "./RecordingsSection";
 import {
   EverythingElseSection,
@@ -16,6 +18,7 @@ import { useStorageInventory } from "./useStorageInventory";
  * a hidden page reads nothing.
  */
 export default function StoragePage({ showing }: { showing: boolean }) {
+  const { t } = useTranslation();
   const settingsVisible = useSettingsVisible();
   const active = showing && settingsVisible;
   const inventory = useStorageInventory(active);
@@ -24,6 +27,12 @@ export default function StoragePage({ showing }: { showing: boolean }) {
   return (
     <div className="space-y-6">
       <StorageOverview inventory={inventory} />
+      <p data-storage-backup-link className="-mt-3 text-xs text-muted-foreground">
+        {t("settingsPage.backups.storageLink.text")}{" "}
+        <SettingsLink destination="backups">
+          {t("settingsPage.backups.storageLink.action")}
+        </SettingsLink>
+      </p>
       <div className="border-t border-border/70 pt-6">
         <RecordingsSection
           active={active}

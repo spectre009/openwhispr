@@ -2349,6 +2349,10 @@
         "title": "Archiviazione",
         "description": "Cosa conserva OpenWhispr su questo computer: dove si trova, quanto occupa e per quanto tempo resta."
       },
+      "backups": {
+        "title": "Backup",
+        "description": "Un unico ZIP verificato della cronologia, delle impostazioni, delle registrazioni e dei log, sull'unità che scegli."
+      },
       "processes": {
         "title": "Processi e risorse",
         "description": "Tutti i programmi che OpenWhispr sta eseguendo ora, cosa fa ciascuno e quanto costa."
@@ -4316,6 +4320,176 @@
         "clearDescription": "Svuota le cache web e del codice di Chromium. Impostazioni, cronologia e accessi non vengono toccati; l'app potrebbe essere un po' più lenta finché le cache non si riempiono di nuovo.",
         "cleared": "Cache dell'app svuotata.",
         "clearFailed": "Impossibile svuotare la cache dell'app."
+      }
+    },
+    "backups": {
+      "runningRefusal": "È in corso un backup. Riprova quando è terminato.",
+      "showInFolder": "Mostra nella cartella",
+      "omission": "{{category}}: {{reason}} ({{n}})",
+      "create": "Crea backup",
+      "estimate": "Circa {{size}}. Il file viene controllato prima di essere conservato.",
+      "notIncluded": "Non inclusi nel backup: i modelli locali ({{models}}, si scaricano di nuovo) e l'indice di ricerca (si ricostruisce da solo).",
+      "status": {
+        "title": "Ultimo backup",
+        "loading": "Lettura…",
+        "unavailable": "I backup non sono disponibili ora: il servizio di backup non si è avviato. Il log ne indica il motivo.",
+        "none": "Ancora nessun backup.",
+        "last": "{{ago}} · {{size}}",
+        "latestFailed": "Ultimo tentativo, {{ago}}: {{outcome}}. {{reason}}",
+        "recent": "Esecuzioni recenti"
+      },
+      "outcome": {
+        "complete": "Completato",
+        "omissions_one": "Completato, {{count, number}} elemento escluso",
+        "omissions_other": "Completato, {{count, number}} elementi esclusi",
+        "failed": "Non riuscito",
+        "busy": "Saltato: era in corso un altro backup",
+        "destination": "Cartella di backup non disponibile",
+        "interrupted": "Interrotto",
+        "cancelled": "Annullato"
+      },
+      "now": {
+        "title": "Esegui backup ora",
+        "description": "Scegli cosa includere. È tutto selezionato tranne le chiavi API; le chiavi API richiedono una passphrase."
+      },
+      "categories": {
+        "title": "Cosa includere",
+        "history": {
+          "label": "Cronologia e note",
+          "description": "Dettature con i relativi passaggi e revisioni, note, chat, dizionario, glossario, snippet, casi di test e Insights.",
+          "descriptionCount_one": "{{count, number}} dettatura con i suoi passaggi e revisioni, note, chat, dizionario, glossario, snippet, casi di test e Insights.",
+          "descriptionCount_other": "{{count, number}} dettature con i relativi passaggi e revisioni, note, chat, dizionario, glossario, snippet, casi di test e Insights."
+        },
+        "settings": {
+          "label": "Impostazioni",
+          "description": "Scorciatoie, prompt, stili, tono, connessioni (senza chiavi) e skill. Le posizioni delle finestre e le scelte dello schermo restano su questo computer."
+        },
+        "recordings": {
+          "label": "Registrazioni",
+          "description": "Le registrazioni delle tue dettature, per l'ascolto e la ritrascrizione. Vanno insieme a Cronologia e note.",
+          "descriptionCount_one": "{{count, number}} registrazione, per l'ascolto e la ritrascrizione. Va insieme a Cronologia e note.",
+          "descriptionCount_other": "{{count, number}} registrazioni, per l'ascolto e la ritrascrizione. Vanno insieme a Cronologia e note."
+        },
+        "logs": {
+          "label": "Log",
+          "description": "Per la risoluzione dei problemi. I log che contengono testo dettato vengono esclusi.",
+          "descriptionCount_one": "{{count, number}} file, per la risoluzione dei problemi. Un log che contiene testo dettato viene escluso.",
+          "descriptionCount_other": "{{count, number}} file, per la risoluzione dei problemi. I log che contengono testo dettato vengono esclusi."
+        },
+        "keys": {
+          "label": "Chiavi API e accessi",
+          "badge": "richiede una passphrase",
+          "description": "Le tue chiavi API e l'accesso a GitHub Copilot, protetti da una passphrase, perché le chiavi di questo computer si aprono solo qui. Calendari e connettori vanno ricollegati dopo un ripristino."
+        }
+      },
+      "passphrase": {
+        "label": "Passphrase",
+        "placeholder": "Almeno {{min}} caratteri",
+        "help": "Non viene salvata. Conservala fuori da questo computer: senza di essa le chiavi non si possono ripristinare.",
+        "show": "Mostra la passphrase",
+        "hide": "Nascondi la passphrase"
+      },
+      "destination": {
+        "label": "Salva in",
+        "description": "Una cartella su un'altra unità, come un SSD esterno.",
+        "none": "Nessuna cartella scelta",
+        "choose": "Scegli…",
+        "change": "Cambia…",
+        "sameDrive": "{{drive}} è l'unità su cui si trovano i tuoi dati: una copia lì non sopravvivrebbe a un guasto di quell'unità."
+      },
+      "blocked": {
+        "running": "È in corso un backup.",
+        "noDestination": "Scegli una cartella in cui salvare il backup.",
+        "nothingSelected": "Scegli almeno un elemento da includere.",
+        "passphraseTooShort": "La passphrase deve avere almeno {{min}} caratteri."
+      },
+      "progress": {
+        "phase": {
+          "starting": "Avvio…",
+          "snapshot": "Copia del database della cronologia…",
+          "settings": "Lettura delle impostazioni…",
+          "writing": "Scrittura del backup…",
+          "database": "Aggiunta del database della cronologia…",
+          "verifying": "Controllo del backup…"
+        },
+        "paused": "In pausa mentre detti",
+        "bytes": "{{done}} di {{total}}",
+        "cancel": "Annulla",
+        "cancelling": "Annullamento…",
+        "trigger": {
+          "cli": "Avviato dalla riga di comando.",
+          "scheduled": "Il backup notturno."
+        }
+      },
+      "result": {
+        "complete": "Backup salvato: {{name}} ({{size}})",
+        "omissions_one": "Backup salvato con {{count, number}} elemento escluso: {{name}} ({{size}})",
+        "omissions_other": "Backup salvato con {{count, number}} elementi esclusi: {{name}} ({{size}})",
+        "failed": "Il backup non è riuscito. {{reason}}",
+        "cancelled": "Il backup è stato annullato. Non è stato salvato nulla."
+      },
+      "omissionReasons": {
+        "settings-unavailable": "non leggibili",
+        "missing": "file mancante",
+        "unreadable": "non leggibile",
+        "changed-while-copied": "modificato durante la copia",
+        "unsupported-name": "nome file inatteso",
+        "skill-changed": "modificata durante la copia",
+        "skill-unreadable": "non leggibile",
+        "too-large": "troppo grande",
+        "no-keys": "nessuna chiave API da includere",
+        "temporary-credentials": "le credenziali temporanee non vengono incluse"
+      },
+      "errors": {
+        "generic": "Qualcosa è andato storto ({{code}}).",
+        "BACKUP_DESTINATION_MISSING": "La cartella di backup non è disponibile. L'unità è collegata?",
+        "BACKUP_DESTINATION_READONLY": "OpenWhispr non può scrivere nella cartella di backup.",
+        "BACKUP_DESTINATION_FULL": "Non c'è abbastanza spazio libero nella cartella di backup.",
+        "BACKUP_RUNNING": "È in corso un altro backup.",
+        "BACKUP_CANCELLED": "Il backup è stato annullato.",
+        "BACKUP_INTERRUPTED": "OpenWhispr si è chiuso prima che il backup terminasse.",
+        "BACKUP_EXISTS": "C'è già un backup con lo stesso nome.",
+        "KEYS_PASSPHRASE_REQUIRED": "Le chiavi API richiedono una passphrase.",
+        "KEYS_PASSPHRASE_TOO_SHORT": "La passphrase è troppo corta.",
+        "BACKUP_NOT_ZIP": "Questo file non è un archivio ZIP.",
+        "BACKUP_NO_MANIFEST": "Questo ZIP non è un backup di OpenWhispr.",
+        "BACKUP_MANIFEST_INVALID": "Il manifesto di questo backup è danneggiato.",
+        "BACKUP_SCHEMA_UNSUPPORTED": "Questo backup è stato creato da una versione più recente di OpenWhispr.",
+        "BACKUP_MEMBERS_MISMATCH": "I file di questo backup non corrispondono al suo manifesto.",
+        "BACKUP_MEMBER_CORRUPT": "Un file di questo backup è danneggiato.",
+        "BACKUP_UNREADABLE": "Non è stato possibile leggere il file."
+      },
+      "privacy": {
+        "title": "Tratta un backup come il tuo diario.",
+        "body": "Contiene tutto ciò che hai dettato e ogni registrazione. Conservalo su un'unità di cui ti fidi; BitLocker To Go cifra un'unità esterna."
+      },
+      "verify": {
+        "title": "Verifica un backup",
+        "description": "Controlla ogni file di un backup rispetto al suo manifesto, così sai che si può ripristinare.",
+        "hint": "Scegli un file di backup da controllare.",
+        "choose": "Scegli un backup…",
+        "checking": "Controllo…",
+        "checkingPercent": "Controllo… {{percent}}%",
+        "ok_one": "Integro: {{count, number}} file, {{size}}.",
+        "ok_other": "Integro: {{count, number}} file, {{size}}.",
+        "made": "Creato {{when}} su {{computer}}, OpenWhispr {{version}}.",
+        "contains": "Contiene {{list}}",
+        "dictations_one": "{{count, number}} dettatura",
+        "dictations_other": "{{count, number}} dettature",
+        "incomplete_one": "{{count, number}} elemento è stato escluso durante la creazione.",
+        "incomplete_other": "{{count, number}} elementi sono stati esclusi durante la creazione.",
+        "failed": "Questo file non si può usare come backup. {{reason}}"
+      },
+      "commandLine": {
+        "title": "Riga di comando",
+        "description": "openwhispr-data crea, controlla ed elenca i backup da un terminale o da uno script. Il backup passa da OpenWhispr, che si avvia in background se è chiuso.",
+        "copied": "Copiato",
+        "fromSource": "In esecuzione dal sorgente: usa npm run openwhispr-data -- nel repository. L'app installata tiene openwhispr-data.cmd nella sua cartella resources\\bin.",
+        "exitCodes": "Codici di uscita: 0 fatto, 2 fatto con esclusioni, 3 è in corso un altro backup, 4 cartella di backup non disponibile, 5 interrotto, 6 ancora in corso, 1 non riuscito. Le chiavi API vengono incluse solo da qui, con una passphrase."
+      },
+      "storageLink": {
+        "text": "Conserva una copia di tutto questo su un'altra unità.",
+        "action": "Esegui backup"
       }
     },
     "processes": {

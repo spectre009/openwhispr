@@ -41,9 +41,11 @@ function registerBackupIpc({
   dialog,
   getWindow,
   shell,
+  extraState = () => ({}),
 }) {
   ipcMain.handle("backup-get-state", () => ({
     ...service.state(),
+    ...extraState(),
     destination: environmentManager.getBackupDestination() || null,
   }));
 

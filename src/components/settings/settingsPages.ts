@@ -43,6 +43,7 @@ export type SettingsPageId =
   | "hotkeys"
   | "privacyData"
   | "storage"
+  | "backups"
   | "processes"
   | "system";
 
@@ -84,6 +85,7 @@ export type SettingsIconName =
   | "Shield"
   | "HardDrive"
   | "Gauge"
+  | "Archive"
   | "Wrench"
   | "BookOpen"
   | "Blocks"
@@ -282,6 +284,7 @@ export const SETTINGS_PAGES: Readonly<Record<SettingsPageId, SettingsPageDef>> =
   },
   privacyData: { ...sectionKeys("privacyData"), icon: "Shield" },
   storage: { ...pageKeys("storage"), icon: "HardDrive" },
+  backups: { ...pageKeys("backups"), icon: "Archive" },
   processes: { ...pageKeys("processes"), icon: "Gauge", wide: true },
   system: { ...sectionKeys("system"), icon: "Wrench" },
 };
@@ -381,6 +384,7 @@ export const SETTINGS_NAV: readonly SettingsNavGroupDef[] = [
     items: [
       { kind: "page", page: "privacyData" },
       { kind: "page", page: "storage" },
+      { kind: "page", page: "backups" },
       { kind: "page", page: "processes" },
       { kind: "page", page: "system" },
     ],
