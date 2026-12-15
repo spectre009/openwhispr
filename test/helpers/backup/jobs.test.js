@@ -108,6 +108,38 @@ test("reconcile settles a dead owner's job from what it published, else as inter
   assert.equal(busy.reconcile(c.id, () => null), null);
 });
 
+test("reconcile reports a published archive's omissions as exit 2", (t) => {
+  const jobs = setup(t, { isProcessAlive: () => false });
+  const r = request();
+  jobs.writeRequest(r);
+  jobs.claim(r.id, { pid: 1, startedAt: 1 });
+  const receipt = jobs.reconcile(r.id, () => ({ archive: "C:\\b\\x.zip", size: 10, omissions: 2 }));
+  assert.equal(receipt.outcome, "omissions");
+  assert.equal(receipt.exitCode, EXIT.omissions);
+});
+
+test("receipts keep the request's trigger and set and the claim's time", (t) => {
+  let clock = Date.parse("2026-12-15T02:00:00Z");
+  const jobs = setup(t, { now: () => clock });
+  const r = request({ trigger: "scheduled", setId: "nightly-0123456789abcdef0123456789abcdef" });
+  jobs.writeRequest(r);
+  jobs.claim(r.id);
+  clock += 60_000;
+  const receipt = jobs.writeReceipt(r.id, { outcome: "complete", exitCode: 0 });
+  assert.equal(receipt.trigger, "scheduled");
+  assert.equal(receipt.setId, "nightly-0123456789abcdef0123456789abcdef");
+  assert.equal(receipt.startedAt, "2026-12-15T02:00:00.000Z");
+  assert.equal(receipt.finishedAt, "2026-12-15T02:01:00.000Z");
+
+  // A failure of a request that never got a claim still says what asked for it.
+  const failed = request({ trigger: "cli" });
+  jobs.writeRequest(failed);
+  const f = jobs.writeReceipt(failed.id, { outcome: "failed", exitCode: 1 });
+  assert.equal(f.trigger, "cli");
+  assert.equal(f.setId, "manual");
+  assert.equal(f.startedAt, undefined);
+});
+
 test("old receipts are pruned to the newest 100", (t) => {
   const jobs = setup(t);
   for (let i = 0; i < 105; i++) jobs.writeReceipt(newJobId(Date.now() + i), { outcome: "complete", exitCode: 0 });

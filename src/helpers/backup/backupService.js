@@ -33,7 +33,12 @@ async function findPublishedArchive(dir, id) {
       const manifest = JSON.parse(
         (await reader.read(entry, { maxBytes: 16 * 1024 * 1024 })).toString("utf8")
       );
-      if (manifest?.jobId === id) return { archive: file, size: fs.statSync(file).size };
+      if (manifest?.jobId === id)
+        return {
+          archive: file,
+          size: fs.statSync(file).size,
+          omissions: Array.isArray(manifest.omissions) ? manifest.omissions.length : 0,
+        };
     } catch {
       // not ours, or damaged
     } finally {

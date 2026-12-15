@@ -164,10 +164,18 @@ function createBackupJobs({
       ensure();
       const file = fileFor("claims", id);
       try {
-        fs.writeFileSync(file, JSON.stringify({ pid: owner.pid, startedAt: owner.startedAt }), {
-          flag: "wx",
-          mode: 0o600,
-        });
+        fs.writeFileSync(
+          file,
+          JSON.stringify({
+            pid: owner.pid,
+            startedAt: owner.startedAt,
+            claimedAt: new Date(now()).toISOString(),
+          }),
+          {
+            flag: "wx",
+            mode: 0o600,
+          }
+        );
         this.writeProgress(id, { phase: "starting" });
         return { claimed: true };
       } catch (error) {
@@ -198,13 +206,25 @@ function createBackupJobs({
       return readJson(fileFor("progress", id));
     },
 
-    /** The terminal outcome, written once (a second write keeps the first). */
+    /**
+     * The terminal outcome, written once (a second write keeps the first). The request's trigger
+     * and set id and the claim's time are copied in, since both files go once it's written.
+     */
     writeReceipt(id, receipt) {
       ensure();
       const file = fileFor("receipts", id);
       const existing = readJson(file);
       if (existing) return existing;
-      const value = { id, ...receipt, finishedAt: new Date(now()).toISOString() };
+      const request = readJson(fileFor("requests", id));
+      const claim = readJson(fileFor("claims", id));
+      const value = {
+        id,
+        ...(TRIGGERS.includes(request?.trigger) ? { trigger: request.trigger } : {}),
+        ...(typeof request?.setId === "string" ? { setId: request.setId } : {}),
+        ...(typeof claim?.claimedAt === "string" ? { startedAt: claim.claimedAt } : {}),
+        ...receipt,
+        finishedAt: new Date(now()).toISOString(),
+      };
       writeAtomic(file, value);
       for (const kind of ["claims", "progress", "requests"])
         fs.rmSync(fileFor(kind, id), { force: true });
@@ -251,17 +271,19 @@ function createBackupJobs({
 
     /**
      * Settle a job whose claim's owner is gone: if an archive with its id was published, the
-     * receipt is written from it (the owner died between the rename and the receipt); otherwise
-     * the job was interrupted. `findPublished(id)` returns `{ archive, bytes }` or null.
+     * receipt is written from it (the owner died between the rename and the receipt), complete or
+     * with omissions as its manifest says; otherwise the job was interrupted.
+     * `findPublished(id)` returns `{ archive, size, omissions }` or null.
      */
     reconcile(id, findPublished) {
       if (this.readReceipt(id)) return this.readReceipt(id);
       if (!this.readClaim(id) || this.ownerAlive(id)) return null;
       const published = findPublished?.(id);
       if (published) {
+        const omitted = Number.isSafeInteger(published.omissions) && published.omissions > 0;
         return this.writeReceipt(id, {
-          outcome: "complete",
-          exitCode: EXIT.complete,
+          outcome: omitted ? "omissions" : "complete",
+          exitCode: omitted ? EXIT.omissions : EXIT.complete,
           reconciled: true,
           ...published,
         });
