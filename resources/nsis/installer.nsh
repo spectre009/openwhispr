@@ -25,6 +25,12 @@
   DeleteRegValue HKCU "${OW_STARTUP_APPROVED_KEY}" "${NAME}"
 !macroend
 
+; The nightly backup's Windows task (Settings > Backups) runs this install's
+; exe, so it goes with it. Named by src/helpers/backup/schedule.js taskName().
+!macro DeleteBackupTask NAME
+  nsExec::ExecToLog 'schtasks /Delete /TN "\Cortex\${NAME}" /F'
+!macroend
+
 !macro customInstall
   nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${SHERPA_FIREWALL_RULE}"'
   nsExec::ExecToLog 'netsh advfirewall firewall add rule name="${SHERPA_FIREWALL_RULE}" dir=in action=block program="$INSTDIR\resources\bin\sherpa-onnx-ws-win32-x64.exe" enable=yes profile=any'
@@ -37,6 +43,8 @@
     !insertmacro DeleteAutoStartEntry "com.gizmolabs.openwhispr"
     !insertmacro DeleteAutoStartEntry "com.gizmolabs.openwhispr.staging"
     !insertmacro DeleteAutoStartEntry "com.gizmolabs.openwhispr.development"
+    !insertmacro DeleteBackupTask "openwhispr backup"
+    !insertmacro DeleteBackupTask "openwhispr-staging backup"
     nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${SHERPA_FIREWALL_RULE}"'
     StrCpy $0 "$PROFILE\.cache\openwhispr\models"
     IfFileExists "$0\*.*" 0 +3
