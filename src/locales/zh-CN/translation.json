@@ -4496,6 +4496,143 @@
       "storageLink": {
         "text": "把这些内容的副本保存在另一个驱动器上。",
         "action": "备份"
+      },
+      "nightly": {
+        "title": "夜间备份",
+        "description": "Windows 会在你登录期间运行它。如果 OpenWhispr 已关闭，它会在托盘中启动，完成备份后再次关闭。电脑关机的那一晚，会在你登录时补上。",
+        "unavailable": {
+          "unsupported": "夜间备份可在 Windows 上使用。",
+          "development": "夜间备份需要安装版应用：Windows 无法启动从源代码运行的副本。"
+        },
+        "failed": "无法读取夜间备份的设置。",
+        "navFlag": "备份已逾期",
+        "enabled": {
+          "label": "自动备份",
+          "description": "在你选择的日期和时间，备份到下方的文件夹。"
+        },
+        "days": {
+          "label": "日期",
+          "everyDay": "每天",
+          "weekdays": "工作日"
+        },
+        "time": {
+          "label": "时间",
+          "other": "其他…"
+        },
+        "destination": {
+          "free": "可用 {{free}}",
+          "missing": "此文件夹目前不可用。驱动器已连接吗？",
+          "sameDisk": "此文件夹与你的数据位于同一磁盘：该磁盘故障时，放在那里的副本也会丢失。"
+        },
+        "keep": {
+          "label": "保留",
+          "keepDaily": "份每日备份",
+          "keepWeekly": "份每周备份",
+          "keepMonthly": "份每月备份",
+          "summary_one": "最多 {{count, number}} 份备份，约 {{size}}。只会删除此计划的备份。",
+          "summary_other": "最多 {{count, number}} 份备份，约 {{size}}。只会删除此计划的备份。",
+          "summaryNoSize_one": "最多 {{count, number}} 份备份。只会删除此计划的备份。",
+          "summaryNoSize_other": "最多 {{count, number}} 份备份。只会删除此计划的备份。"
+        },
+        "cap": {
+          "label": "大小上限",
+          "toggle": "限制夜间备份的总大小",
+          "off": "关闭：由上面的数字决定保留哪些备份。",
+          "fits_one": "按目前的大小，约可容纳 {{count, number}} 份备份。超过上限时先删除最旧的；最新的一份始终保留。",
+          "fits_other": "按目前的大小，约可容纳 {{count, number}} 份备份。超过上限时先删除最旧的；最新的一份始终保留。",
+          "noSize": "超过上限时先删除最旧的；最新的一份始终保留。",
+          "trims": "在上限内，最多 {{max, number}} 份备份中只能保留约 {{fits, number}} 份：最旧的不会保留。"
+        },
+        "keys": {
+          "label": "API 密钥",
+          "body": "夜间备份不包含 API 密钥。要备份它们，请使用“立即备份”并设置密码短语。"
+        },
+        "fails": {
+          "label": "失败时",
+          "body_one": "连续 {{count, number}} 天没有成功备份后，托盘图标会出现琥珀色圆点，并且每天通知你一次。",
+          "body_other": "连续 {{count, number}} 天没有成功备份后，托盘图标会出现琥珀色圆点，并且每天通知你一次。"
+        },
+        "task": {
+          "label": "Windows 任务",
+          "lastRun": "上次运行 {{when}}：{{result}}",
+          "never": "尚未运行过。",
+          "nextRun": "下次运行 {{when}}",
+          "open": "在任务计划程序中打开",
+          "problems": "Windows 中的任务与这些设置不一致（{{list}}）。再次保存即可修复。",
+          "status": {
+            "unavailable": "不可用",
+            "unreadable": "无法读取任务",
+            "off": "关闭",
+            "missing": "任务缺失",
+            "ownedByOther": "其他用户的任务",
+            "presentWhileOff": "任务仍已注册",
+            "outOfSync": "不同步",
+            "running": "正在运行",
+            "disabled": "已在 Windows 中禁用",
+            "inSync": "已注册 · 已同步"
+          },
+          "hint": {
+            "unreadable": "任务计划程序没有响应。请稍后重试。",
+            "missing": "Windows 任务已不存在。再次保存即可重新注册。",
+            "ownedByOther": "另一个 Windows 用户注册了同名任务。请在任务计划程序中将其删除。",
+            "presentWhileOff": "Windows 任务仍处于注册状态。再次保存即可删除。",
+            "disabled": "该任务已在任务计划程序中禁用，因此不会运行。请在那里启用，或再次保存。"
+          },
+          "result": {
+            "exit0": "成功",
+            "exit1": "失败",
+            "exit2": "完成，但有省略",
+            "exit3": "已跳过，另一个备份正在进行",
+            "exit4": "备份文件夹不可用",
+            "exit5": "已中断",
+            "exit6": "停止等待时仍在运行",
+            "running": "正在运行",
+            "never": "尚未运行",
+            "other": "错误 {{code}}"
+          }
+        },
+        "history": {
+          "label": "最近 14 天",
+          "status": {
+            "ok": "已备份",
+            "omissions": "已备份，有省略",
+            "failed": "失败",
+            "missed": "错过",
+            "pending": "待进行"
+          }
+        },
+        "overdue_one": "上次成功的备份是 {{count, number}} 天前。",
+        "overdue_other": "上次成功的备份是 {{count, number}} 天前。",
+        "overdueNever": "自开启夜间备份以来，还没有完成过任何备份。",
+        "lastFailure": "最近一次尝试：{{result}}。",
+        "problem": {
+          "days": "请至少选择一天。",
+          "time": "请输入时间，例如 02:00。",
+          "destination": "请选择保存备份的文件夹。",
+          "categories": "请至少选择一项要备份的内容。",
+          "keep": "保留数量请输入整数。",
+          "keepTotal": "请至少保留一份备份。",
+          "cap": "大小上限至少为 1 GB。"
+        },
+        "unsaved": "有未保存的更改。",
+        "next": "下次备份：{{when}}。",
+        "save": "保存",
+        "saving": "正在保存…",
+        "saved": "已保存。已从 Windows 读回任务，结果一致。",
+        "savedOff": "已保存。Windows 任务已删除。",
+        "runNow": "立即运行",
+        "runNowHint": "请先保存更改。",
+        "runStarted": "已开始。进度显示在“立即备份”下方。",
+        "setSize_one": "此文件夹中有 {{count, number}} 份夜间备份，共 {{size}}。",
+        "setSize_other": "此文件夹中有 {{count, number}} 份夜间备份，共 {{size}}。",
+        "errors": {
+          "BACKUP_SCHEDULE_INVALID": "部分设置无效。",
+          "BACKUP_SCHEDULE_UNAVAILABLE": "此处无法使用夜间备份。",
+          "BACKUP_TASK_OWNED_BY_OTHER": "另一个 Windows 用户拥有同名任务。请先在任务计划程序中将其删除。",
+          "BACKUP_TASK_FAILED": "Windows 未注册该任务。没有做任何更改。",
+          "BACKUP_TASK_DRIFT": "Windows 存储的任务与发送的不同，因此没有做任何更改。",
+          "BACKUP_SETTINGS_WRITE": "无法保存设置，因此没有做任何更改。"
+        }
       }
     },
     "processes": {

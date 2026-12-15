@@ -4548,6 +4548,143 @@
       "storageLink": {
         "text": "Guarda una copia de todo esto en otra unidad.",
         "action": "Copiar"
+      },
+      "nightly": {
+        "title": "Copia de seguridad nocturna",
+        "description": "Windows la ejecuta mientras tienes la sesión iniciada. Si OpenWhispr está cerrado, se inicia en la bandeja, hace la copia y vuelve a cerrarse. Una noche en que el PC estaba apagado se recupera al iniciar sesión.",
+        "unavailable": {
+          "unsupported": "Las copias nocturnas están disponibles en Windows.",
+          "development": "Las copias nocturnas necesitan la app instalada: Windows no puede iniciar una versión que se ejecuta desde el código fuente."
+        },
+        "failed": "No se pudieron leer los ajustes de la copia nocturna.",
+        "navFlag": "Las copias de seguridad están atrasadas",
+        "enabled": {
+          "label": "Copiar automáticamente",
+          "description": "En la carpeta de abajo, los días y a la hora que elijas."
+        },
+        "days": {
+          "label": "Días",
+          "everyDay": "Todos los días",
+          "weekdays": "Entre semana"
+        },
+        "time": {
+          "label": "Hora",
+          "other": "Otra…"
+        },
+        "destination": {
+          "free": "{{free}} libres",
+          "missing": "Esta carpeta no está disponible ahora. ¿Está conectada la unidad?",
+          "sameDisk": "Esta carpeta está en el mismo disco que tus datos: una copia ahí no sobreviviría a un fallo de ese disco."
+        },
+        "keep": {
+          "label": "Conservar",
+          "keepDaily": "diarias",
+          "keepWeekly": "semanales",
+          "keepMonthly": "mensuales",
+          "summary_one": "Hasta {{count, number}} copia, unos {{size}}. Solo se eliminan las copias de esta programación.",
+          "summary_other": "Hasta {{count, number}} copias, unos {{size}}. Solo se eliminan las copias de esta programación.",
+          "summaryNoSize_one": "Hasta {{count, number}} copia. Solo se eliminan las copias de esta programación.",
+          "summaryNoSize_other": "Hasta {{count, number}} copias. Solo se eliminan las copias de esta programación."
+        },
+        "cap": {
+          "label": "Límite de tamaño",
+          "toggle": "Limitar el tamaño total de las copias nocturnas",
+          "off": "Desactivado: los números de arriba deciden qué se conserva.",
+          "fits_one": "Cabe aproximadamente {{count, number}} copia con el tamaño actual. Si se supera el límite, se eliminan primero las más antiguas; la más reciente siempre se conserva.",
+          "fits_other": "Caben aproximadamente {{count, number}} copias con el tamaño actual. Si se supera el límite, se eliminan primero las más antiguas; la más reciente siempre se conserva.",
+          "noSize": "Si se supera el límite, se eliminan primero las más antiguas; la más reciente siempre se conserva.",
+          "trims": "Con el límite se conservan unas {{fits, number}} de hasta {{max, number}} copias: las más antiguas no se conservarán."
+        },
+        "keys": {
+          "label": "Claves de API",
+          "body": "Las copias nocturnas no incluyen las claves de API. Para copiarlas, usa «Copiar ahora» con una frase de contraseña."
+        },
+        "fails": {
+          "label": "Si falla",
+          "body_one": "Tras {{count, number}} día sin una copia correcta, el icono de la bandeja muestra un punto ámbar y recibes una notificación al día.",
+          "body_other": "Tras {{count, number}} días sin una copia correcta, el icono de la bandeja muestra un punto ámbar y recibes una notificación al día."
+        },
+        "task": {
+          "label": "Tarea de Windows",
+          "lastRun": "Última ejecución {{when}}: {{result}}",
+          "never": "Aún no se ha ejecutado.",
+          "nextRun": "próxima ejecución {{when}}",
+          "open": "Abrir en el Programador de tareas",
+          "problems": "La tarea guardada en Windows no coincide con estos ajustes ({{list}}). Vuelve a guardar para corregirlo.",
+          "status": {
+            "unavailable": "No disponible",
+            "unreadable": "No se puede leer la tarea",
+            "off": "Desactivada",
+            "missing": "Falta la tarea",
+            "ownedByOther": "Tarea de otro usuario",
+            "presentWhileOff": "Tarea aún registrada",
+            "outOfSync": "Desincronizada",
+            "running": "En curso",
+            "disabled": "Deshabilitada en Windows",
+            "inSync": "Registrada · sincronizada"
+          },
+          "hint": {
+            "unreadable": "El Programador de tareas no respondió. Vuelve a intentarlo en un momento.",
+            "missing": "La tarea de Windows ya no existe. Vuelve a guardar para registrarla.",
+            "ownedByOther": "Otro usuario de Windows registró una tarea con este nombre. Elimínala en el Programador de tareas.",
+            "presentWhileOff": "La tarea de Windows sigue registrada. Vuelve a guardar para eliminarla.",
+            "disabled": "La tarea está deshabilitada en el Programador de tareas, así que no se ejecutará. Habilítala allí o vuelve a guardar."
+          },
+          "result": {
+            "exit0": "OK",
+            "exit1": "falló",
+            "exit2": "hecha, con omisiones",
+            "exit3": "omitida, había otra copia en curso",
+            "exit4": "la carpeta de copias no estaba disponible",
+            "exit5": "interrumpida",
+            "exit6": "seguía en curso cuando dejó de esperar",
+            "running": "en curso",
+            "never": "aún no se ha ejecutado",
+            "other": "error {{code}}"
+          }
+        },
+        "history": {
+          "label": "Últimos 14 días",
+          "status": {
+            "ok": "copia hecha",
+            "omissions": "copia hecha, con omisiones",
+            "failed": "falló",
+            "missed": "no se hizo",
+            "pending": "pendiente"
+          }
+        },
+        "overdue_one": "La última copia correcta es de hace {{count, number}} día.",
+        "overdue_other": "La última copia correcta es de hace {{count, number}} días.",
+        "overdueNever": "No se ha completado ninguna copia desde que se activó la copia nocturna.",
+        "lastFailure": "El último intento: {{result}}.",
+        "problem": {
+          "days": "Elige al menos un día.",
+          "time": "Escribe una hora como 02:00.",
+          "destination": "Elige una carpeta donde guardar las copias.",
+          "categories": "Elige al menos una cosa que copiar.",
+          "keep": "Escribe números enteros en «Conservar».",
+          "keepTotal": "Conserva al menos una copia.",
+          "cap": "El límite de tamaño necesita al menos 1 GB."
+        },
+        "unsaved": "Cambios sin guardar.",
+        "next": "Próxima copia: {{when}}.",
+        "save": "Guardar",
+        "saving": "Guardando…",
+        "saved": "Guardado. Windows volvió a leer la tarea y coincide.",
+        "savedOff": "Guardado. Se eliminó la tarea de Windows.",
+        "runNow": "Ejecutar ahora",
+        "runNowHint": "Guarda primero los cambios.",
+        "runStarted": "Iniciada. El progreso se muestra en «Copiar ahora».",
+        "setSize_one": "{{count, number}} copia nocturna en esta carpeta, {{size}}.",
+        "setSize_other": "{{count, number}} copias nocturnas en esta carpeta, {{size}}.",
+        "errors": {
+          "BACKUP_SCHEDULE_INVALID": "Algunos de estos ajustes no son válidos.",
+          "BACKUP_SCHEDULE_UNAVAILABLE": "Las copias nocturnas no están disponibles aquí.",
+          "BACKUP_TASK_OWNED_BY_OTHER": "Otro usuario de Windows tiene una tarea con este nombre. Elimínala primero en el Programador de tareas.",
+          "BACKUP_TASK_FAILED": "Windows no registró la tarea. No se cambió nada.",
+          "BACKUP_TASK_DRIFT": "Windows guardó una tarea distinta de la enviada, así que no se cambió nada.",
+          "BACKUP_SETTINGS_WRITE": "No se pudieron guardar los ajustes, así que no se cambió nada."
+        }
       }
     },
     "processes": {

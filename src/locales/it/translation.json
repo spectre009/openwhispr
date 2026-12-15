@@ -4496,6 +4496,143 @@
       "storageLink": {
         "text": "Conserva una copia di tutto questo su un'altra unità.",
         "action": "Esegui backup"
+      },
+      "nightly": {
+        "title": "Backup notturno",
+        "description": "Windows lo esegue mentre hai effettuato l'accesso. Se OpenWhispr è chiuso, si avvia nell'area di notifica, esegue il backup e si richiude. Una notte in cui il PC era spento viene recuperata al tuo accesso.",
+        "unavailable": {
+          "unsupported": "I backup notturni sono disponibili su Windows.",
+          "development": "I backup notturni richiedono l'app installata: Windows non può avviare una copia eseguita dal codice sorgente."
+        },
+        "failed": "Impossibile leggere le impostazioni del backup notturno.",
+        "navFlag": "I backup sono in ritardo",
+        "enabled": {
+          "label": "Esegui backup automaticamente",
+          "description": "Nella cartella qui sotto, nei giorni e all'ora che scegli."
+        },
+        "days": {
+          "label": "Giorni",
+          "everyDay": "Ogni giorno",
+          "weekdays": "Giorni feriali"
+        },
+        "time": {
+          "label": "Ora",
+          "other": "Altro…"
+        },
+        "destination": {
+          "free": "{{free}} liberi",
+          "missing": "Questa cartella non è disponibile ora. L'unità è collegata?",
+          "sameDisk": "Questa cartella è sullo stesso disco dei tuoi dati: una copia lì non sopravvivrebbe a un guasto di quel disco."
+        },
+        "keep": {
+          "label": "Conserva",
+          "keepDaily": "giornalieri",
+          "keepWeekly": "settimanali",
+          "keepMonthly": "mensili",
+          "summary_one": "Fino a {{count, number}} backup, circa {{size}}. Vengono eliminati solo i backup di questa pianificazione.",
+          "summary_other": "Fino a {{count, number}} backup, circa {{size}}. Vengono eliminati solo i backup di questa pianificazione.",
+          "summaryNoSize_one": "Fino a {{count, number}} backup. Vengono eliminati solo i backup di questa pianificazione.",
+          "summaryNoSize_other": "Fino a {{count, number}} backup. Vengono eliminati solo i backup di questa pianificazione."
+        },
+        "cap": {
+          "label": "Limite di dimensione",
+          "toggle": "Limita la dimensione totale dei backup notturni",
+          "off": "Disattivato: i numeri qui sopra decidono cosa conservare.",
+          "fits_one": "Con la dimensione attuale ci sta circa {{count, number}} backup. Oltre il limite, i più vecchi vengono eliminati per primi; il più recente viene sempre conservato.",
+          "fits_other": "Con la dimensione attuale ci stanno circa {{count, number}} backup. Oltre il limite, i più vecchi vengono eliminati per primi; il più recente viene sempre conservato.",
+          "noSize": "Oltre il limite, i più vecchi vengono eliminati per primi; il più recente viene sempre conservato.",
+          "trims": "Il limite conserva circa {{fits, number}} backup su un massimo di {{max, number}}: i più vecchi non verranno conservati."
+        },
+        "keys": {
+          "label": "Chiavi API",
+          "body": "I backup notturni escludono le chiavi API. Per includerle, usa «Esegui backup ora» con una passphrase."
+        },
+        "fails": {
+          "label": "Se non riesce",
+          "body_one": "Dopo {{count, number}} giorno senza un backup riuscito, l'icona nell'area di notifica mostra un punto ambra e ricevi una notifica al giorno.",
+          "body_other": "Dopo {{count, number}} giorni senza un backup riuscito, l'icona nell'area di notifica mostra un punto ambra e ricevi una notifica al giorno."
+        },
+        "task": {
+          "label": "Attività di Windows",
+          "lastRun": "Ultima esecuzione {{when}}: {{result}}",
+          "never": "Non è ancora stata eseguita.",
+          "nextRun": "prossima esecuzione {{when}}",
+          "open": "Apri in Utilità di pianificazione",
+          "problems": "L'attività salvata in Windows è diversa da queste impostazioni ({{list}}). Salva di nuovo per correggerla.",
+          "status": {
+            "unavailable": "Non disponibile",
+            "unreadable": "Impossibile leggere l'attività",
+            "off": "Disattivato",
+            "missing": "Attività mancante",
+            "ownedByOther": "Attività di un altro utente",
+            "presentWhileOff": "Attività ancora registrata",
+            "outOfSync": "Non sincronizzata",
+            "running": "In esecuzione",
+            "disabled": "Disabilitata in Windows",
+            "inSync": "Registrata · sincronizzata"
+          },
+          "hint": {
+            "unreadable": "L'Utilità di pianificazione non ha risposto. Riprova tra poco.",
+            "missing": "L'attività di Windows non c'è più. Salva di nuovo per registrarla.",
+            "ownedByOther": "Un altro utente di Windows ha registrato un'attività con questo nome. Rimuovila in Utilità di pianificazione.",
+            "presentWhileOff": "L'attività di Windows è ancora registrata. Salva di nuovo per rimuoverla.",
+            "disabled": "L'attività è disabilitata in Utilità di pianificazione, quindi non verrà eseguita. Abilitala lì o salva di nuovo."
+          },
+          "result": {
+            "exit0": "OK",
+            "exit1": "non riuscito",
+            "exit2": "fatto, con esclusioni",
+            "exit3": "saltato, era in corso un altro backup",
+            "exit4": "la cartella di backup non era disponibile",
+            "exit5": "interrotto",
+            "exit6": "ancora in corso quando ha smesso di attendere",
+            "running": "in esecuzione",
+            "never": "non ancora eseguito",
+            "other": "errore {{code}}"
+          }
+        },
+        "history": {
+          "label": "Ultimi 14 giorni",
+          "status": {
+            "ok": "backup eseguito",
+            "omissions": "backup eseguito, con esclusioni",
+            "failed": "non riuscito",
+            "missed": "mancato",
+            "pending": "in programma"
+          }
+        },
+        "overdue_one": "L'ultimo backup riuscito risale a {{count, number}} giorno fa.",
+        "overdue_other": "L'ultimo backup riuscito risale a {{count, number}} giorni fa.",
+        "overdueNever": "Nessun backup è stato completato da quando è stato attivato il backup notturno.",
+        "lastFailure": "L'ultimo tentativo: {{result}}.",
+        "problem": {
+          "days": "Scegli almeno un giorno.",
+          "time": "Inserisci un'ora come 02:00.",
+          "destination": "Scegli una cartella in cui salvare i backup.",
+          "categories": "Scegli almeno un elemento da includere.",
+          "keep": "Inserisci numeri interi in «Conserva».",
+          "keepTotal": "Conserva almeno un backup.",
+          "cap": "Il limite di dimensione deve essere di almeno 1 GB."
+        },
+        "unsaved": "Modifiche non salvate.",
+        "next": "Prossimo backup: {{when}}.",
+        "save": "Salva",
+        "saving": "Salvataggio…",
+        "saved": "Salvato. Windows ha riletto l'attività e corrisponde.",
+        "savedOff": "Salvato. L'attività di Windows è stata rimossa.",
+        "runNow": "Esegui ora",
+        "runNowHint": "Salva prima le modifiche.",
+        "runStarted": "Avviato. L'avanzamento appare sotto «Esegui backup ora».",
+        "setSize_one": "{{count, number}} backup notturno in questa cartella, {{size}}.",
+        "setSize_other": "{{count, number}} backup notturni in questa cartella, {{size}}.",
+        "errors": {
+          "BACKUP_SCHEDULE_INVALID": "Alcune di queste impostazioni non sono valide.",
+          "BACKUP_SCHEDULE_UNAVAILABLE": "I backup notturni non sono disponibili qui.",
+          "BACKUP_TASK_OWNED_BY_OTHER": "Un altro utente di Windows possiede un'attività con questo nome. Rimuovila prima in Utilità di pianificazione.",
+          "BACKUP_TASK_FAILED": "Windows non ha registrato l'attività. Non è cambiato nulla.",
+          "BACKUP_TASK_DRIFT": "Windows ha memorizzato un'attività diversa da quella inviata, quindi non è cambiato nulla.",
+          "BACKUP_SETTINGS_WRITE": "Impossibile salvare le impostazioni, quindi non è cambiato nulla."
+        }
       }
     },
     "processes": {

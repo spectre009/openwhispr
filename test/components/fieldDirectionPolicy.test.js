@@ -184,6 +184,8 @@ const EXPECTED_NATIVE_FIELD_DIRECTIONS = {
   "src/components/onboarding/UseCaseStep.tsx": ["auto"],
   // The keys passphrase in Backups: words in any script.
   "src/components/settings/backups/BackupNowSection.tsx": ["auto"],
+  // The nightly backup's time, keep counts and size cap: numbers.
+  "src/components/settings/backups/NightlyBackupSection.tsx": ["ltr", "ltr", "ltr"],
   "src/components/settings/ProfileSection.tsx": ["inherit"],
   // The custom recording color: a color value, no text.
   "src/components/settings/RecordingIndicatorRows.tsx": ["inherit"],

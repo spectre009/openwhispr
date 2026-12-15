@@ -42,6 +42,9 @@ const ARCHIVE = "E:\\Backups\\openwhispr\\OpenWhispr-backup_PC_2026-12-14_020000
 let state;
 let startResult;
 let verifyResult;
+let scheduleState = { available: false, reason: "development" };
+let scheduleSaveResult;
+let healthState = null;
 const progressListeners = [];
 const finishedListeners = [];
 let dom;
@@ -69,6 +72,13 @@ test.before(async () => {
       backupVerify: async () => verifyResult,
       backupShowInFolder: async () => ({ success: true }),
       writeClipboard: async () => ({ success: true }),
+      backupScheduleGet: async () => scheduleState,
+      backupScheduleSave: async () => scheduleSaveResult,
+      backupScheduleRunNow: async () => ({ started: true, jobId: "job-n" }),
+      backupScheduleChooseDestination: async () => ({ success: true, destination: "F:\\Nightly" }),
+      backupScheduleOpenTaskScheduler: async () => ({ success: true }),
+      backupHealthGet: async () => healthState,
+      onBackupHealthChanged: () => () => {},
       onBackupProgress: (cb) => {
         progressListeners.push(cb);
         return () => progressListeners.splice(progressListeners.indexOf(cb), 1);
@@ -337,5 +347,174 @@ test("running from source shows the npm command instead of a path", async (t) =>
   assert.match(
     host.querySelector('[data-backups-section="commandLine"] pre').textContent,
     /^npm run openwhispr-data -- export --to E:\\Backups\\openwhispr/
+  );
+});
+
+const SCHEDULE = {
+  enabled: true,
+  days: ["sun", "mon", "tue", "wed", "thu", "fri", "sat"],
+  time: "02:00",
+  destination: "E:\\Backups\\openwhispr",
+  categories: ["history", "settings", "recordings", "logs"],
+  keepDaily: 7,
+  keepWeekly: 4,
+  keepMonthly: 6,
+  sizeCapGb: null,
+  setId: "nightly-" + "a".repeat(32),
+  revisedAt: "2026-12-01T00:00:00.000Z",
+};
+function scheduled(overrides = {}) {
+  return {
+    available: true,
+    reason: null,
+    schedule: { ...SCHEDULE, ...overrides.schedule },
+    nextSlot: "2026-12-15T10:00:00.000Z",
+    task: {
+      available: true,
+      readable: true,
+      uri: "\\Cortex\\openwhispr backup",
+      exists: true,
+      state: "Ready",
+      lastRunTime: "2026-12-14T10:00:05.000Z",
+      lastTaskResult: 0,
+      nextRunTime: "2026-12-15T10:00:00.000Z",
+      ownedByOther: false,
+      problems: [],
+      ...overrides.task,
+    },
+    history: [
+      { slot: "2026-12-13T10:00:00.000Z", status: "missed" },
+      { slot: "2026-12-14T10:00:00.000Z", status: "ok", jobId: "j1" },
+    ],
+    set: { count: 3, bytes: 5_700_000_000, newestBytes: 1_900_000_000 },
+    destination: {
+      exists: true,
+      freeBytes: 2_100_000_000_000,
+      disk: { disk: 2, diskName: "WD_BLACK SN850X", label: "Backup", bus: "NVMe" },
+      sameDiskAsData: false,
+    },
+    ...overrides.state,
+  };
+}
+const nightly = (host) => host.querySelector('[data-backups-section="nightly"]');
+
+test("the nightly card says why it isn't available from source", async (t) => {
+  state = baseState();
+  scheduleState = { available: false, reason: "development" };
+  const { host } = await mount(t);
+  assert.match(nightly(host).textContent, /Nightly backups need the installed app/);
+});
+
+test("the nightly card shows the saved schedule, the task and the last 14 days", async (t) => {
+  state = baseState();
+  scheduleState = scheduled();
+  const { host, button } = await mount(t);
+  const card = nightly(host);
+  assert.equal(
+    card.querySelector("[data-backups-task-status]").getAttribute("data-backups-task-status"),
+    "inSync"
+  );
+  assert.match(card.textContent, /Registered · in sync/);
+  assert.match(card.textContent, /WD_BLACK SN850X · 1\.9 TB free/);
+  assert.match(
+    card.querySelector("[data-backups-nightly-keep]").textContent,
+    /Up to 17 backups, about 30\.1 GB/
+  );
+  assert.match(card.querySelector("[data-backups-task-runs]").textContent, /: OK/);
+  assert.deepEqual(
+    [...card.querySelectorAll("[data-slot-status]")].map((el) =>
+      el.getAttribute("data-slot-status")
+    ),
+    ["missed", "ok"]
+  );
+  assert.match(card.textContent, /3 nightly backups in this folder, 5\.3 GB/);
+  // Nothing changed yet: Save is off, Run now is on.
+  const save = [...card.querySelectorAll("button")].find((b) => b.textContent === "Save");
+  assert.equal(save.disabled, true);
+  assert.equal(button("Run now").disabled, false);
+});
+
+test("editing the nightly card saves the whole schedule and shows the cap's fit", async (t) => {
+  state = baseState();
+  scheduleState = scheduled();
+  const { host, click, type } = await mount(t);
+  const card = () => nightly(host);
+  const buttons = () => [...card().querySelectorAll("button")];
+  const saveButton = () => buttons().find((b) => b.textContent === "Save");
+
+  await click(buttons().find((b) => b.textContent === "Weekdays"));
+  await click(buttons().find((b) => b.textContent === "03:00"));
+  await click(
+    card().querySelector('button[aria-label="Limit the total size of the nightly backups"]')
+  );
+  await type(
+    card().querySelector('input[aria-label="Limit the total size of the nightly backups"]'),
+    "25"
+  );
+  assert.match(card().textContent, /Fits about 13 backups at today's size/);
+  assert.match(
+    card().querySelector('[data-backups-nightly-warning="capTrims"]').textContent,
+    /keeps about 13 of up to 17 backups/
+  );
+  assert.match(
+    card().querySelector("[data-backups-nightly-message]").textContent,
+    /Unsaved changes/
+  );
+  assert.equal(
+    buttons().find((b) => b.textContent === "Run now").disabled,
+    true,
+    "Run now waits for the save"
+  );
+
+  scheduleSaveResult = {
+    success: true,
+    state: scheduled({
+      schedule: { days: ["mon", "tue", "wed", "thu", "fri"], time: "03:00", sizeCapGb: 25 },
+    }),
+  };
+  await click(saveButton());
+  assert.deepEqual(calls("backupScheduleSave").at(-1)[1][0], {
+    enabled: true,
+    days: ["mon", "tue", "wed", "thu", "fri"],
+    time: "03:00",
+    destination: SCHEDULE.destination,
+    categories: SCHEDULE.categories,
+    keepDaily: 7,
+    keepWeekly: 4,
+    keepMonthly: 6,
+    sizeCapGb: 25,
+  });
+  assert.match(card().textContent, /Saved\. Windows read the task back and it matches\./);
+  assert.equal(saveButton().disabled, true);
+});
+
+test("a refused save says why, and an out-of-sync task and overdue health show", async (t) => {
+  state = baseState();
+  scheduleState = scheduled({ task: { problems: ["time"] } });
+  healthState = {
+    enabled: true,
+    overdue: true,
+    lastGoodAt: "2026-12-10T10:00:00.000Z",
+    days: 4,
+    thresholdDays: 3,
+    lastFailure: { exitCode: 4, at: "2026-12-14T10:00:00.000Z" },
+  };
+  t.after(() => {
+    healthState = null;
+  });
+  const { host, click } = await mount(t);
+  const card = nightly(host);
+  assert.match(card.textContent, /Out of sync/);
+  assert.match(card.textContent, /differs from these settings \(time\)/);
+  const overdue = card.querySelector('[data-backups-nightly="overdue"]');
+  assert.match(overdue.textContent, /The last good backup is 4 days old\./);
+  assert.match(overdue.textContent, /the backup folder wasn't available/);
+
+  await click([...card.querySelectorAll("button")].find((b) => b.textContent === "Sat"));
+  scheduleSaveResult = { success: false, code: "BACKUP_TASK_DRIFT", problems: ["time"] };
+  await click([...card.querySelectorAll("button")].find((b) => b.textContent === "Save"));
+  assert.match(
+    card.querySelector("[data-backups-nightly-message]").textContent,
+    /Windows stored a different task/
   );
 });

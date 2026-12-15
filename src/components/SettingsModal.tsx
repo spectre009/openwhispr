@@ -4,6 +4,7 @@ import { useShallow } from "zustand/react/shallow";
 import { usePolicyStore } from "../stores/policyStore";
 import { isAgentAllowed } from "../stores/policyRules";
 import { useConnectionHealthStore } from "../stores/connectionHealthStore";
+import { useBackupHealth } from "./settings/backups/useBackupSchedule";
 import { useWorkspaceStore } from "../stores/workspaceStore";
 import { ShieldCheck } from "./icons";
 import SettingsLayer, { type SettingsNavGroup } from "./settings/SettingsLayer";
@@ -97,6 +98,9 @@ export default function SettingsModal({
   const policyManaged = usePolicyStore((s) => s.managed);
   // AI Connections' dot: set by its page from its last checks (connectionHealth.ts).
   const connectionsFlag = useConnectionHealthStore((s) => s.flag);
+  // Backups' dot: main's backupHealth.js says the nightly backup is overdue.
+  const backupHealth = useBackupHealth();
+  const backupsOverdue = Boolean(backupHealth?.enabled && backupHealth.overdue);
   const { workspaces, activeWorkspaceId, personalSelected, workspacesLoaded } = useWorkspaceStore(
     useShallow((s) => ({
       workspaces: s.workspaces,
@@ -158,6 +162,14 @@ export default function SettingsModal({
                     },
                   }
                 : {}),
+              ...(item.page === "backups" && backupsOverdue
+                ? {
+                    flag: {
+                      tone: "warning" as const,
+                      label: t("settingsPage.backups.nightly.navFlag"),
+                    },
+                  }
+                : {}),
             };
           }
           if (item.kind === "parent") {
@@ -182,7 +194,7 @@ export default function SettingsModal({
           };
         }),
       })),
-    [t, navCtx, onOpenElsewhere, connectionsFlag]
+    [t, navCtx, onOpenElsewhere, connectionsFlag, backupsOverdue]
   );
 
   // Settings stays mounted between opens: each named request navigates once,

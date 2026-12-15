@@ -4590,6 +4590,143 @@
       "storageLink": {
         "text": "Keep a copy of all this on another drive.",
         "action": "Back up"
+      },
+      "nightly": {
+        "title": "Nightly backup",
+        "description": "Windows runs it while you're signed in. If OpenWhispr is closed, it starts in the tray, backs up and closes again. A night the PC was off is caught up when you sign in.",
+        "unavailable": {
+          "unsupported": "Nightly backups are available on Windows.",
+          "development": "Nightly backups need the installed app: Windows can't start a copy running from source."
+        },
+        "failed": "The nightly backup's settings couldn't be read.",
+        "navFlag": "Backups are overdue",
+        "enabled": {
+          "label": "Back up automatically",
+          "description": "To the folder below, on the days and at the time you pick."
+        },
+        "days": {
+          "label": "Days",
+          "everyDay": "Every day",
+          "weekdays": "Weekdays"
+        },
+        "time": {
+          "label": "Time",
+          "other": "Other…"
+        },
+        "destination": {
+          "free": "{{free}} free",
+          "missing": "This folder isn't available right now. Is the drive connected?",
+          "sameDisk": "This folder is on the same disk as your data: a copy there won't survive that disk failing."
+        },
+        "keep": {
+          "label": "Keep",
+          "keepDaily": "daily",
+          "keepWeekly": "weekly",
+          "keepMonthly": "monthly",
+          "summary_one": "Up to {{count, number}} backup, about {{size}}. Only this schedule's backups are ever deleted.",
+          "summary_other": "Up to {{count, number}} backups, about {{size}}. Only this schedule's backups are ever deleted.",
+          "summaryNoSize_one": "Up to {{count, number}} backup. Only this schedule's backups are ever deleted.",
+          "summaryNoSize_other": "Up to {{count, number}} backups. Only this schedule's backups are ever deleted."
+        },
+        "cap": {
+          "label": "Size cap",
+          "toggle": "Limit the total size of the nightly backups",
+          "off": "Off: the numbers above decide what's kept.",
+          "fits_one": "Fits about {{count, number}} backup at today's size. Over the cap, the oldest go first; the newest is always kept.",
+          "fits_other": "Fits about {{count, number}} backups at today's size. Over the cap, the oldest go first; the newest is always kept.",
+          "noSize": "Over the cap, the oldest go first; the newest is always kept.",
+          "trims": "The cap keeps about {{fits, number}} of up to {{max, number}} backups: the oldest won't be kept."
+        },
+        "keys": {
+          "label": "API keys",
+          "body": "Nightly backups leave API keys out. To back them up, use Back up now with a passphrase."
+        },
+        "fails": {
+          "label": "If it fails",
+          "body_one": "After {{count, number}} day without a good backup, the tray icon gets an amber dot and you get one notification a day.",
+          "body_other": "After {{count, number}} days without a good backup, the tray icon gets an amber dot and you get one notification a day."
+        },
+        "task": {
+          "label": "Windows task",
+          "lastRun": "Last run {{when}}: {{result}}",
+          "never": "It hasn't run yet.",
+          "nextRun": "next run {{when}}",
+          "open": "Open in Task Scheduler",
+          "problems": "Windows' copy of the task differs from these settings ({{list}}). Save again to fix it.",
+          "status": {
+            "unavailable": "Not available",
+            "unreadable": "Can't read the task",
+            "off": "Off",
+            "missing": "Task missing",
+            "ownedByOther": "Another user's task",
+            "presentWhileOff": "Task still registered",
+            "outOfSync": "Out of sync",
+            "running": "Running",
+            "disabled": "Disabled in Windows",
+            "inSync": "Registered · in sync"
+          },
+          "hint": {
+            "unreadable": "Task Scheduler didn't answer. Try again in a moment.",
+            "missing": "The Windows task is gone. Save again to register it.",
+            "ownedByOther": "Another Windows user registered a task with this name. Remove it in Task Scheduler.",
+            "presentWhileOff": "The Windows task is still registered. Save again to remove it.",
+            "disabled": "The task is disabled in Task Scheduler, so it won't run. Enable it there or save again."
+          },
+          "result": {
+            "exit0": "OK",
+            "exit1": "failed",
+            "exit2": "done, something left out",
+            "exit3": "skipped, another backup was running",
+            "exit4": "the backup folder wasn't available",
+            "exit5": "interrupted",
+            "exit6": "still running when it stopped waiting",
+            "running": "running",
+            "never": "not run yet",
+            "other": "error {{code}}"
+          }
+        },
+        "history": {
+          "label": "Last 14 days",
+          "status": {
+            "ok": "backed up",
+            "omissions": "backed up, something left out",
+            "failed": "failed",
+            "missed": "missed",
+            "pending": "due"
+          }
+        },
+        "overdue_one": "The last good backup is {{count, number}} day old.",
+        "overdue_other": "The last good backup is {{count, number}} days old.",
+        "overdueNever": "No backup has finished since the nightly backup was turned on.",
+        "lastFailure": "The last attempt: {{result}}.",
+        "problem": {
+          "days": "Pick at least one day.",
+          "time": "Enter a time like 02:00.",
+          "destination": "Choose a folder to save the backups to.",
+          "categories": "Pick at least one thing to back up.",
+          "keep": "Enter whole numbers to keep.",
+          "keepTotal": "Keep at least one backup.",
+          "cap": "The size cap needs at least 1 GB."
+        },
+        "unsaved": "Unsaved changes.",
+        "next": "Next backup {{when}}.",
+        "save": "Save",
+        "saving": "Saving…",
+        "saved": "Saved. Windows read the task back and it matches.",
+        "savedOff": "Saved. The Windows task is removed.",
+        "runNow": "Run now",
+        "runNowHint": "Save your changes first.",
+        "runStarted": "Started. Progress shows under Back up now.",
+        "setSize_one": "{{count, number}} nightly backup in this folder, {{size}}.",
+        "setSize_other": "{{count, number}} nightly backups in this folder, {{size}}.",
+        "errors": {
+          "BACKUP_SCHEDULE_INVALID": "Some of these settings aren't valid.",
+          "BACKUP_SCHEDULE_UNAVAILABLE": "Nightly backups aren't available here.",
+          "BACKUP_TASK_OWNED_BY_OTHER": "Another Windows user owns a task with this name. Remove it in Task Scheduler first.",
+          "BACKUP_TASK_FAILED": "Windows didn't register the task. Nothing changed.",
+          "BACKUP_TASK_DRIFT": "Windows stored a different task than the one sent, so nothing changed.",
+          "BACKUP_SETTINGS_WRITE": "The settings couldn't be saved, so nothing changed."
+        }
       }
     },
     "processes": {

@@ -4597,6 +4597,143 @@
       "storageLink": {
         "text": "Gardez une copie de tout cela sur un autre disque.",
         "action": "Sauvegarder"
+      },
+      "nightly": {
+        "title": "Sauvegarde nocturne",
+        "description": "Windows la lance tant que vous êtes connecté. Si OpenWhispr est fermé, il démarre dans la barre d'état, sauvegarde, puis se referme. Une nuit où le PC était éteint est rattrapée à votre connexion.",
+        "unavailable": {
+          "unsupported": "Les sauvegardes nocturnes sont disponibles sur Windows.",
+          "development": "Les sauvegardes nocturnes nécessitent l'app installée : Windows ne peut pas lancer une copie exécutée depuis les sources."
+        },
+        "failed": "Les paramètres de la sauvegarde nocturne n'ont pas pu être lus.",
+        "navFlag": "Les sauvegardes sont en retard",
+        "enabled": {
+          "label": "Sauvegarder automatiquement",
+          "description": "Dans le dossier ci-dessous, les jours et à l'heure que vous choisissez."
+        },
+        "days": {
+          "label": "Jours",
+          "everyDay": "Tous les jours",
+          "weekdays": "En semaine"
+        },
+        "time": {
+          "label": "Heure",
+          "other": "Autre…"
+        },
+        "destination": {
+          "free": "Espace libre : {{free}}",
+          "missing": "Ce dossier n'est pas disponible pour l'instant. Le disque est-il branché ?",
+          "sameDisk": "Ce dossier est sur le même disque que vos données : une copie à cet endroit ne survivrait pas à une panne de ce disque."
+        },
+        "keep": {
+          "label": "Conserver",
+          "keepDaily": "quotidiennes",
+          "keepWeekly": "hebdomadaires",
+          "keepMonthly": "mensuelles",
+          "summary_one": "Jusqu'à {{count, number}} sauvegarde, environ {{size}}. Seules les sauvegardes de cette planification peuvent être supprimées.",
+          "summary_other": "Jusqu'à {{count, number}} sauvegardes, environ {{size}}. Seules les sauvegardes de cette planification peuvent être supprimées.",
+          "summaryNoSize_one": "Jusqu'à {{count, number}} sauvegarde. Seules les sauvegardes de cette planification peuvent être supprimées.",
+          "summaryNoSize_other": "Jusqu'à {{count, number}} sauvegardes. Seules les sauvegardes de cette planification peuvent être supprimées."
+        },
+        "cap": {
+          "label": "Taille maximale",
+          "toggle": "Limiter la taille totale des sauvegardes nocturnes",
+          "off": "Désactivée : les nombres ci-dessus décident de ce qui est conservé.",
+          "fits_one": "Assez pour environ {{count, number}} sauvegarde à la taille actuelle. Au-delà de la limite, les plus anciennes partent en premier ; la plus récente est toujours conservée.",
+          "fits_other": "Assez pour environ {{count, number}} sauvegardes à la taille actuelle. Au-delà de la limite, les plus anciennes partent en premier ; la plus récente est toujours conservée.",
+          "noSize": "Au-delà de la limite, les plus anciennes partent en premier ; la plus récente est toujours conservée.",
+          "trims": "La limite permet d'en conserver environ {{fits, number}} sur {{max, number}} au maximum : les plus anciennes ne seront pas conservées."
+        },
+        "keys": {
+          "label": "Clés API",
+          "body": "Les sauvegardes nocturnes n'incluent pas les clés API. Pour les sauvegarder, utilisez « Sauvegarder maintenant » avec une phrase secrète."
+        },
+        "fails": {
+          "label": "En cas d'échec",
+          "body_one": "Après {{count, number}} jour sans sauvegarde réussie, l'icône de la barre d'état affiche un point ambre et vous recevez une notification par jour.",
+          "body_other": "Après {{count, number}} jours sans sauvegarde réussie, l'icône de la barre d'état affiche un point ambre et vous recevez une notification par jour."
+        },
+        "task": {
+          "label": "Tâche Windows",
+          "lastRun": "Dernière exécution {{when}} : {{result}}",
+          "never": "Elle n'a pas encore été exécutée.",
+          "nextRun": "prochaine exécution {{when}}",
+          "open": "Ouvrir dans le Planificateur de tâches",
+          "problems": "La tâche enregistrée dans Windows diffère de ces paramètres ({{list}}). Enregistrez de nouveau pour corriger.",
+          "status": {
+            "unavailable": "Non disponible",
+            "unreadable": "Tâche illisible",
+            "off": "Inactive",
+            "missing": "Tâche manquante",
+            "ownedByOther": "Tâche d'un autre utilisateur",
+            "presentWhileOff": "Tâche toujours inscrite",
+            "outOfSync": "Désynchronisée",
+            "running": "En cours",
+            "disabled": "Désactivée dans Windows",
+            "inSync": "Inscrite · synchronisée"
+          },
+          "hint": {
+            "unreadable": "Le Planificateur de tâches n'a pas répondu. Réessayez dans un instant.",
+            "missing": "La tâche Windows a disparu. Enregistrez de nouveau pour l'inscrire.",
+            "ownedByOther": "Un autre utilisateur Windows a inscrit une tâche portant ce nom. Supprimez-la dans le Planificateur de tâches.",
+            "presentWhileOff": "La tâche Windows est toujours inscrite. Enregistrez de nouveau pour la supprimer.",
+            "disabled": "La tâche est désactivée dans le Planificateur de tâches, elle ne s'exécutera donc pas. Activez-la là-bas ou enregistrez de nouveau."
+          },
+          "result": {
+            "exit0": "OK",
+            "exit1": "échec",
+            "exit2": "terminée avec des omissions",
+            "exit3": "ignorée, une autre sauvegarde était en cours",
+            "exit4": "le dossier de sauvegarde n'était pas disponible",
+            "exit5": "interrompue",
+            "exit6": "toujours en cours quand l'attente a pris fin",
+            "running": "en cours",
+            "never": "pas encore exécutée",
+            "other": "erreur {{code}}"
+          }
+        },
+        "history": {
+          "label": "14 derniers jours",
+          "status": {
+            "ok": "sauvegardé",
+            "omissions": "sauvegardé avec des omissions",
+            "failed": "échec",
+            "missed": "manqué",
+            "pending": "prévu"
+          }
+        },
+        "overdue_one": "La dernière sauvegarde réussie date de {{count, number}} jour.",
+        "overdue_other": "La dernière sauvegarde réussie date de {{count, number}} jours.",
+        "overdueNever": "Aucune sauvegarde n'a abouti depuis l'activation de la sauvegarde nocturne.",
+        "lastFailure": "Dernière tentative : {{result}}.",
+        "problem": {
+          "days": "Choisissez au moins un jour.",
+          "time": "Saisissez une heure comme 02:00.",
+          "destination": "Choisissez un dossier où enregistrer les sauvegardes.",
+          "categories": "Choisissez au moins un élément à sauvegarder.",
+          "keep": "Saisissez des nombres entiers dans « Conserver ».",
+          "keepTotal": "Conservez au moins une sauvegarde.",
+          "cap": "La taille maximale doit être d'au moins 1 GB."
+        },
+        "unsaved": "Modifications non enregistrées.",
+        "next": "Prochaine sauvegarde : {{when}}.",
+        "save": "Enregistrer",
+        "saving": "Enregistrement…",
+        "saved": "Enregistré. Windows a relu la tâche et elle correspond.",
+        "savedOff": "Enregistré. La tâche Windows est supprimée.",
+        "runNow": "Lancer maintenant",
+        "runNowHint": "Enregistrez d'abord vos modifications.",
+        "runStarted": "Lancée. La progression s'affiche sous « Sauvegarder maintenant ».",
+        "setSize_one": "{{count, number}} sauvegarde nocturne dans ce dossier, {{size}}.",
+        "setSize_other": "{{count, number}} sauvegardes nocturnes dans ce dossier, {{size}}.",
+        "errors": {
+          "BACKUP_SCHEDULE_INVALID": "Certains de ces paramètres ne sont pas valides.",
+          "BACKUP_SCHEDULE_UNAVAILABLE": "Les sauvegardes nocturnes ne sont pas disponibles ici.",
+          "BACKUP_TASK_OWNED_BY_OTHER": "Un autre utilisateur Windows possède une tâche portant ce nom. Supprimez-la d'abord dans le Planificateur de tâches.",
+          "BACKUP_TASK_FAILED": "Windows n'a pas inscrit la tâche. Rien n'a changé.",
+          "BACKUP_TASK_DRIFT": "Windows a stocké une tâche différente de celle envoyée, donc rien n'a changé.",
+          "BACKUP_SETTINGS_WRITE": "Les paramètres n'ont pas pu être enregistrés, donc rien n'a changé."
+        }
       }
     },
     "processes": {

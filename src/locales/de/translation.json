@@ -4590,6 +4590,143 @@
       "storageLink": {
         "text": "Bewahre eine Kopie von allem auf einem anderen Laufwerk auf.",
         "action": "Sichern"
+      },
+      "nightly": {
+        "title": "Nächtliche Sicherung",
+        "description": "Windows führt sie aus, während du angemeldet bist. Ist OpenWhispr geschlossen, startet es im Infobereich, sichert und schließt sich wieder. Eine Nacht, in der der PC aus war, wird bei deiner Anmeldung nachgeholt.",
+        "unavailable": {
+          "unsupported": "Nächtliche Sicherungen gibt es unter Windows.",
+          "development": "Nächtliche Sicherungen brauchen die installierte App: Windows kann keine Kopie starten, die aus dem Quellcode läuft."
+        },
+        "failed": "Die Einstellungen der nächtlichen Sicherung konnten nicht gelesen werden.",
+        "navFlag": "Sicherungen sind überfällig",
+        "enabled": {
+          "label": "Automatisch sichern",
+          "description": "In den Ordner unten, an den Tagen und zur Uhrzeit, die du wählst."
+        },
+        "days": {
+          "label": "Tage",
+          "everyDay": "Jeden Tag",
+          "weekdays": "Wochentags"
+        },
+        "time": {
+          "label": "Uhrzeit",
+          "other": "Andere…"
+        },
+        "destination": {
+          "free": "{{free}} frei",
+          "missing": "Dieser Ordner ist gerade nicht verfügbar. Ist das Laufwerk angeschlossen?",
+          "sameDisk": "Dieser Ordner liegt auf demselben Datenträger wie deine Daten: Eine Kopie dort übersteht keinen Ausfall dieses Datenträgers."
+        },
+        "keep": {
+          "label": "Aufbewahren",
+          "keepDaily": "tägliche",
+          "keepWeekly": "wöchentliche",
+          "keepMonthly": "monatliche",
+          "summary_one": "Bis zu {{count, number}} Sicherung, etwa {{size}}. Gelöscht werden immer nur Sicherungen dieses Zeitplans.",
+          "summary_other": "Bis zu {{count, number}} Sicherungen, etwa {{size}}. Gelöscht werden immer nur Sicherungen dieses Zeitplans.",
+          "summaryNoSize_one": "Bis zu {{count, number}} Sicherung. Gelöscht werden immer nur Sicherungen dieses Zeitplans.",
+          "summaryNoSize_other": "Bis zu {{count, number}} Sicherungen. Gelöscht werden immer nur Sicherungen dieses Zeitplans."
+        },
+        "cap": {
+          "label": "Größenlimit",
+          "toggle": "Gesamtgröße der nächtlichen Sicherungen begrenzen",
+          "off": "Aus: Die Zahlen oben bestimmen, was aufbewahrt wird.",
+          "fits_one": "Bei heutiger Größe passt etwa {{count, number}} Sicherung hinein. Über dem Limit werden die ältesten zuerst gelöscht; die neueste bleibt immer erhalten.",
+          "fits_other": "Bei heutiger Größe passen etwa {{count, number}} Sicherungen hinein. Über dem Limit werden die ältesten zuerst gelöscht; die neueste bleibt immer erhalten.",
+          "noSize": "Über dem Limit werden die ältesten zuerst gelöscht; die neueste bleibt immer erhalten.",
+          "trims": "Das Limit lässt etwa {{fits, number}} von bis zu {{max, number}} Sicherungen übrig: Die ältesten werden nicht aufbewahrt."
+        },
+        "keys": {
+          "label": "API-Schlüssel",
+          "body": "Nächtliche Sicherungen lassen API-Schlüssel aus. Um sie zu sichern, verwende „Jetzt sichern“ mit einer Passphrase."
+        },
+        "fails": {
+          "label": "Wenn sie fehlschlägt",
+          "body_one": "Nach {{count, number}} Tag ohne erfolgreiche Sicherung bekommt das Symbol im Infobereich einen bernsteinfarbenen Punkt und du erhältst eine Benachrichtigung pro Tag.",
+          "body_other": "Nach {{count, number}} Tagen ohne erfolgreiche Sicherung bekommt das Symbol im Infobereich einen bernsteinfarbenen Punkt und du erhältst eine Benachrichtigung pro Tag."
+        },
+        "task": {
+          "label": "Windows-Aufgabe",
+          "lastRun": "Zuletzt ausgeführt {{when}}: {{result}}",
+          "never": "Sie wurde noch nicht ausgeführt.",
+          "nextRun": "nächste Ausführung {{when}}",
+          "open": "In der Aufgabenplanung öffnen",
+          "problems": "Die Aufgabe in Windows weicht von diesen Einstellungen ab ({{list}}). Speichere erneut, um das zu beheben.",
+          "status": {
+            "unavailable": "Nicht verfügbar",
+            "unreadable": "Aufgabe nicht lesbar",
+            "off": "Aus",
+            "missing": "Aufgabe fehlt",
+            "ownedByOther": "Aufgabe eines anderen Benutzers",
+            "presentWhileOff": "Aufgabe noch registriert",
+            "outOfSync": "Nicht synchron",
+            "running": "Läuft",
+            "disabled": "In Windows deaktiviert",
+            "inSync": "Registriert · synchron"
+          },
+          "hint": {
+            "unreadable": "Die Aufgabenplanung hat nicht geantwortet. Versuche es gleich noch einmal.",
+            "missing": "Die Windows-Aufgabe ist weg. Speichere erneut, um sie zu registrieren.",
+            "ownedByOther": "Ein anderer Windows-Benutzer hat eine Aufgabe mit diesem Namen registriert. Entferne sie in der Aufgabenplanung.",
+            "presentWhileOff": "Die Windows-Aufgabe ist noch registriert. Speichere erneut, um sie zu entfernen.",
+            "disabled": "Die Aufgabe ist in der Aufgabenplanung deaktiviert und läuft deshalb nicht. Aktiviere sie dort oder speichere erneut."
+          },
+          "result": {
+            "exit0": "OK",
+            "exit1": "fehlgeschlagen",
+            "exit2": "fertig, etwas ausgelassen",
+            "exit3": "übersprungen, eine andere Sicherung lief",
+            "exit4": "der Sicherungsordner war nicht verfügbar",
+            "exit5": "unterbrochen",
+            "exit6": "lief noch, als das Warten endete",
+            "running": "läuft",
+            "never": "noch nicht ausgeführt",
+            "other": "Fehler {{code}}"
+          }
+        },
+        "history": {
+          "label": "Letzte 14 Tage",
+          "status": {
+            "ok": "gesichert",
+            "omissions": "gesichert, etwas ausgelassen",
+            "failed": "fehlgeschlagen",
+            "missed": "verpasst",
+            "pending": "fällig"
+          }
+        },
+        "overdue_one": "Die letzte erfolgreiche Sicherung ist {{count, number}} Tag alt.",
+        "overdue_other": "Die letzte erfolgreiche Sicherung ist {{count, number}} Tage alt.",
+        "overdueNever": "Seit die nächtliche Sicherung eingeschaltet wurde, ist keine Sicherung fertig geworden.",
+        "lastFailure": "Der letzte Versuch: {{result}}.",
+        "problem": {
+          "days": "Wähle mindestens einen Tag.",
+          "time": "Gib eine Uhrzeit wie 02:00 ein.",
+          "destination": "Wähle einen Ordner, in dem die Sicherungen gespeichert werden.",
+          "categories": "Wähle mindestens eine Sache zum Sichern.",
+          "keep": "Gib bei „Aufbewahren“ ganze Zahlen ein.",
+          "keepTotal": "Bewahre mindestens eine Sicherung auf.",
+          "cap": "Das Größenlimit braucht mindestens 1 GB."
+        },
+        "unsaved": "Nicht gespeicherte Änderungen.",
+        "next": "Nächste Sicherung: {{when}}.",
+        "save": "Speichern",
+        "saving": "Wird gespeichert…",
+        "saved": "Gespeichert. Windows hat die Aufgabe zurückgelesen, sie stimmt überein.",
+        "savedOff": "Gespeichert. Die Windows-Aufgabe ist entfernt.",
+        "runNow": "Jetzt ausführen",
+        "runNowHint": "Speichere zuerst deine Änderungen.",
+        "runStarted": "Gestartet. Der Fortschritt erscheint unter „Jetzt sichern“.",
+        "setSize_one": "{{count, number}} nächtliche Sicherung in diesem Ordner, {{size}}.",
+        "setSize_other": "{{count, number}} nächtliche Sicherungen in diesem Ordner, {{size}}.",
+        "errors": {
+          "BACKUP_SCHEDULE_INVALID": "Einige dieser Einstellungen sind ungültig.",
+          "BACKUP_SCHEDULE_UNAVAILABLE": "Nächtliche Sicherungen sind hier nicht verfügbar.",
+          "BACKUP_TASK_OWNED_BY_OTHER": "Ein anderer Windows-Benutzer besitzt eine Aufgabe mit diesem Namen. Entferne sie zuerst in der Aufgabenplanung.",
+          "BACKUP_TASK_FAILED": "Windows hat die Aufgabe nicht registriert. Nichts wurde geändert.",
+          "BACKUP_TASK_DRIFT": "Windows hat eine andere Aufgabe gespeichert als die gesendete, deshalb wurde nichts geändert.",
+          "BACKUP_SETTINGS_WRITE": "Die Einstellungen konnten nicht gespeichert werden, deshalb wurde nichts geändert."
+        }
       }
     },
     "processes": {

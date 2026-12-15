@@ -4496,6 +4496,143 @@
       "storageLink": {
         "text": "これらすべてのコピーを別のドライブに保管しましょう。",
         "action": "バックアップ"
+      },
+      "nightly": {
+        "title": "夜間バックアップ",
+        "description": "サインインしている間に Windows が実行します。OpenWhispr が閉じている場合は、トレイで起動してバックアップし、再び終了します。PC の電源が切れていた夜の分は、サインイン時に実行されます。",
+        "unavailable": {
+          "unsupported": "夜間バックアップは Windows で利用できます。",
+          "development": "夜間バックアップにはインストール版のアプリが必要です。ソースから実行しているコピーは Windows から起動できません。"
+        },
+        "failed": "夜間バックアップの設定を読み込めませんでした。",
+        "navFlag": "バックアップが遅れています",
+        "enabled": {
+          "label": "自動でバックアップ",
+          "description": "選んだ曜日と時刻に、下のフォルダーへ保存します。"
+        },
+        "days": {
+          "label": "曜日",
+          "everyDay": "毎日",
+          "weekdays": "平日"
+        },
+        "time": {
+          "label": "時刻",
+          "other": "その他…"
+        },
+        "destination": {
+          "free": "空き {{free}}",
+          "missing": "このフォルダーは現在使用できません。ドライブは接続されていますか？",
+          "sameDisk": "このフォルダーはデータと同じディスクにあります。そこへのコピーは、そのディスクが故障すると失われます。"
+        },
+        "keep": {
+          "label": "保持数",
+          "keepDaily": "日次",
+          "keepWeekly": "週次",
+          "keepMonthly": "月次",
+          "summary_one": "最大 {{count, number}} 件、約 {{size}}。削除されるのは、このスケジュールのバックアップだけです。",
+          "summary_other": "最大 {{count, number}} 件、約 {{size}}。削除されるのは、このスケジュールのバックアップだけです。",
+          "summaryNoSize_one": "最大 {{count, number}} 件。削除されるのは、このスケジュールのバックアップだけです。",
+          "summaryNoSize_other": "最大 {{count, number}} 件。削除されるのは、このスケジュールのバックアップだけです。"
+        },
+        "cap": {
+          "label": "サイズ上限",
+          "toggle": "夜間バックアップの合計サイズを制限する",
+          "off": "オフ: 上の数で保持する内容が決まります。",
+          "fits_one": "現在のサイズで約 {{count, number}} 件分です。上限を超えると古いものから削除され、最新のものは常に保持されます。",
+          "fits_other": "現在のサイズで約 {{count, number}} 件分です。上限を超えると古いものから削除され、最新のものは常に保持されます。",
+          "noSize": "上限を超えると古いものから削除され、最新のものは常に保持されます。",
+          "trims": "上限により、最大 {{max, number}} 件のうち約 {{fits, number}} 件だけが保持されます。古いものは保持されません。"
+        },
+        "keys": {
+          "label": "API キー",
+          "body": "夜間バックアップには API キーは含まれません。バックアップするには、パスフレーズを付けて「今すぐバックアップ」を使ってください。"
+        },
+        "fails": {
+          "label": "失敗したとき",
+          "body_one": "正常なバックアップがないまま {{count, number}} 日経つと、トレイアイコンに琥珀色のドットが付き、1 日に 1 回通知が届きます。",
+          "body_other": "正常なバックアップがないまま {{count, number}} 日経つと、トレイアイコンに琥珀色のドットが付き、1 日に 1 回通知が届きます。"
+        },
+        "task": {
+          "label": "Windows タスク",
+          "lastRun": "前回の実行 {{when}}: {{result}}",
+          "never": "まだ実行されていません。",
+          "nextRun": "次回の実行 {{when}}",
+          "open": "タスク スケジューラで開く",
+          "problems": "Windows に登録されたタスクがこの設定と異なります（{{list}}）。もう一度保存すると修正されます。",
+          "status": {
+            "unavailable": "利用不可",
+            "unreadable": "タスクを読み取れません",
+            "off": "オフ",
+            "missing": "タスクがありません",
+            "ownedByOther": "別のユーザーのタスク",
+            "presentWhileOff": "タスクが登録されたまま",
+            "outOfSync": "同期していません",
+            "running": "実行中",
+            "disabled": "Windows で無効",
+            "inSync": "登録済み · 同期済み"
+          },
+          "hint": {
+            "unreadable": "タスク スケジューラが応答しませんでした。少し待ってからもう一度お試しください。",
+            "missing": "Windows のタスクがなくなっています。もう一度保存すると登録されます。",
+            "ownedByOther": "別の Windows ユーザーがこの名前のタスクを登録しています。タスク スケジューラで削除してください。",
+            "presentWhileOff": "Windows のタスクがまだ登録されています。もう一度保存すると削除されます。",
+            "disabled": "タスクがタスク スケジューラで無効になっているため、実行されません。そこで有効にするか、もう一度保存してください。"
+          },
+          "result": {
+            "exit0": "OK",
+            "exit1": "失敗",
+            "exit2": "完了（一部を除外）",
+            "exit3": "スキップ（別のバックアップが実行中）",
+            "exit4": "バックアップフォルダーを使用できませんでした",
+            "exit5": "中断",
+            "exit6": "待機の終了時にまだ実行中",
+            "running": "実行中",
+            "never": "未実行",
+            "other": "エラー {{code}}"
+          }
+        },
+        "history": {
+          "label": "過去 14 日間",
+          "status": {
+            "ok": "バックアップ済み",
+            "omissions": "バックアップ済み（一部を除外）",
+            "failed": "失敗",
+            "missed": "実行されず",
+            "pending": "予定"
+          }
+        },
+        "overdue_one": "最後の正常なバックアップは {{count, number}} 日前です。",
+        "overdue_other": "最後の正常なバックアップは {{count, number}} 日前です。",
+        "overdueNever": "夜間バックアップをオンにしてから、完了したバックアップはありません。",
+        "lastFailure": "前回の試行: {{result}}。",
+        "problem": {
+          "days": "曜日を 1 つ以上選んでください。",
+          "time": "02:00 のように時刻を入力してください。",
+          "destination": "バックアップの保存先フォルダーを選んでください。",
+          "categories": "バックアップする内容を 1 つ以上選んでください。",
+          "keep": "保持数には整数を入力してください。",
+          "keepTotal": "1 件以上保持してください。",
+          "cap": "サイズ上限は 1 GB 以上にしてください。"
+        },
+        "unsaved": "未保存の変更があります。",
+        "next": "次回のバックアップ: {{when}}。",
+        "save": "保存",
+        "saving": "保存中…",
+        "saved": "保存しました。Windows からタスクを読み戻し、一致を確認しました。",
+        "savedOff": "保存しました。Windows のタスクは削除されました。",
+        "runNow": "今すぐ実行",
+        "runNowHint": "先に変更を保存してください。",
+        "runStarted": "開始しました。進行状況は「今すぐバックアップ」に表示されます。",
+        "setSize_one": "このフォルダーに夜間バックアップが {{count, number}} 件あります（{{size}}）。",
+        "setSize_other": "このフォルダーに夜間バックアップが {{count, number}} 件あります（{{size}}）。",
+        "errors": {
+          "BACKUP_SCHEDULE_INVALID": "一部の設定が無効です。",
+          "BACKUP_SCHEDULE_UNAVAILABLE": "ここでは夜間バックアップを利用できません。",
+          "BACKUP_TASK_OWNED_BY_OTHER": "この名前のタスクは別の Windows ユーザーのものです。先にタスク スケジューラで削除してください。",
+          "BACKUP_TASK_FAILED": "Windows がタスクを登録しませんでした。何も変更されていません。",
+          "BACKUP_TASK_DRIFT": "Windows に保存されたタスクが送信したものと異なるため、何も変更されていません。",
+          "BACKUP_SETTINGS_WRITE": "設定を保存できなかったため、何も変更されていません。"
+        }
       }
     },
     "processes": {

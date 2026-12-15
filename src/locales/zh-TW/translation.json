@@ -4496,6 +4496,143 @@
       "storageLink": {
         "text": "把這些內容的副本保存在另一個磁碟機上。",
         "action": "備份"
+      },
+      "nightly": {
+        "title": "夜間備份",
+        "description": "Windows 會在你登入期間執行它。如果 OpenWhispr 已關閉，它會在系統匣中啟動，完成備份後再次關閉。電腦關機的那一晚，會在你登入時補上。",
+        "unavailable": {
+          "unsupported": "夜間備份可在 Windows 上使用。",
+          "development": "夜間備份需要安裝版應用程式：Windows 無法啟動從原始碼執行的副本。"
+        },
+        "failed": "無法讀取夜間備份的設定。",
+        "navFlag": "備份已逾期",
+        "enabled": {
+          "label": "自動備份",
+          "description": "在你選擇的日期和時間，備份到下方的資料夾。"
+        },
+        "days": {
+          "label": "日期",
+          "everyDay": "每天",
+          "weekdays": "平日"
+        },
+        "time": {
+          "label": "時間",
+          "other": "其他…"
+        },
+        "destination": {
+          "free": "可用 {{free}}",
+          "missing": "此資料夾目前無法使用。磁碟機已連接嗎？",
+          "sameDisk": "此資料夾與你的資料位於同一個磁碟：該磁碟故障時，放在那裡的副本也會遺失。"
+        },
+        "keep": {
+          "label": "保留",
+          "keepDaily": "份每日備份",
+          "keepWeekly": "份每週備份",
+          "keepMonthly": "份每月備份",
+          "summary_one": "最多 {{count, number}} 份備份，約 {{size}}。只會刪除此排程的備份。",
+          "summary_other": "最多 {{count, number}} 份備份，約 {{size}}。只會刪除此排程的備份。",
+          "summaryNoSize_one": "最多 {{count, number}} 份備份。只會刪除此排程的備份。",
+          "summaryNoSize_other": "最多 {{count, number}} 份備份。只會刪除此排程的備份。"
+        },
+        "cap": {
+          "label": "大小上限",
+          "toggle": "限制夜間備份的總大小",
+          "off": "關閉：由上面的數字決定保留哪些備份。",
+          "fits_one": "以目前的大小，約可容納 {{count, number}} 份備份。超過上限時會先刪除最舊的；最新的一份一律保留。",
+          "fits_other": "以目前的大小，約可容納 {{count, number}} 份備份。超過上限時會先刪除最舊的；最新的一份一律保留。",
+          "noSize": "超過上限時會先刪除最舊的；最新的一份一律保留。",
+          "trims": "在上限內，最多 {{max, number}} 份備份中只能保留約 {{fits, number}} 份：最舊的不會保留。"
+        },
+        "keys": {
+          "label": "API 金鑰",
+          "body": "夜間備份不包含 API 金鑰。若要備份它們，請使用「立即備份」並設定通關密語。"
+        },
+        "fails": {
+          "label": "失敗時",
+          "body_one": "連續 {{count, number}} 天沒有成功備份後，系統匣圖示會出現琥珀色圓點，並且每天通知你一次。",
+          "body_other": "連續 {{count, number}} 天沒有成功備份後，系統匣圖示會出現琥珀色圓點，並且每天通知你一次。"
+        },
+        "task": {
+          "label": "Windows 工作",
+          "lastRun": "上次執行 {{when}}：{{result}}",
+          "never": "尚未執行過。",
+          "nextRun": "下次執行 {{when}}",
+          "open": "在工作排程器中開啟",
+          "problems": "Windows 中的工作與這些設定不一致（{{list}}）。再次儲存即可修正。",
+          "status": {
+            "unavailable": "無法使用",
+            "unreadable": "無法讀取工作",
+            "off": "關閉",
+            "missing": "工作遺失",
+            "ownedByOther": "其他使用者的工作",
+            "presentWhileOff": "工作仍已登錄",
+            "outOfSync": "不同步",
+            "running": "執行中",
+            "disabled": "已在 Windows 中停用",
+            "inSync": "已登錄 · 已同步"
+          },
+          "hint": {
+            "unreadable": "工作排程器沒有回應。請稍後再試一次。",
+            "missing": "Windows 工作已不存在。再次儲存即可重新登錄。",
+            "ownedByOther": "另一位 Windows 使用者登錄了同名工作。請在工作排程器中將其移除。",
+            "presentWhileOff": "Windows 工作仍處於登錄狀態。再次儲存即可移除。",
+            "disabled": "此工作已在工作排程器中停用，因此不會執行。請在那裡啟用，或再次儲存。"
+          },
+          "result": {
+            "exit0": "成功",
+            "exit1": "失敗",
+            "exit2": "完成，但有略過",
+            "exit3": "已略過，另一個備份正在進行",
+            "exit4": "備份資料夾無法使用",
+            "exit5": "已中斷",
+            "exit6": "停止等待時仍在執行",
+            "running": "執行中",
+            "never": "尚未執行",
+            "other": "錯誤 {{code}}"
+          }
+        },
+        "history": {
+          "label": "最近 14 天",
+          "status": {
+            "ok": "已備份",
+            "omissions": "已備份，有略過",
+            "failed": "失敗",
+            "missed": "錯過",
+            "pending": "待執行"
+          }
+        },
+        "overdue_one": "上次成功的備份是 {{count, number}} 天前。",
+        "overdue_other": "上次成功的備份是 {{count, number}} 天前。",
+        "overdueNever": "自開啟夜間備份以來，還沒有完成任何備份。",
+        "lastFailure": "最近一次嘗試：{{result}}。",
+        "problem": {
+          "days": "請至少選擇一天。",
+          "time": "請輸入時間，例如 02:00。",
+          "destination": "請選擇儲存備份的資料夾。",
+          "categories": "請至少選擇一項要備份的內容。",
+          "keep": "保留數量請輸入整數。",
+          "keepTotal": "請至少保留一份備份。",
+          "cap": "大小上限至少為 1 GB。"
+        },
+        "unsaved": "有未儲存的變更。",
+        "next": "下次備份：{{when}}。",
+        "save": "儲存",
+        "saving": "儲存中…",
+        "saved": "已儲存。已從 Windows 讀回工作，結果一致。",
+        "savedOff": "已儲存。Windows 工作已移除。",
+        "runNow": "立即執行",
+        "runNowHint": "請先儲存變更。",
+        "runStarted": "已開始。進度會顯示在「立即備份」下方。",
+        "setSize_one": "此資料夾中有 {{count, number}} 份夜間備份，共 {{size}}。",
+        "setSize_other": "此資料夾中有 {{count, number}} 份夜間備份，共 {{size}}。",
+        "errors": {
+          "BACKUP_SCHEDULE_INVALID": "部分設定無效。",
+          "BACKUP_SCHEDULE_UNAVAILABLE": "此處無法使用夜間備份。",
+          "BACKUP_TASK_OWNED_BY_OTHER": "另一位 Windows 使用者擁有同名工作。請先在工作排程器中將其移除。",
+          "BACKUP_TASK_FAILED": "Windows 未登錄此工作。沒有做任何變更。",
+          "BACKUP_TASK_DRIFT": "Windows 儲存的工作與傳送的不同，因此沒有做任何變更。",
+          "BACKUP_SETTINGS_WRITE": "無法儲存設定，因此沒有做任何變更。"
+        }
       }
     },
     "processes": {

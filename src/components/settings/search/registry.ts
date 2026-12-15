@@ -1600,6 +1600,54 @@ export const SETTINGS_SEARCH_DESCRIPTORS: readonly SettingDescriptor[] = [
     groupKey: "settingsPage.backups.now.title",
     aliases: ["backup folder", "backup location", "external drive", "where are my backups"],
   }),
+  // The nightly backup. Its rows show only where it can be scheduled (an installed Windows app);
+  // elsewhere search lands on the card, which says why.
+  row("backups.nightly", BACKUPS, "settingsPage.backups.nightly.title", {
+    descriptionKey: "settingsPage.backups.nightly.description",
+    aliases: [
+      "nightly backup",
+      "scheduled backup",
+      "automatic backup",
+      "backup schedule",
+      "task scheduler",
+      "back up every night",
+    ],
+  }),
+  row("backups.nightly.days", BACKUPS, "settingsPage.backups.nightly.days.label", {
+    groupKey: "settingsPage.backups.nightly.title",
+    fallbackAnchor: "backups.nightly",
+    aliases: ["backup days", "weekdays", "every day"],
+  }),
+  row("backups.nightly.time", BACKUPS, "settingsPage.backups.nightly.time.label", {
+    groupKey: "settingsPage.backups.nightly.title",
+    fallbackAnchor: "backups.nightly",
+    aliases: ["backup time", "when to back up", "2 am"],
+  }),
+  row("backups.nightly.categories", BACKUPS, "settingsPage.backups.categories.title", {
+    groupKey: "settingsPage.backups.nightly.title",
+    fallbackAnchor: "backups.nightly",
+    aliases: ["nightly backup contents", "what the nightly backup includes"],
+  }),
+  row("backups.nightly.destination", BACKUPS, "settingsPage.backups.destination.label", {
+    groupKey: "settingsPage.backups.nightly.title",
+    fallbackAnchor: "backups.nightly",
+    aliases: ["nightly backup folder", "scheduled backup location"],
+  }),
+  row("backups.nightly.keep", BACKUPS, "settingsPage.backups.nightly.keep.label", {
+    groupKey: "settingsPage.backups.nightly.title",
+    fallbackAnchor: "backups.nightly",
+    aliases: ["retention", "how many backups", "old backups", "delete old backups", "keep backups"],
+  }),
+  row("backups.nightly.cap", BACKUPS, "settingsPage.backups.nightly.cap.label", {
+    groupKey: "settingsPage.backups.nightly.title",
+    fallbackAnchor: "backups.nightly",
+    aliases: ["size cap", "size limit", "backup size", "gigabytes", "gb limit"],
+  }),
+  row("backups.nightly.task", BACKUPS, "settingsPage.backups.nightly.task.label", {
+    groupKey: "settingsPage.backups.nightly.title",
+    fallbackAnchor: "backups.nightly",
+    aliases: ["windows task", "scheduled task", "backup overdue", "backup failed"],
+  }),
   row("backups.verify", BACKUPS, "settingsPage.backups.verify.title", {
     descriptionKey: "settingsPage.backups.verify.description",
     aliases: ["verify backup", "check backup", "is my backup ok", "corrupt backup"],

@@ -4482,6 +4482,143 @@
       "storageLink": {
         "text": "Mantenha uma cópia de tudo isso em outra unidade.",
         "action": "Fazer backup"
+      },
+      "nightly": {
+        "title": "Backup noturno",
+        "description": "O Windows o executa enquanto você está conectado. Se o OpenWhispr estiver fechado, ele abre na bandeja, faz o backup e fecha de novo. Uma noite em que o PC estava desligado é recuperada quando você entrar.",
+        "unavailable": {
+          "unsupported": "Os backups noturnos estão disponíveis no Windows.",
+          "development": "Os backups noturnos precisam do app instalado: o Windows não consegue iniciar uma cópia executada a partir do código-fonte."
+        },
+        "failed": "Não foi possível ler as configurações do backup noturno.",
+        "navFlag": "Os backups estão atrasados",
+        "enabled": {
+          "label": "Fazer backup automaticamente",
+          "description": "Na pasta abaixo, nos dias e no horário que você escolher."
+        },
+        "days": {
+          "label": "Dias",
+          "everyDay": "Todos os dias",
+          "weekdays": "Dias úteis"
+        },
+        "time": {
+          "label": "Horário",
+          "other": "Outro…"
+        },
+        "destination": {
+          "free": "{{free}} livres",
+          "missing": "Esta pasta não está disponível agora. A unidade está conectada?",
+          "sameDisk": "Esta pasta está no mesmo disco que seus dados: uma cópia ali não sobreviveria a uma falha desse disco."
+        },
+        "keep": {
+          "label": "Manter",
+          "keepDaily": "diários",
+          "keepWeekly": "semanais",
+          "keepMonthly": "mensais",
+          "summary_one": "Até {{count, number}} backup, cerca de {{size}}. Só os backups deste agendamento são excluídos.",
+          "summary_other": "Até {{count, number}} backups, cerca de {{size}}. Só os backups deste agendamento são excluídos.",
+          "summaryNoSize_one": "Até {{count, number}} backup. Só os backups deste agendamento são excluídos.",
+          "summaryNoSize_other": "Até {{count, number}} backups. Só os backups deste agendamento são excluídos."
+        },
+        "cap": {
+          "label": "Limite de tamanho",
+          "toggle": "Limitar o tamanho total dos backups noturnos",
+          "off": "Desativado: os números acima decidem o que é mantido.",
+          "fits_one": "Cabe cerca de {{count, number}} backup no tamanho de hoje. Acima do limite, os mais antigos saem primeiro; o mais recente é sempre mantido.",
+          "fits_other": "Cabem cerca de {{count, number}} backups no tamanho de hoje. Acima do limite, os mais antigos saem primeiro; o mais recente é sempre mantido.",
+          "noSize": "Acima do limite, os mais antigos saem primeiro; o mais recente é sempre mantido.",
+          "trims": "O limite mantém cerca de {{fits, number}} de até {{max, number}} backups: os mais antigos não serão mantidos."
+        },
+        "keys": {
+          "label": "Chaves de API",
+          "body": "Os backups noturnos deixam as chaves de API de fora. Para fazer backup delas, use “Fazer backup agora” com uma senha longa."
+        },
+        "fails": {
+          "label": "Se falhar",
+          "body_one": "Depois de {{count, number}} dia sem um backup bem-sucedido, o ícone da bandeja ganha um ponto âmbar e você recebe uma notificação por dia.",
+          "body_other": "Depois de {{count, number}} dias sem um backup bem-sucedido, o ícone da bandeja ganha um ponto âmbar e você recebe uma notificação por dia."
+        },
+        "task": {
+          "label": "Tarefa do Windows",
+          "lastRun": "Última execução {{when}}: {{result}}",
+          "never": "Ainda não foi executada.",
+          "nextRun": "próxima execução {{when}}",
+          "open": "Abrir no Agendador de Tarefas",
+          "problems": "A tarefa salva no Windows é diferente destas configurações ({{list}}). Salve de novo para corrigir.",
+          "status": {
+            "unavailable": "Indisponível",
+            "unreadable": "Não foi possível ler a tarefa",
+            "off": "Desativado",
+            "missing": "Tarefa ausente",
+            "ownedByOther": "Tarefa de outro usuário",
+            "presentWhileOff": "Tarefa ainda registrada",
+            "outOfSync": "Fora de sincronia",
+            "running": "Em execução",
+            "disabled": "Desabilitada no Windows",
+            "inSync": "Registrada · em sincronia"
+          },
+          "hint": {
+            "unreadable": "O Agendador de Tarefas não respondeu. Tente de novo em instantes.",
+            "missing": "A tarefa do Windows sumiu. Salve de novo para registrá-la.",
+            "ownedByOther": "Outro usuário do Windows registrou uma tarefa com este nome. Remova-a no Agendador de Tarefas.",
+            "presentWhileOff": "A tarefa do Windows ainda está registrada. Salve de novo para removê-la.",
+            "disabled": "A tarefa está desabilitada no Agendador de Tarefas, então não vai ser executada. Habilite-a lá ou salve de novo."
+          },
+          "result": {
+            "exit0": "OK",
+            "exit1": "falhou",
+            "exit2": "concluído, com itens de fora",
+            "exit3": "ignorado, outro backup estava em andamento",
+            "exit4": "a pasta de backup não estava disponível",
+            "exit5": "interrompido",
+            "exit6": "ainda em andamento quando parou de esperar",
+            "running": "em execução",
+            "never": "ainda não executado",
+            "other": "erro {{code}}"
+          }
+        },
+        "history": {
+          "label": "Últimos 14 dias",
+          "status": {
+            "ok": "backup feito",
+            "omissions": "backup feito, com itens de fora",
+            "failed": "falhou",
+            "missed": "perdido",
+            "pending": "previsto"
+          }
+        },
+        "overdue_one": "O último backup bem-sucedido foi há {{count, number}} dia.",
+        "overdue_other": "O último backup bem-sucedido foi há {{count, number}} dias.",
+        "overdueNever": "Nenhum backup foi concluído desde que o backup noturno foi ativado.",
+        "lastFailure": "A última tentativa: {{result}}.",
+        "problem": {
+          "days": "Escolha pelo menos um dia.",
+          "time": "Digite um horário como 02:00.",
+          "destination": "Escolha uma pasta para salvar os backups.",
+          "categories": "Escolha pelo menos uma coisa para o backup.",
+          "keep": "Digite números inteiros em “Manter”.",
+          "keepTotal": "Mantenha pelo menos um backup.",
+          "cap": "O limite de tamanho precisa ser de pelo menos 1 GB."
+        },
+        "unsaved": "Alterações não salvas.",
+        "next": "Próximo backup: {{when}}.",
+        "save": "Salvar",
+        "saving": "Salvando…",
+        "saved": "Salvo. O Windows leu a tarefa de volta e ela confere.",
+        "savedOff": "Salvo. A tarefa do Windows foi removida.",
+        "runNow": "Executar agora",
+        "runNowHint": "Salve suas alterações primeiro.",
+        "runStarted": "Iniciado. O progresso aparece em “Fazer backup agora”.",
+        "setSize_one": "{{count, number}} backup noturno nesta pasta, {{size}}.",
+        "setSize_other": "{{count, number}} backups noturnos nesta pasta, {{size}}.",
+        "errors": {
+          "BACKUP_SCHEDULE_INVALID": "Algumas destas configurações não são válidas.",
+          "BACKUP_SCHEDULE_UNAVAILABLE": "Os backups noturnos não estão disponíveis aqui.",
+          "BACKUP_TASK_OWNED_BY_OTHER": "Outro usuário do Windows tem uma tarefa com este nome. Remova-a primeiro no Agendador de Tarefas.",
+          "BACKUP_TASK_FAILED": "O Windows não registrou a tarefa. Nada mudou.",
+          "BACKUP_TASK_DRIFT": "O Windows armazenou uma tarefa diferente da enviada, então nada mudou.",
+          "BACKUP_SETTINGS_WRITE": "Não foi possível salvar as configurações, então nada mudou."
+        }
       }
     },
     "processes": {
