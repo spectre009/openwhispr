@@ -1,17 +1,20 @@
 // Reads the renderer's settings (localStorage) for a backup. localStorage is only consistent
-// inside the browser, so a hidden window loads backup-reader.html, a static page of the app's own
-// origin with no app code in it, and main reads the keys through executeJavaScript: first their
-// names, then the values of the portable ones only. A non-portable value never leaves the page.
+// inside the browser, so a hidden window loads backup-reader.html (beside this file), a static
+// page of the app's own origin with no app code in it, and main reads the keys through
+// executeJavaScript: first their names, then the values of the portable ones only. A
+// non-portable value never leaves the page. Every file:// page shares the packaged app's
+// localStorage; in development Vite serves the page from its root (src/).
 
 const { pathToFileURL } = require("url");
 
 const READ_TIMEOUT_MS = 10_000;
 // A profile that has been set up always has it; an empty read means the wrong origin.
 const PROFILE_MARKER = "onboardingCompleted";
+const PAGE = "backup-reader.html";
 
-function readerTarget({ isDevelopment, devServerUrl, appPath, path }) {
-  if (isDevelopment) return { url: new URL("backup-reader.html", devServerUrl).href };
-  const file = path.join(appPath, "src", "dist", "backup-reader.html");
+function readerTarget({ isDevelopment, devServerUrl, path }) {
+  if (isDevelopment) return { url: new URL(`helpers/backup/${PAGE}`, devServerUrl).href };
+  const file = path.join(__dirname, PAGE);
   return { file, url: pathToFileURL(file).href };
 }
 

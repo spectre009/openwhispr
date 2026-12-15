@@ -17603,7 +17603,6 @@ class IPCHandlers {
       target: readerTarget({
         isDevelopment: process.env.NODE_ENV === "development",
         devServerUrl: DevServerManager.DEV_SERVER_URL,
-        appPath: app.getAppPath(),
         path,
       }),
       isPortableKey: isPortableLocalStorageKey,
