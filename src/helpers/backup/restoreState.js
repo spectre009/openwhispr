@@ -6,6 +6,7 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { renameSyncRetrying } = require("./restoreJournal");
 
 const STATE_FILE = "restore-state.json";
 
@@ -29,7 +30,7 @@ function dismissRestoreBanner(userData) {
   const file = path.join(userData, STATE_FILE);
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(next, null, 1));
-  fs.renameSync(tmp, file);
+  renameSyncRetrying(fs, tmp, file);
   return true;
 }
 

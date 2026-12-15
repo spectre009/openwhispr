@@ -24,8 +24,33 @@ class JournalError extends Error {
 }
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const blockFor = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-function createJournalStore({ fs = nodeFs, journalPath, sleep = defaultSleep, retryMs = 5000 }) {
+/**
+ * renameSync that waits out a sharing violation: on Windows a reader holding the target open for
+ * a moment (antivirus, the indexer, anything watching the file) makes the rename fail with EPERM.
+ * Synchronous, since the record is written from synchronous code.
+ */
+function renameSyncRetrying(fs, from, to, { retryMs = 5000, sleepSync = blockFor } = {}) {
+  const started = Date.now();
+  for (;;) {
+    try {
+      fs.renameSync(from, to);
+      return;
+    } catch (error) {
+      if (!RETRYABLE.has(error.code) || Date.now() - started >= retryMs) throw error;
+      sleepSync(50);
+    }
+  }
+}
+
+function createJournalStore({
+  fs = nodeFs,
+  journalPath,
+  sleep = defaultSleep,
+  sleepSync = blockFor,
+  retryMs = 5000,
+}) {
   function write(state) {
     const tmp = `${journalPath}.tmp`;
     const fd = fs.openSync(tmp, "w");
@@ -35,7 +60,7 @@ function createJournalStore({ fs = nodeFs, journalPath, sleep = defaultSleep, re
     } finally {
       fs.closeSync(fd);
     }
-    fs.renameSync(tmp, journalPath);
+    renameSyncRetrying(fs, tmp, journalPath, { retryMs, sleepSync });
   }
 
   function read() {
@@ -180,4 +205,10 @@ function undoItems(restoreState) {
   }));
 }
 
-module.exports = { createJournalStore, undoItems, JournalError, JOURNAL_VERSION };
+module.exports = {
+  createJournalStore,
+  undoItems,
+  renameSyncRetrying,
+  JournalError,
+  JOURNAL_VERSION,
+};

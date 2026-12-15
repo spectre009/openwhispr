@@ -485,3 +485,30 @@ test("journal: Undo puts the originals back, and a crashed Undo rolls back witho
     assert.equal(readTree(roots.originals)["audio/old.webm"], "old audio");
   }
 });
+
+test("journal: a write waits out a reader holding the record open, then gives up", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ow-journal-eperm-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const journalPath = path.join(dir, "restore-journal.json");
+  let failures = 2;
+  let slept = 0;
+  const flaky = {
+    ...fs,
+    renameSync: (from, to) => {
+      if (failures-- > 0)
+        throw Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" });
+      return fs.renameSync(from, to);
+    },
+  };
+  const store = createJournalStore({ fs: flaky, journalPath, sleepSync: () => (slept += 1) });
+  store.write({ version: 1, items: [], roots: {}, phase: "replacing" });
+  assert.equal(JSON.parse(fs.readFileSync(journalPath, "utf8")).phase, "replacing");
+  assert.equal(slept, 2);
+
+  failures = Infinity;
+  const stuck = createJournalStore({ fs: flaky, journalPath, retryMs: 0, sleepSync: () => {} });
+  assert.throws(() => stuck.write({ version: 1, items: [], roots: {}, phase: "replaced" }), {
+    code: "EPERM",
+  });
+  assert.equal(JSON.parse(fs.readFileSync(journalPath, "utf8")).phase, "replacing");
+});

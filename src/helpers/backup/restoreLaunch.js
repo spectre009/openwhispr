@@ -18,6 +18,7 @@ const {
   DONE_PHASES,
 } = require("./restoreSession");
 const { EXIT } = require("./restorePlan");
+const { renameSyncRetrying } = require("./restoreJournal");
 
 function hasPendingJournal(userData) {
   try {
@@ -34,7 +35,8 @@ function writeReceipt(out, receipt) {
     fs.mkdirSync(out, { recursive: true });
     const tmp = path.join(out, `receipt.${process.pid}.tmp`);
     fs.writeFileSync(tmp, JSON.stringify(receipt, null, 1));
-    fs.renameSync(tmp, path.join(out, "receipt.json"));
+    // The CLI polls this folder, so its read can briefly hold receipt.json open.
+    renameSyncRetrying(fs, tmp, path.join(out, "receipt.json"));
   } catch {
     // Nothing more can be done; the CLI reports the missing receipt with the exit code.
   }
@@ -172,7 +174,7 @@ function handleRestoreLaunch({ app, argv, userData, appArgs }) {
       finish({
         code: EXIT.RUNNING,
         outcome: "refused",
-        message: "OpenWhispr is running. Quit it from the tray, then run the restore again.",
+        message: "OpenWhispr is running. Quit it from the tray, then try again.",
       });
   };
 

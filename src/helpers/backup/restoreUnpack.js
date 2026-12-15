@@ -85,8 +85,13 @@ async function unpackMembers({
         { gate }
       );
     } catch (error) {
-      if (error instanceof ZipError)
-        throw new VerifyError(`${member.path}: ${error.message}`, "BACKUP_MEMBER_CORRUPT");
+      if (error instanceof ZipError) {
+        // The reader's message usually names the entry already.
+        const message = error.message.startsWith(`${member.path}:`)
+          ? error.message
+          : `${member.path}: ${error.message}`;
+        throw new VerifyError(message, "BACKUP_MEMBER_CORRUPT");
+      }
       throw error;
     } finally {
       if (fd !== null) fs.closeSync(fd);

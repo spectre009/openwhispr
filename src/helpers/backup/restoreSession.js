@@ -12,7 +12,7 @@ const crypto = require("crypto");
 const nodeFs = require("fs");
 const path = require("path");
 const plan = require("./restorePlan");
-const { createJournalStore, undoItems } = require("./restoreJournal");
+const { createJournalStore, undoItems, renameSyncRetrying } = require("./restoreJournal");
 const { openBoundArchive, unpackMembers } = require("./restoreUnpack");
 
 const { EXIT } = plan;
@@ -41,7 +41,8 @@ function writeJsonAtomic(fs, file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(value, null, 1));
-  fs.renameSync(tmp, file);
+  // The CLI polls progress.json and receipt.json, so a read can briefly hold the target open.
+  renameSyncRetrying(fs, tmp, file);
 }
 
 function readJson(fs, file) {
@@ -469,9 +470,7 @@ function createRestoreRunner(deps) {
     const dir =
       state.phase === "rolled-back"
         ? path.join(userData, "backups", "restore", state.id)
-        : state.kind === "restore"
-          ? state.roots.originals
-          : state.roots.originals; // undo: the undone folder
+        : state.roots.originals; // a restore's originals, or an undo's undone folder
     fs.mkdirSync(dir, { recursive: true });
     const name = state.kind === "restore" ? "restore-journal.json" : "undo-journal.json";
     writeJsonAtomic(fs, path.join(dir, name), state);
@@ -500,7 +499,11 @@ function createRestoreRunner(deps) {
       // The restore's own record moves along with what it restored.
       const restoreJournal = path.join(state.roots.staging, "restore-journal.json");
       if (fs.existsSync(restoreJournal))
-        fs.renameSync(restoreJournal, path.join(state.roots.originals, "restore-journal.json"));
+        renameSyncRetrying(
+          fs,
+          restoreJournal,
+          path.join(state.roots.originals, "restore-journal.json")
+        );
       removeEmptyDir(state.roots.staging);
     }
     state.phase = "finished";
@@ -812,6 +815,7 @@ function createRestoreRunner(deps) {
     let phase = "replace";
     try {
       const items = undoItems(restoreJournal);
+      log("info", "Undo started", { job, restoreJob: restoreJournal.id, items: items.length });
       const state = {
         version: 1,
         kind: "undo",
