@@ -6,10 +6,18 @@
 // job's files: a claim within 2 minutes, the owner alive (pid and heartbeat), the receipt.
 // Exit codes: jobs.js EXIT (0 ok, 2 omissions, 3 busy, 4 destination, 5 interrupted,
 // 6 still running, 1 failed).
+//
+// `scheduled` is the nightly task's action, run at the scheduled time, at sign-in and at unlock.
+// It decides first, without starting anything: the nightly off, or its last slot already covered,
+// → exit 0; its folder unavailable → exit 4. Only a due slot becomes a request (the app then
+// re-derives what to back up from its own settings), and the outcome is recorded as the slot's
+// attempt, so a failure is retried an hour later rather than at every unlock.
 
 const fs = require("fs");
 const path = require("path");
 const { createBackupJobs, newJobId, isJobId, EXIT } = require("./jobs");
+const { createInventory } = require("./inventory");
+const { scheduleFromEnv, isDue } = require("./schedule");
 
 const CLAIM_TIMEOUT_MS = 2 * 60 * 1000;
 const POLL_MS = 1000;
@@ -55,14 +63,21 @@ function parseBackupArgs(argv) {
   return opts;
 }
 
-function readEnvDestination(userData) {
+function readEnv(userData) {
   try {
-    return (
-      require("dotenv").parse(fs.readFileSync(path.join(userData, ".env"))).BACKUP_DESTINATION ||
-      null
-    );
+    return require("dotenv").parse(fs.readFileSync(path.join(userData, ".env")));
   } catch {
-    return null;
+    return {};
+  }
+}
+
+const readEnvDestination = (userData) => readEnv(userData).BACKUP_DESTINATION || null;
+
+function isFolder(dir) {
+  try {
+    return fs.statSync(dir).isDirectory();
+  } catch {
+    return false;
   }
 }
 
@@ -85,6 +100,8 @@ function describeReceipt(r) {
       return `Backup complete, ${r.omissions} item(s) left out: ${r.archive} (${formatBytes(r.size)})`;
     case "busy":
       return "Another backup is running. Try again when it finishes.";
+    case "skipped":
+      return "Nothing to do: the nightly backup isn't due.";
     default:
       return `Backup ${r.outcome}: ${r.error?.message ?? r.error?.code ?? "unknown error"}`;
   }
@@ -109,24 +126,130 @@ async function runBackupClient({
     err(opts.error);
     return EXIT.failed;
   }
+  if (opts.mode === "scheduled") {
+    return runScheduled({
+      app,
+      opts,
+      userData,
+      startSession,
+      out,
+      err,
+      now,
+      sleep,
+      isProcessAlive,
+    });
+  }
   const destination = opts.to ? path.resolve(opts.to) : readEnvDestination(userData);
   if (!destination) {
     err("No backup folder: pass --to <folder>, or choose one in OpenWhispr's Settings > Backups.");
     return EXIT.destination;
   }
-  const jobs = createBackupJobs({ root: path.join(userData, "backups"), now, isProcessAlive });
   const id = opts.job && opts.job !== "auto" ? opts.job : newJobId(now());
   const categories = Object.fromEntries(
     [...ALLOWED, "keys"].map((c) => [c, opts.include.includes(c)])
   );
-  try {
-    jobs.writeRequest({
+  return requestAndWait({
+    app,
+    opts,
+    userData,
+    startSession,
+    out,
+    err,
+    now,
+    sleep,
+    isProcessAlive,
+    request: { id, trigger: "cli", setId: opts.set ?? "manual", categories, destination },
+  });
+}
+
+async function runScheduled({
+  app,
+  opts,
+  userData,
+  startSession,
+  out,
+  err,
+  now,
+  sleep,
+  isProcessAlive,
+}) {
+  const { schedule } = scheduleFromEnv(readEnv(userData));
+  const inventory = createInventory({ root: path.join(userData, "backups") });
+  if (!schedule.enabled || !schedule.setId) {
+    out("The nightly backup is off.");
+    return EXIT.complete;
+  }
+  const verdict = isDue({
+    now: new Date(now()),
+    schedule,
+    publications: inventory.publications(),
+    attempts: inventory.attempts(),
+  });
+  if (!verdict.due) {
+    out(
+      verdict.reason === "covered"
+        ? `Already backed up for ${verdict.slot.toLocaleString()}.`
+        : verdict.reason === "backoff"
+          ? "The last attempt failed less than an hour ago; trying again later."
+          : "No nightly backup is due yet."
+    );
+    return EXIT.complete;
+  }
+  const record = (exitCode) => {
+    try {
+      inventory.recordAttempt({
+        setId: schedule.setId,
+        slot: verdict.slot.toISOString(),
+        at: new Date(now()).toISOString(),
+        exitCode,
+      });
+    } catch {}
+    return exitCode;
+  };
+  if (!schedule.destination || !isFolder(schedule.destination)) {
+    err(`The backup folder isn't available: ${schedule.destination || "(none chosen)"}`);
+    return record(EXIT.destination);
+  }
+  const id = opts.job && opts.job !== "auto" ? opts.job : newJobId(now());
+  const code = await requestAndWait({
+    app,
+    opts,
+    userData,
+    startSession,
+    out,
+    err,
+    now,
+    sleep,
+    isProcessAlive,
+    request: {
       id,
-      trigger: opts.mode === "scheduled" ? "scheduled" : "cli",
-      setId: opts.set ?? (opts.mode === "scheduled" ? "nightly" : "manual"),
-      categories,
-      destination,
-    });
+      trigger: "scheduled",
+      setId: schedule.setId,
+      categories: Object.fromEntries(
+        [...ALLOWED, "keys"].map((c) => [c, schedule.categories.includes(c)])
+      ),
+      destination: schedule.destination,
+    },
+  });
+  return record(code);
+}
+
+async function requestAndWait({
+  app,
+  opts,
+  userData,
+  startSession,
+  out,
+  err,
+  now,
+  sleep,
+  isProcessAlive,
+  request,
+}) {
+  const jobs = createBackupJobs({ root: path.join(userData, "backups"), now, isProcessAlive });
+  const { id, destination } = request;
+  try {
+    jobs.writeRequest(request);
   } catch (error) {
     err(error.message);
     return EXIT.failed;

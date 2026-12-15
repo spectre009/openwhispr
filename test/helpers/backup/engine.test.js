@@ -254,3 +254,61 @@ test("a log counts as text-free only when its header says so", () => {
   assert.equal(logHasNoText("[x] [INFO] System Info {broken"), false);
   assert.equal(logHasNoText("plain line"), false);
 });
+
+test("a nightly run records its publication and prunes only its own set's older backups", async (t) => {
+  const { createInventory } = require("../../../src/helpers/backup/inventory");
+  const invRoot = fs.mkdtempSync(path.join(os.tmpdir(), "ow-backup-inv-"));
+  t.after(() => fs.promises.rm(invRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const inventory = createInventory({ root: invRoot });
+  let clock = new Date(2026, 11, 20, 2, 0).getTime();
+  const s = await setup(t, { inventory, now: () => new Date((clock += 1000)) });
+  if (!s) return;
+  const SET = "nightly-0123456789abcdef0123456789abcdef";
+  const retention = { daily: 1, weekly: 0, monthly: 0, capBytes: null };
+
+  const first = await s.engine.run({ ...req(s.dest), trigger: "scheduled", setId: SET }, { retention });
+  assert.equal(first.exitCode, 2, "the setup's missing recording and changed skill don't degrade it");
+  assert.equal(first.degraded, false);
+  assert.deepEqual(first.pruned, []);
+  fs.copyFileSync(first.archive, path.join(s.dest, "copy-of-first.zip"));
+  const manual = await s.engine.run(req(s.dest));
+  assert.equal(manual.pruned, undefined);
+
+  const second = await s.engine.run({ ...req(s.dest), trigger: "scheduled", setId: SET }, { retention });
+  assert.deepEqual(second.pruned, [{ file: path.basename(first.archive), reason: "count" }]);
+  assert.equal(fs.existsSync(first.archive), false);
+  assert.ok(fs.existsSync(path.join(s.dest, "copy-of-first.zip")), "a copy isn't ours to delete");
+  assert.ok(fs.existsSync(manual.archive), "manual backups are never pruned");
+  assert.deepEqual(
+    inventory.publications().map((p) => p.jobId).sort(),
+    [manual.id, second.id].sort()
+  );
+  const record = inventory.publications().find((p) => p.jobId === second.id);
+  assert.equal(record.snapshotAt, second.snapshotAt);
+  assert.deepEqual(record.categories, ["history", "recordings", "settings", "logs"]);
+  assert.deepEqual(record.omissions.sort(), ["missing", "skill-changed"]);
+
+  const status = JSON.parse(fs.readFileSync(path.join(s.dest, `OpenWhispr-backup-status_${SET}.json`), "utf8"));
+  assert.equal(status.lastRun.jobId, second.id);
+});
+
+test("a degraded nightly run prunes nothing", async (t) => {
+  const { createInventory } = require("../../../src/helpers/backup/inventory");
+  const invRoot = fs.mkdtempSync(path.join(os.tmpdir(), "ow-backup-inv-"));
+  t.after(() => fs.promises.rm(invRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const inventory = createInventory({ root: invRoot });
+  let unreadable = false;
+  const s = await setup(t, {
+    inventory,
+    readSettings: async () => (unreadable ? null : { localStorage: { theme: "dark" } }),
+  });
+  if (!s) return;
+  const SET = "nightly-0123456789abcdef0123456789abcdef";
+  const retention = { daily: 1, weekly: 0, monthly: 0, capBytes: null };
+  const first = await s.engine.run({ ...req(s.dest), trigger: "scheduled", setId: SET }, { retention });
+  unreadable = true;
+  const second = await s.engine.run({ ...req(s.dest), trigger: "scheduled", setId: SET }, { retention });
+  assert.equal(second.degraded, true);
+  assert.deepEqual(second.pruned, []);
+  assert.ok(fs.existsSync(first.archive));
+});

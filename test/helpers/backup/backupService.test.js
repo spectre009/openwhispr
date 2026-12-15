@@ -162,7 +162,7 @@ test("request files: busy while another runs, keys refused, a dead owner's job r
   assert.equal(s.service.jobs.readReceipt(lost.id).outcome, "interrupted");
 
   // A fresh request found by the scan runs.
-  const queued = { id: newJobId(), trigger: "scheduled", categories: ALL, destination: s.dest };
+  const queued = { id: newJobId(), trigger: "cli", categories: ALL, destination: s.dest };
   s.service.jobs.writeRequest(queued);
   await s.service.scanRequests();
   const done = await s.service.whenIdle();
@@ -206,4 +206,68 @@ test("the IPC takes starts only from the Control Panel's frame and shows only re
   assert.deepEqual(await handlers.get("backup-show-in-folder")({}, "C:\\Windows\\notepad.exe"), { success: false });
   assert.deepEqual(await handlers.get("backup-show-in-folder")({}, receipt.archive), { success: true });
   assert.deepEqual(shown, [receipt.archive]);
+});
+
+test("a nightly request runs what the committed settings say, once per slot; Run now prunes", async (t) => {
+  const s = setup(t);
+  if (!s) return;
+  const SET = "nightly-0123456789abcdef0123456789abcdef";
+  const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), "ow-backup-elsewhere-"));
+  t.after(() => fs.promises.rm(elsewhere, { recursive: true, force: true }));
+  fs.appendFileSync(
+    path.join(s.userData, ".env"),
+    [
+      "BACKUP_SCHEDULE_ENABLED=true",
+      "BACKUP_SCHEDULE_DAYS=sun,mon,tue,wed,thu,fri,sat",
+      "BACKUP_SCHEDULE_TIME=00:00",
+      `BACKUP_SCHEDULE_DESTINATION=${s.dest}`,
+      "BACKUP_SCHEDULE_CATEGORIES=history,recordings",
+      "BACKUP_SCHEDULE_REVISED_AT=2020-01-01T00:00:00.000Z",
+      "BACKUP_KEEP_DAILY=1",
+      "BACKUP_KEEP_WEEKLY=0",
+      "BACKUP_KEEP_MONTHLY=0",
+      `BACKUP_SET_ID=${SET}`,
+      "",
+    ].join("\n")
+  );
+  const { jobs } = s.service;
+  // A request file asking for something else: the folder and categories come from the settings.
+  const first = newJobId();
+  jobs.writeRequest({ id: first, trigger: "scheduled", setId: "manual", destination: elsewhere, categories: { ...ALL, recordings: false, history: false } });
+  await s.service.handleRequest(first);
+  const r1 = await s.service.whenIdle();
+  assert.equal(r1.exitCode, 0, JSON.stringify(r1));
+  assert.equal(r1.trigger, "scheduled");
+  assert.equal(r1.setId, SET);
+  assert.equal(path.dirname(r1.archive), s.dest);
+  assert.deepEqual(r1.categories, { history: true, recordings: true, settings: false, logs: false, keys: false });
+  assert.deepEqual(fs.readdirSync(elsewhere), []);
+
+  // The same slot again: skipped.
+  const again = newJobId();
+  jobs.writeRequest({ id: again, trigger: "scheduled", destination: s.dest, categories: ALL });
+  await s.service.handleRequest(again);
+  const skipped = jobs.readReceipt(again);
+  assert.equal(skipped.outcome, "skipped");
+  assert.equal(skipped.exitCode, 0);
+  assert.equal(skipped.reason, "covered");
+
+  // Run now: the nightly set, forced, with its retention.
+  assert.equal(s.service.startNightlyNow().started, true);
+  const r2 = await s.service.whenIdle();
+  assert.equal(r2.trigger, "manual");
+  assert.equal(r2.setId, SET);
+  assert.deepEqual(r2.pruned, [{ file: path.basename(r1.archive), reason: "count" }]);
+});
+
+test("a nightly request while the nightly is off is settled as skipped", async (t) => {
+  const s = setup(t);
+  if (!s) return;
+  const id = newJobId();
+  s.service.jobs.writeRequest({ id, trigger: "scheduled", destination: s.dest, categories: ALL });
+  await s.service.handleRequest(id);
+  const receipt = s.service.jobs.readReceipt(id);
+  assert.equal(receipt.outcome, "skipped");
+  assert.equal(receipt.reason, "off");
+  assert.equal(s.service.startNightlyNow().error.code, "BACKUP_SCHEDULE_NOT_SAVED");
 });

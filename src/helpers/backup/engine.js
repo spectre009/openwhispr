@@ -9,8 +9,10 @@ const path = require("path");
 const { snapshotDatabase } = require("./dbSnapshot");
 const { pickPortableSettings } = require("./settingsCatalog");
 const { selectSecrets, sealKeys } = require("./keysBundle");
-const { archiveName, SCHEMA } = require("./manifest");
+const { archiveName, SCHEMA, CATEGORIES } = require("./manifest");
 const { EXIT } = require("./jobs");
+const { isDegraded } = require("./inventory");
+const { pruneSet } = require("./pruneSet");
 const { transcriptionIdFromAudioFile } = require("../audioFileNames");
 
 const SETTINGS_SCHEMA = "openwhispr-settings/v1";
@@ -81,6 +83,20 @@ function summarize(omissions) {
   return byReason;
 }
 
+/** `OpenWhispr-backup-status_<set>.json` in the destination, written atomically; never throws. */
+function writeStatusFile(dir, setId, status) {
+  const file = path.join(dir, `OpenWhispr-backup-status_${setId}.json`);
+  const tmp = `${file}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(status, null, 2));
+    fs.renameSync(tmp, file);
+    return true;
+  } catch {
+    fs.rmSync(tmp, { force: true });
+    return false;
+  }
+}
+
 function createBackupEngine(deps) {
   const {
     jobs,
@@ -99,13 +115,18 @@ function createBackupEngine(deps) {
     appInfo,
     computerName,
     osName,
+    inventory = null,
     now = () => new Date(),
     log = () => {},
   } = deps;
 
   let current = null;
 
-  async function run(request, { passphrase, onProgress = () => {}, signal } = {}) {
+  /**
+   * `retention` ({ daily, weekly, monthly, capBytes|null }) comes from the service's committed
+   * nightly settings, never from a request file; with it, a complete run prunes its set.
+   */
+  async function run(request, { passphrase, onProgress = () => {}, signal, retention } = {}) {
     const jobId = request.id;
     const categories = { ...request.categories };
     const omissions = [];
@@ -138,6 +159,10 @@ function createBackupEngine(deps) {
       }
       fs.rmSync(staging, { recursive: true, force: true });
       fs.mkdirSync(staging, { recursive: true });
+
+      // The moment the backup describes: a nightly slot counts as covered only by a backup whose
+      // copy of the data was taken at or after it.
+      const snapshotAt = now();
 
       // Database, and the recordings it names.
       let stagedDb = null;
@@ -285,6 +310,63 @@ function createBackupEngine(deps) {
       fs.renameSync(partialPath, finalPath);
       partialPath = null;
       const complete = result.omissions.length === 0;
+      const degraded = isDegraded(result.omissions);
+      const setId = request.setId ?? "manual";
+      const warnings = [];
+
+      // Everything after the rename is bookkeeping: a failure is a warning, never a failed backup.
+      if (inventory) {
+        try {
+          const stat = fs.statSync(finalPath);
+          inventory.recordPublication({
+            jobId,
+            setId,
+            trigger: request.trigger,
+            destination: request.destination,
+            file: finalName,
+            size: stat.size,
+            mtimeMs: stat.mtimeMs,
+            snapshotAt: snapshotAt.toISOString(),
+            categories: CATEGORIES.filter((c) => categories[c]),
+            omissions: [...new Set(result.omissions.map((o) => o.reason))],
+            degraded,
+          });
+        } catch {
+          warnings.push({ code: "inventory-unwritable" });
+        }
+      }
+
+      let pruned = [];
+      if (retention && inventory && !degraded) {
+        report({ phase: "pruning" });
+        const outcome = await pruneSet({
+          inventory,
+          destination: request.destination,
+          setId,
+          policy: retention,
+          justPublished: jobId,
+          now: now(),
+        });
+        pruned = outcome.pruned;
+        warnings.push(...outcome.warnings);
+      }
+      if (retention) {
+        const written = writeStatusFile(request.destination, setId, {
+          setId,
+          computer: computerName,
+          lastRun: {
+            jobId,
+            finishedAt: now().toISOString(),
+            outcome: complete ? "complete" : "omissions",
+            archive: finalName,
+            size: result.size,
+            members: result.members,
+            omissions: result.omissions.length,
+          },
+        });
+        if (!written) warnings.push({ code: "status-unwritable" });
+      }
+
       const receipt = jobs.writeReceipt(jobId, {
         outcome: complete ? "complete" : "omissions",
         exitCode: complete ? EXIT.complete : EXIT.omissions,
@@ -294,6 +376,10 @@ function createBackupEngine(deps) {
         categories,
         omissions: result.omissions.length,
         omissionSummary: summarize(result.omissions),
+        degraded,
+        snapshotAt: snapshotAt.toISOString(),
+        ...(retention ? { pruned } : {}),
+        ...(warnings.length ? { warnings } : {}),
         schema: SCHEMA,
       });
       log("Backup finished", {
@@ -301,6 +387,8 @@ function createBackupEngine(deps) {
         outcome: receipt.outcome,
         size: result.size,
         members: result.members,
+        pruned: pruned.length,
+        warnings: warnings.map((w) => w.code),
       });
       return receipt;
     } catch (error) {
