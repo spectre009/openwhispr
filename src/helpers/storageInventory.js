@@ -484,7 +484,10 @@ function createStorageInventory({
       invalidate();
       try {
         if (id === "recordings") {
-          const { deleted, failed } = await clearRecordings();
+          const result = await clearRecordings();
+          // A running backup refuses it (BACKUP_RUNNING).
+          if (result?.code) return { success: false, error: result.code };
+          const { deleted, failed } = result;
           return { success: failed === 0, deleted, failed };
         }
         if (id === "logs") {

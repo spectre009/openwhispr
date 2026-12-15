@@ -140,6 +140,8 @@ function assertAnalyticsSyncContext(context) {
   return context.accountId;
 }
 const STALE_SYNC_ACK = { success: false, changes: 0, stale: true };
+// Recordings a running backup's snapshot pinned stay until they're copied (backup/backupGuard.js).
+const { backupGuard } = require("./backup/backupGuard");
 // The account each sign-in (token generation) was scoped to. A chat ack names
 // the account it was sent as, and main accepts that only when it is the one
 // the push's sign-in was scoped to, so a window left over from another sign-in
@@ -2054,6 +2056,12 @@ class IPCHandlers {
   }
 
   _runRetentionCleanup() {
+    // A running backup copies recordings its snapshot named; the sweep waits for it to end.
+    if (backupGuard.isHeld()) {
+      backupGuard.runOrDefer("retention", () => this._runRetentionCleanup());
+      debugLogger.info("Retention cleanup deferred until the backup ends", {}, "audio-storage");
+      return;
+    }
     const { audioRetentionDays, transcriptRetentionDays } = this._retentionSettings;
     try {
       if (transcriptRetentionDays > 0) {
@@ -3160,6 +3168,7 @@ class IPCHandlers {
     );
 
     ipcMain.handle("db-clear-transcriptions", async (event) => {
+      if (backupGuard.refusesBulk()) return backupGuard.refusal();
       const result = this.databaseManager.clearTranscriptions();
       if (result?.success) {
         // A paste being watched belongs to a dictation that just went.
@@ -3249,6 +3258,7 @@ class IPCHandlers {
     ipcMain.handle("delete-transcription-audio", async (event, id) => {
       // Only a recording of a dictation the active account can see.
       if (!this.databaseManager.getTranscriptionById(id)) return { success: false };
+      if (await backupGuard.refusesTranscription(id)) return backupGuard.refusal();
       const result = this.audioStorageManager.deleteAudio(id);
       if (result.success) {
         this.databaseManager.updateTranscriptionAudio(id, {
@@ -3307,6 +3317,7 @@ class IPCHandlers {
     // Clear all recordings: only the rows whose files were deleted lose their
     // audio flag; { deleted, failed } says what's left.
     ipcMain.handle("delete-all-audio", async () => {
+      if (backupGuard.refusesBulk()) return backupGuard.refusal();
       return this.audioStorageManager.clearAllRecordings(this.databaseManager);
     });
 
@@ -4657,6 +4668,8 @@ class IPCHandlers {
     ipcMain.handle(
       "delete-account-data",
       async (_event, accountId, expectedGeneration, options) => {
+        // The cloud account is gone by now; its local data goes once a running backup ends.
+        await backupGuard.whenReleased();
         const state = tokenStore.getState();
         if (
           typeof accountId !== "string" ||
@@ -5265,8 +5278,11 @@ class IPCHandlers {
     ipcMain.handle("db-get-pending-transcription-deletes", () =>
       this.databaseManager.getPendingTranscriptionDeletes()
     );
-    ipcMain.handle("db-hard-delete-transcription", (_, id, expectedAuthGeneration) => {
+    ipcMain.handle("db-hard-delete-transcription", async (_, id, expectedAuthGeneration) => {
       if (isStaleSyncAck(expectedAuthGeneration)) return STALE_SYNC_ACK;
+      // A pinned row waits for the backup: a stale reply stops the pull before its cursor
+      // moves, so the next pass deletes it.
+      if (await backupGuard.refusesTranscription(id)) return STALE_SYNC_ACK;
       const result = this.databaseManager.hardDeleteTranscription(id);
       if (result?.success) {
         this.audioStorageManager.deleteAudio(id);
@@ -6716,6 +6732,10 @@ class IPCHandlers {
     ipcMain.handle("relaunch-app", () => this.relaunchApp());
 
     ipcMain.handle("cleanup-app", async (event) => {
+      if (backupGuard.refusesBulk()) {
+        const refusal = backupGuard.refusal();
+        return { ...refusal, errors: [refusal.error] };
+      }
       const fs = require("fs");
       const os = require("os");
       const errors = [];
@@ -8607,7 +8627,10 @@ class IPCHandlers {
       getDatabase: () => this.databaseManager?.db ?? null,
       openPath: (target) => shell.openPath(target),
       showItemInFolder: (target) => shell.showItemInFolder(target),
-      clearRecordings: () => this.audioStorageManager.clearAllRecordings(this.databaseManager),
+      clearRecordings: () =>
+        backupGuard.refusesBulk()
+          ? backupGuard.refusal()
+          : this.audioStorageManager.clearAllRecordings(this.databaseManager),
       clearLogs: () => debugLogger.clearLogs(),
       getSession: () => session.defaultSession,
     });
@@ -17553,7 +17576,8 @@ class IPCHandlers {
     })();
   }
 
-  deleteTranscriptionInternal(id) {
+  async deleteTranscriptionInternal(id) {
+    if (await backupGuard.refusesTranscription(id)) return backupGuard.refusal();
     const result = this.databaseManager.deleteTranscription(id);
     if (result?.success) {
       // After the scoped delete, so another account's recording is never touched.

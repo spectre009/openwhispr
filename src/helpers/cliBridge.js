@@ -9,6 +9,7 @@ const { broadcastToWindows } = require("./windowBroadcast");
 const { NOTE_TEXT_FIELDS } = require("./noteFieldSync");
 const { isAudioPolicyRefusal } = require("./audioPolicyRefusals");
 const { isLocalModelPolicyRefusal } = require("./localModelPolicyGate");
+const { backupGuard, BACKUP_RUNNING } = require("./backup/backupGuard");
 
 const PORT_RANGE_START = 8200;
 const PORT_RANGE_END = 8219;
@@ -254,6 +255,10 @@ class CliBridge {
     }
     if (err.code === "VALIDATION") {
       sendV1Error(res, 400, "validation_error", err.message);
+      return;
+    }
+    if (err.code === BACKUP_RUNNING) {
+      sendV1Error(res, 409, "conflict", err.message);
       return;
     }
     // The cloud /v1 API answers every organization policy denial this way.
@@ -606,19 +611,21 @@ class CliBridge {
         }
         return { data: transcription };
       }),
-      param("DELETE", "/v1/transcriptions/", "", "id", ({ params }) => {
+      param("DELETE", "/v1/transcriptions/", "", "id", async ({ params }) => {
         const id = requireId(params, "transcription");
-        const result = ipc.deleteTranscriptionInternal(id);
+        const result = await ipc.deleteTranscriptionInternal(id);
+        if (result?.code === BACKUP_RUNNING) throw backupGuard.error();
         requireSuccess(result, `Transcription ${id} not found`);
         return NO_CONTENT;
       }),
-      param("DELETE", "/v1/transcriptions/", "/audio", "id", ({ params }) => {
+      param("DELETE", "/v1/transcriptions/", "/audio", "id", async ({ params }) => {
         const id = requireId(params, "transcription");
         if (!db.getTranscriptionById(id)) {
           const err = new Error(`Transcription ${id} not found`);
           err.code = "NOT_FOUND";
           throw err;
         }
+        if (await backupGuard.refusesTranscription(id)) throw backupGuard.error();
         const result = ipc.audioStorageManager.deleteAudio(id);
         if (!result?.success) {
           throw new Error(`Failed to delete audio for transcription ${id}`);

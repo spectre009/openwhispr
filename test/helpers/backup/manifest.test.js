@@ -20,7 +20,8 @@ const { buildZip } = require("../skills/zipFixture");
 
 function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ow-manifest-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // fs.promises.rm: Electron's Node rmSync can't remove a file whose handle is still closing.
+  t.after(() => fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   return dir;
 }
 

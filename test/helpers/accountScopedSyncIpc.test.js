@@ -447,8 +447,8 @@ test("a recording is deleted only for a dictation the active account can see", a
 
   assert.equal((await invoke("delete-transcription-audio", id)).success, false);
   const CliBridge = require("../../src/helpers/cliBridge.js");
-  assert.throws(
-    () => call(new CliBridge(target), "DELETE", `/v1/transcriptions/${id}/audio`),
+  await assert.rejects(
+    async () => call(new CliBridge(target), "DELETE", `/v1/transcriptions/${id}/audio`),
     /not found/
   );
   assert.deepEqual(deletedAudio, [], "B can't delete A's recording");
